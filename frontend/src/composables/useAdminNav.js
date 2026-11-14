@@ -63,6 +63,15 @@ export const ADMIN_TABS = [
     loader: () => import('../views/admin/AdminComponents.vue'),
   },
   {
+    key: 'im-channel',
+    label: 'IM 接入',
+    icon: 'message-circle',
+    group: 'system',
+    title: 'IM 接入',
+    subtitle: 'NapCat / SnowLuma / QQ 官方机器人的渠道配置',
+    loader: () => import('../views/admin/AdminImChannel.vue'),
+  },
+  {
     key: 'config',
     label: '配置管理',
     icon: 'config',

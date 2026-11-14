@@ -33,7 +33,7 @@ public class Message {
     @Column(name = "user_id")
     private Long userId;  // 系统用户ID（关联users.id）
     
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 100)
     private String userQq;  // 发送者QQ
     
     @Column(length = 100)
@@ -109,7 +109,7 @@ public class Message {
     @Column(nullable = false)
     private boolean isSelfMessage = false;  // 是否是登录账号发送的消息
     
-    @Column(length = 20)
+    @Column(length = 100)
     private String selfQq;  // 登录账号的QQ号（接收这条消息的机器人QQ号）
     
     @PrePersist

@@ -1,0 +1,52 @@
+# IM 接入渠道（NapCat / SnowLuma / QQ 官方机器人）
+
+> 2026-11-14 起支持后台切换；同一后端进程只启动一个渠道，保存后重启生效。
+
+## 1. 渠道差异
+
+| 渠道 | 登录入口 | 消息协议 | 身份 |
+|---|---|---|---|
+| NapCat | 二维码 `/api/system/napcat/qrcode-image` | OneBot 11 | QQ 号 |
+| SnowLuma | noVNC 远程桌面 | OneBot 11 | QQ 号 |
+| 官方机器人 | 添加机器人二维码 | 官方 WebSocket + OpenAPI | openid/member_openid |
+
+## 2. 后台配置
+
+系统管理中心 → **IM 接入**：
+
+- NapCat：沿用 `napcat.api-url/token/webhook-token`
+- SnowLuma：填写 OneBot HTTP 地址（默认 3000）、HTTP/Webhook token、noVNC（6081）、WebUI（5099）
+- 官方机器人：填写客户自己的 AppID/AppSecret、机器人名称、添加机器人二维码 URL
+
+保存后需要**重启后端**。官方渠道只有 AppID/AppSecret 都配置后才允许切换；官方二维码不是“客户登录 QQ”，而是“添加机器人到群/消息列表”。
+
+## 3. 启动行为
+
+- `napcat`：启动 NapCat 组件
+- `snowluma`：不启动 NapCat，后端使用 `im.onebot.*` 指向外部 SnowLuma（需管理员自行启动容器）
+- `official`：不启动 NapCat；`OfficialBotGateway` 连接官方 WebSocket
+
+## 4. 统一接入入口
+
+`GET /api/system/im/admission`：
+
+- NapCat：`type=qr`
+- SnowLuma：`type=vnc`（仅 ADMIN；普通用户返回 `type=none`）
+- 官方：`type=qr`，图片来自后台配置的添加机器人二维码
+
+前端 `LoginModal.vue` / `UserMenuPopover.vue` 按 `type` 渲染，不再写死 NapCat。
+
+## 5. 官方通道能力边界
+
+- 群全量消息需群主在机器人资料页开启“接收所有消息”
+- 没有历史消息回捞
+- 没有 QQ 号，只有 openid/member_openid
+- 群信息接口可能白名单；群名可能拿不到
+- 主动消息有频控，群主可关闭主动发言
+- 当前最小网关只支持群文本消息；图片/TTS/文件后续接入
+
+## 6. 数据
+
+- `Message.groupId` 存 group_openid；`Message.userQq` 存 member_openid；字段长度已扩到 100
+- `Group.ownerQq` 官方模式存 AppID（官方没有 QQ 号）
+- 现有 QQ 绑定/群 ACL 不会自动匹配 openid；后续需要 openid 绑定表/一次性绑定码

@@ -4,7 +4,9 @@ import com.qqai.exception.BizException;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import com.qqai.service.ImChannelService;
 
 import java.io.File;
 import java.time.OffsetDateTime;
@@ -31,6 +33,10 @@ public class ComponentOrchestrator {
     private final ComponentStateStore store;
     private final ComponentRuntimeFactory runtimeFactory;
 
+    /** 测试/旧构造路径允许缺失；缺失时按 NapCat 渠道处理。 */
+    @Autowired(required = false)
+    private ImChannelService imChannelService;
+
     private final Map<String, ReentrantLock> locks = new ConcurrentHashMap<>();
     private final Map<String, Integer> healthFailures = new ConcurrentHashMap<>();
 
@@ -44,6 +50,16 @@ public class ComponentOrchestrator {
     @PostConstruct
     public void reconcile() {
         for (ComponentModel.ComponentDescriptor d : registry.ordered()) {
+            if (!isEnabled(d.getId())) {
+                ComponentModel.ComponentRecord rec = store.get(d.getId());
+                rec.state = ComponentModel.ComponentState.STOPPED.name();
+                rec.pid = null;
+                rec.pidStartInstant = null;
+                rec.lastError = "当前 IM 渠道不启动该组件";
+                store.put(d.getId(), rec);
+                log.info("组件对账跳过: {}（当前 IM 渠道不启动该组件）", d.getId());
+                continue;
+            }
             try {
                 ComponentModel.ComponentRecord rec = store.get(d.getId());
                 ComponentModel.ProbeResult p = runtime(d).probe(d);
@@ -83,6 +99,9 @@ public class ComponentOrchestrator {
 
     public ComponentModel.ComponentView start(String id, boolean force) {
         ComponentModel.ComponentDescriptor d = registry.get(id);
+        if (!isEnabled(id)) {
+            throw new BizException(409, "当前 IM 渠道不启动组件: " + id);
+        }
         ReentrantLock lock = lock(id);
         lock.lock();
         try {
@@ -239,6 +258,9 @@ public class ComponentOrchestrator {
     /** 登录后自动拉起：按 order 顺序，只启动未运行且已启用的组件。 */
     public void startAllIfNotRunning() {
         for (ComponentModel.ComponentDescriptor d : registry.ordered()) {
+            if (!isEnabled(d.getId())) {
+                continue;
+            }
             try {
                 if (runtime(d).probe(d).reachable()) {
                     continue;
@@ -253,6 +275,9 @@ public class ComponentOrchestrator {
     /** 定时巡检：连续 3 次失败进入 DEGRADED，恢复 1 次回到 RUNNING。 */
     public void healthCheckAll() {
         for (ComponentModel.ComponentDescriptor d : registry.ordered()) {
+            if (!isEnabled(d.getId())) {
+                continue;
+            }
             try {
                 ComponentModel.ComponentRecord rec = store.get(d.getId());
                 ComponentModel.ProbeResult p = runtime(d).probe(d);
@@ -280,6 +305,12 @@ public class ComponentOrchestrator {
                 log.debug("健康巡检异常 {}: {}", d.getId(), e.getMessage());
             }
         }
+    }
+
+    /** 当前渠道是否应该启动该组件；只有 NapCat 组件受渠道切换影响。 */
+    private boolean isEnabled(String id) {
+        if (!"napcat".equals(id)) return true;
+        return imChannelService == null || imChannelService.currentProvider() == ImChannelService.Provider.NAPCAT;
     }
 
     private ComponentModel.ComponentView view(ComponentModel.ComponentDescriptor d,

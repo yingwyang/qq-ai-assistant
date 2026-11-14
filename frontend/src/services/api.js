@@ -440,6 +440,8 @@ export const systemApi = {
     method: 'POST',
     body: JSON.stringify(body),
   }),
+  getImStatus: () => systemRequest('/system/im/status'),
+  getImAdmission: () => systemRequest('/system/im/admission'),
   getNapCatWebUiUrl: () => systemRequest('/system/napcat/webui-url'),
   getNapCatQrCode: () => systemRequest('/system/napcat/qrcode'),
   getNapCatQrCodePath: () => systemRequest('/system/napcat/qrcode-path'),
@@ -690,6 +692,14 @@ export const adminApi = {
     method: 'POST',
     body: JSON.stringify({ newPassword }),
   }),
+  // ===== IM 接入渠道（NapCat / SnowLuma / 官方机器人）=====
+  getImConfig: () => request('/admin/im/config'),
+  updateImConfig: (data) => request('/admin/im/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data || {}),
+  }),
+  testImConfig: () => request('/admin/im/test', { method: 'POST' }),
   // ===== AI 摘要配置（阶段 2/3 收尾：后台可视化设置，值运行时生效）=====
   // 字段：{ enabled, dailyLimit, minLength, maxInputChars, groupWhitelist, digestCron, digestGroups }
   getAiSummaryConfig: () => request('/admin/ai-summary/config'),

@@ -1,6 +1,6 @@
 # QQ AI Assistant
 
-QQ AI Assistant 是一款基于 NapCat + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
+QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
 
 ## 技术栈
 
@@ -17,6 +17,8 @@ QQ AI Assistant 是一款基于 NapCat + AstrBot 的 QQ 群智能管理平台，
 | 插件 | Groovy 脚本引擎 |
 
 > 上表里除了「自研的 Spring Boot 后端 + Vue 前端 + 4 个 Groovy 插件脚本」之外，全部是第三方：
+> IM 接入支持 NapCat、SnowLuma（OneBot 11，外部容器）与 QQ 官方机器人；后台「IM 接入」切换，详见 [doc/IM-CHANNEL.md](doc/IM-CHANNEL.md)。
+>
 > AstrBot、NapCat、GPT-SoVITS、MySQL、RabbitMQ、MinIO 需要单独安装运行；前端还用到
 > markdown-it（Markdown 渲染）、DOMPurify、ECharts 等。**版本、用途与许可证逐项列在
 > [第三方组件与外部依赖](#第三方组件与外部依赖)**。

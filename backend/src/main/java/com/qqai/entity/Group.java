@@ -23,7 +23,7 @@ public class Group {
     @Column(nullable = false, length = 50)
     private String groupId;  // 群号
 
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 100)
     private String ownerQq;  // 登录者QQ号（哪个账号加入的群）
     
     @Column(length = 200)

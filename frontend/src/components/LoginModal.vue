@@ -2,7 +2,7 @@
   <div v-if="visible" class="modal-overlay" @click="closeModal">
     <div class="modal-content" @click.stop>
       <div class="modal-header">
-        <h2>NapCat 登录</h2>
+        <h2>{{ admission.title || "NapCat 登录" }}</h2>
         <button class="close-btn" @click="closeModal">×</button>
       </div>
       <div class="modal-body">
@@ -82,17 +82,25 @@
           </div>
         </div>
 
-        <!-- NapCat登录模块 -->
+        <!-- 统一接入入口：NapCat=二维码；SnowLuma=noVNC；官方=添加机器人二维码 -->
         <div class="login-section">
-          <h3>登录 NapCat</h3>
-          <div class="login-container">
+          <h3>{{ admission.title || 'NapCat 登录' }}</h3>
+          <div v-if="admission.type === 'vnc'" class="vnc-login">
+            <p class="vnc-tip">{{ admission.instructions }}</p>
+            <a :href="admission.actionUrl" target="_blank" rel="noopener" class="btn-refresh vnc-btn">打开 SnowLuma 远程登录</a>
+            <p v-if="admission.loginState === 'online'" class="vnc-online">OneBot 已在线</p>
+          </div>
+          <div v-else-if="admission.type === 'none'" class="loading">
+            <p>{{ admission.instructions || '当前渠道没有可用的登录入口' }}</p>
+          </div>
+          <div v-else class="login-container">
             <div v-if="qrCode" class="qrcode-container">
-              <img :src="qrCode" alt="NapCat登录二维码" class="qrcode" />
-              <p>请使用QQ扫码登录</p>
+              <img :src="qrCode" alt="接入二维码" class="qrcode" />
+              <p>{{ admission.instructions || '请使用QQ扫码登录' }}</p>
               <button @click="refreshQrCode" class="btn-refresh">刷新二维码</button>
             </div>
             <div v-else class="loading">
-              <p>获取登录二维码中...</p>
+              <p>{{ admission.provider === 'official' ? '官方机器人二维码未配置，请联系管理员' : '获取登录二维码中...' }}</p>
             </div>
           </div>
         </div>
@@ -125,6 +133,7 @@ export default {
     // QQ 登录二维码对所有登录用户渲染（普通用户也要能扫码登录 QQ）。
     const canManage = computed(() => props.isAdmin || (localStorage.getItem('user_role') || '') === 'ADMIN');
     const qrCode = ref('');
+    const admission = ref({});
     const isLoggedIn = ref(false);
     const serviceAvailable = ref(false);
     const isStarting = ref(false);
@@ -153,12 +162,22 @@ export default {
     const getQrCode = async () => {
       try {
         qrCodeError.value = false;
-        // 使用完整URL，添加时间戳防止缓存
-        const timestamp = new Date().getTime();
-        qrCode.value = `http://localhost:8081/api/system/napcat/qrcode-image?timestamp=${timestamp}`;
+        const data = await systemApi.getImAdmission();
+        admission.value = data || {};
+        if (data && data.imageUrl) {
+          const sep = data.imageUrl.includes('?') ? '&' : '?';
+          qrCode.value = `${data.imageUrl}${sep}timestamp=${Date.now()}`;
+        } else {
+          qrCode.value = '';
+        }
+        if (data && data.loginState === 'online') {
+          isLoggedIn.value = true;
+        }
       } catch (error) {
-        logger.error('获取二维码失败:', error);
+        logger.error('获取接入入口失败:', error);
         qrCodeError.value = true;
+        // 回退 NapCat 旧入口，避免后端升级期间完全不可用
+        qrCode.value = `http://localhost:8081/api/system/napcat/qrcode-image?timestamp=${Date.now()}`;
       }
     };
 
@@ -179,6 +198,10 @@ export default {
     };
 
     const checkLoginStatus = async () => {
+      if (admission.value.provider === 'official') {
+        isLoggedIn.value = admission.value.loginState === 'online';
+        return;
+      }
       try {
         const isHealthy = await checkServiceHealth();
         if (!isHealthy) {
@@ -189,7 +212,7 @@ export default {
         if (response.loggedIn !== isLoggedIn.value) {
           isLoggedIn.value = response.loggedIn;
           emit('login-status-changed', isLoggedIn.value);
-          if (response.loggedIn) {
+          if (response.loggedIn && admission.value.provider !== 'snowluma' && admission.value.provider !== 'official') {
             try {
               await systemApi.autoConfigureNapCat();
               systemMessage.value = '登录成功，已自动配置 NapCat';
@@ -368,7 +391,7 @@ export default {
       if (props.visible) {
         await getComponentStatus();
         await checkServiceHealth();
-        getQrCode();
+        await getQrCode();
         if (serviceAvailable.value) {
           await checkLoginStatus();
         }
@@ -401,6 +424,7 @@ export default {
 
     return {
       canManage,
+      admission,
       qrCode,
       isLoggedIn,
       serviceAvailable,
@@ -608,6 +632,23 @@ export default {
 .login-container {
   text-align: center;
 }
+
+.vnc-login {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 12px;
+}
+.vnc-tip {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-secondary, #666);
+  text-align: center;
+}
+.vnc-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.vnc-online { margin: 0; font-size: 12px; color: #27ae60; }
 
 .qrcode-container {
   display: flex;

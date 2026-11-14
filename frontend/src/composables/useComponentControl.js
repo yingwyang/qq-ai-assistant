@@ -19,6 +19,8 @@ export function useComponentControl({ showSystemMsg } = {}) {
   const isStoppingAll = ref(false);
 
   const qrCode = ref('');
+  /** 当前渠道的统一接入入口（qr / vnc / none） */
+  const imAdmission = ref({});
   /** NapCat 登录态（扫码成功后 UI 要切到「已登录」，不能再显示二维码） */
   const napCatLogin = ref({ checked: false, loggedIn: false, qq: '', nickname: '', error: '' });
   const napCatWebUiUrl = ref('');
@@ -166,8 +168,26 @@ export function useComponentControl({ showSystemMsg } = {}) {
   const startGptSovits = () => startComponent('gpt-sovits');
   const stopGptSovits = () => stopComponent('gpt-sovits');
 
+  const loadImAdmission = async () => {
+    try {
+      const data = await systemApi.getImAdmission();
+      imAdmission.value = data || {};
+      if (data && data.imageUrl) {
+        const sep = data.imageUrl.includes('?') ? '&' : '?';
+        qrCode.value = `${data.imageUrl}${sep}timestamp=${Date.now()}`;
+      } else {
+        qrCode.value = '';
+      }
+      return imAdmission.value;
+    } catch (error) {
+      logger.error('读取接入入口失败:', error);
+      imAdmission.value = {};
+      return imAdmission.value;
+    }
+  };
+
   const refreshQrCode = () => {
-    qrCode.value = '/api/system/napcat/qrcode-image?timestamp=' + Date.now();
+    loadImAdmission();
   };
 
   const onAutoLoginChange = () => {
@@ -205,6 +225,7 @@ export function useComponentControl({ showSystemMsg } = {}) {
   const startPolling = () => {
     stopPolling();
     getComponentStatus();
+    loadImAdmission();
     statusInterval = setInterval(() => getComponentStatus(), POLL_INTERVAL_MS);
   };
 
@@ -225,6 +246,8 @@ export function useComponentControl({ showSystemMsg } = {}) {
     isStartingAll,
     isStoppingAll,
     qrCode,
+    imAdmission,
+    loadImAdmission,
     napCatLogin,
     napCatWebUiUrl,
     autoLogin,

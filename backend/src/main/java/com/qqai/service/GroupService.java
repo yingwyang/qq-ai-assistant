@@ -50,6 +50,27 @@ public class GroupService {
     }
 
     /**
+     * 官方机器人群落库：不调用 NapCat 拉头像/群信息，groupId 是 group_openid。
+     */
+    public void saveOfficialGroupInfo(String ownerQq, String groupId, String groupName) {
+        try {
+            Optional<Group> existing = groupRepository.findByGroupIdAndOwnerQq(groupId, ownerQq);
+            Group group = existing.orElseGet(Group::new);
+            group.setGroupId(groupId);
+            group.setOwnerQq(ownerQq);
+            group.setGroupName(groupName != null && !groupName.isBlank() ? groupName : "官方群 " + groupId);
+            if (group.getAvatar() == null || group.getAvatar().isBlank()) {
+                group.setAvatar(null);
+            }
+            group.setActive(true);
+            group.setJoinedTime(LocalDateTime.now());
+            groupRepository.save(group);
+        } catch (Exception e) {
+            log.warn("保存官方群信息失败 groupId={}: {}", groupId, e.getMessage());
+        }
+    }
+
+    /**
      * 保存群聊信息
      * 每个登录账号的群聊记录独立，保留最新
      */

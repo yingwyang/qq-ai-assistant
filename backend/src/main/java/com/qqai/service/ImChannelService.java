@@ -1,0 +1,292 @@
+package com.qqai.service;
+
+import com.qqai.exception.BizException;
+import org.springframework.stereotype.Service;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * IM 接入渠道配置与能力描述。
+ *
+ * <p>当前支持：
+ * <ul>
+ *   <li>napcat：本机 NapCat OneBot 11</li>
+ *   <li>snowluma：外部 SnowLuma OneBot 11（登录走 noVNC）</li>
+ *   <li>official：QQ 官方机器人（WebSocket 最小网关，文本群消息）</li>
+ * </ul>
+ *
+ * <p>当前生效渠道在启动时固定，后台修改后需要重启后端；这样避免两个注入端同时抢号。</p>
+ */
+@Service
+public class ImChannelService {
+
+    public enum Provider {
+        NAPCAT("napcat", "NapCat"),
+        SNOWLUMA("snowluma", "SnowLuma"),
+        OFFICIAL("official", "QQ 官方机器人");
+
+        private final String key;
+        private final String label;
+
+        Provider(String key, String label) {
+            this.key = key;
+            this.label = label;
+        }
+
+        public String key() { return key; }
+        public String label() { return label; }
+
+        public static Provider from(String raw) {
+            if (raw == null || raw.isBlank()) return NAPCAT;
+            String v = raw.trim().toLowerCase(Locale.ROOT);
+            for (Provider p : values()) {
+                if (p.key.equals(v)) return p;
+            }
+            return NAPCAT;
+        }
+    }
+
+    public static final String DEFAULT_ONEBOT_API = "http://127.0.0.1:6100";
+    public static final String DEFAULT_SNOWLUMA_VNC = "http://127.0.0.1:6081";
+    public static final String DEFAULT_SNOWLUMA_WEBUI = "http://127.0.0.1:5099";
+
+    private final ConfigService configService;
+    /** 启动时生效的渠道；后台改 im.provider 后只有重启才改变。 */
+    private final Provider startupProvider;
+
+    public ImChannelService(ConfigService configService) {
+        this.configService = configService;
+        this.startupProvider = Provider.from(configService.getEffectiveValue("im.provider"));
+    }
+
+    public Provider currentProvider() {
+        return startupProvider;
+    }
+
+    public Provider configuredProvider() {
+        return Provider.from(configService.getEffectiveValue("im.provider"));
+    }
+
+    public boolean restartRequired() {
+        return currentProvider() != configuredProvider();
+    }
+
+    public boolean isNapCat() {
+        return currentProvider() == Provider.NAPCAT;
+    }
+
+    public boolean isSnowLuma() {
+        return currentProvider() == Provider.SNOWLUMA;
+    }
+
+    public boolean isOfficial() {
+        return currentProvider() == Provider.OFFICIAL;
+    }
+
+    public String oneBotApiUrl() {
+        return firstNonBlank(
+                configService.getEffectiveValue("im.onebot.api-url"),
+                configService.getEffectiveValue("napcat.api-url"),
+                DEFAULT_ONEBOT_API);
+    }
+
+    public String oneBotToken() {
+        return firstNonBlank(
+                configService.getEffectiveValue("im.onebot.token"),
+                configService.getEffectiveValue("napcat.token"),
+                "");
+    }
+
+    public String oneBotWebhookToken() {
+        return firstNonBlank(
+                configService.getEffectiveValue("im.onebot.webhook-token"),
+                configService.getEffectiveValue("napcat.webhook-token"),
+                "");
+    }
+
+    public String oneBotWebuiUrl() {
+        return firstNonBlank(
+                configService.getEffectiveValue("im.onebot.webui-url"),
+                configService.getEffectiveValue("napcat.webui-url"),
+                "http://127.0.0.1:6099");
+    }
+
+    public String snowLumaVncUrl() {
+        return firstNonBlank(configService.getEffectiveValue("im.snowluma.vnc-url"), DEFAULT_SNOWLUMA_VNC);
+    }
+
+    public String snowLumaWebuiUrl() {
+        return firstNonBlank(configService.getEffectiveValue("im.snowluma.webui-url"), DEFAULT_SNOWLUMA_WEBUI);
+    }
+
+    public String officialAppId() {
+        return configService.getEffectiveValue("im.official.app-id");
+    }
+
+    public String officialAppSecret() {
+        return configService.getEffectiveValue("im.official.app-secret");
+    }
+
+    public String officialBotName() {
+        return firstNonBlank(configService.getEffectiveValue("im.official.bot-name"), "QQ 官方机器人");
+    }
+
+    public String officialAddQrUrl() {
+        return configService.getEffectiveValue("im.official.add-qr-url");
+    }
+
+    public boolean officialConfigured() {
+        return !officialAppId().isBlank() && !officialAppSecret().isBlank();
+    }
+
+    /** 官方消息网关是否已具备启动条件（AppID/AppSecret 已配置）。 */
+    public boolean officialGatewayReady() {
+        return officialConfigured();
+    }
+
+    public boolean snowLumaConfigured() {
+        return !configService.getEffectiveValue("im.onebot.api-url").isBlank();
+    }
+
+    public Map<String, Object> adminConfig() {
+        Provider configured = configuredProvider();
+        Map<String, Object> onebot = new LinkedHashMap<>();
+        onebot.put("apiUrl", oneBotApiUrl());
+        onebot.put("tokenConfigured", !oneBotToken().isBlank());
+        onebot.put("tokenMasked", mask(oneBotToken()));
+        onebot.put("webhookTokenConfigured", !oneBotWebhookToken().isBlank());
+        onebot.put("webhookTokenMasked", mask(oneBotWebhookToken()));
+        onebot.put("webuiUrl", oneBotWebuiUrl());
+
+        Map<String, Object> snowluma = new LinkedHashMap<>();
+        snowluma.put("vncUrl", snowLumaVncUrl());
+        snowluma.put("webuiUrl", snowLumaWebuiUrl());
+        snowluma.put("configured", snowLumaConfigured());
+
+        Map<String, Object> official = new LinkedHashMap<>();
+        official.put("appId", officialAppId());
+        official.put("appSecretConfigured", !officialAppSecret().isBlank());
+        official.put("appSecretMasked", mask(officialAppSecret()));
+        official.put("botName", officialBotName());
+        official.put("addQrUrl", officialAddQrUrl());
+        official.put("configured", officialConfigured());
+        official.put("gatewayReady", officialGatewayReady());
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("provider", configured.key());
+        out.put("providerLabel", configured.label());
+        out.put("currentProvider", currentProvider().key());
+        out.put("currentProviderLabel", currentProvider().label());
+        out.put("restartRequired", restartRequired());
+        out.put("providers", providerOptions());
+        out.put("onebot", onebot);
+        out.put("snowluma", snowluma);
+        out.put("official", official);
+        out.put("capabilities", capabilities().toMap());
+        return out;
+    }
+
+    public List<Map<String, Object>> providerOptions() {
+        return List.of(
+                option(Provider.NAPCAT, true, "本机 NapCat，二维码登录"),
+                option(Provider.SNOWLUMA, true, "外部 SnowLuma，noVNC 扫码登录"),
+                option(Provider.OFFICIAL, officialGatewayReady(), "QQ 官方机器人，客户自行认证")
+        );
+    }
+
+    private Map<String, Object> option(Provider p, boolean available, String description) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("key", p.key());
+        m.put("label", p.label());
+        m.put("available", available);
+        m.put("description", description);
+        return m;
+    }
+
+    public void save(Map<String, String> body) {
+        if (body == null) throw new BizException(400, "配置不能为空");
+        String providerRaw = body.get("provider");
+        Provider target = Provider.from(providerRaw);
+        if (target == Provider.SNOWLUMA) {
+            String api = firstNonBlank(body.get("onebotApiUrl"), configService.getEffectiveValue("im.onebot.api-url"));
+            if (api.isBlank()) {
+                throw new BizException(400, "SnowLuma 需要填写 OneBot HTTP 地址（默认 http://127.0.0.1:3000）");
+            }
+        }
+
+        Map<String, String> updates = new LinkedHashMap<>();
+        // 官方网关未配置齐全时只保存官方配置，不切换当前运行渠道。
+        boolean officialReadyAfterSave = officialConfigured()
+                || (!nvl(body.get("officialAppId")).isBlank() && !nvl(body.get("officialAppSecret")).isBlank());
+        if (target != Provider.OFFICIAL || officialReadyAfterSave) {
+            updates.put("im.provider", target.key());
+        }
+        if (body.containsKey("onebotApiUrl")) updates.put("im.onebot.api-url", nvl(body.get("onebotApiUrl")));
+        if (body.containsKey("onebotToken")) updates.put("im.onebot.token", nvl(body.get("onebotToken")));
+        if (body.containsKey("onebotWebhookToken")) updates.put("im.onebot.webhook-token", nvl(body.get("onebotWebhookToken")));
+        if (body.containsKey("onebotWebuiUrl")) updates.put("im.onebot.webui-url", nvl(body.get("onebotWebuiUrl")));
+        if (body.containsKey("snowlumaVncUrl")) updates.put("im.snowluma.vnc-url", nvl(body.get("snowlumaVncUrl")));
+        if (body.containsKey("snowlumaWebuiUrl")) updates.put("im.snowluma.webui-url", nvl(body.get("snowlumaWebuiUrl")));
+        if (body.containsKey("officialAppId")) updates.put("im.official.app-id", nvl(body.get("officialAppId")));
+        if (body.containsKey("officialAppSecret") && !nvl(body.get("officialAppSecret")).isBlank()) {
+            updates.put("im.official.app-secret", nvl(body.get("officialAppSecret")));
+        }
+        if (body.containsKey("officialBotName")) updates.put("im.official.bot-name", nvl(body.get("officialBotName")));
+        if (body.containsKey("officialAddQrUrl")) updates.put("im.official.add-qr-url", nvl(body.get("officialAddQrUrl")));
+
+        configService.updateConfig(updates);
+    }
+
+    public Capabilities capabilities() {
+        return switch (currentProvider()) {
+            case NAPCAT -> new Capabilities(true, false, false, true, false, true, true, true, "qq");
+            case SNOWLUMA -> new Capabilities(false, true, false, true, false, true, true, true, "qq");
+            case OFFICIAL -> new Capabilities(false, false, true, false, false, true, true, true, "openid");
+        };
+    }
+
+    public record Capabilities(
+            boolean loginQr,
+            boolean vncLogin,
+            boolean addBotQr,
+            boolean qqNumberIdentity,
+            boolean historyBackfill,
+            boolean activePush,
+            boolean groupInfo,
+            boolean groupMemberList,
+            String identityType) {
+        public Map<String, Object> toMap() {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("loginQr", loginQr);
+            m.put("vncLogin", vncLogin);
+            m.put("addBotQr", addBotQr);
+            m.put("qqNumberIdentity", qqNumberIdentity);
+            m.put("historyBackfill", historyBackfill);
+            m.put("activePush", activePush);
+            m.put("groupInfo", groupInfo);
+            m.put("groupMemberList", groupMemberList);
+            m.put("identityType", identityType);
+            return m;
+        }
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String v : values) {
+            if (v != null && !v.isBlank()) return v.trim();
+        }
+        return "";
+    }
+
+    private static String nvl(String v) {
+        return v == null ? "" : v.trim();
+    }
+
+    public static String mask(String value) {
+        if (value == null || value.isBlank()) return "";
+        if (value.length() <= 8) return "****";
+        return value.substring(0, 4) + "****" + value.substring(value.length() - 4);
+    }
+}

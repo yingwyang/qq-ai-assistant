@@ -63,11 +63,31 @@
           <!-- QQ 登录二维码：所有登录用户可见（普通用户也要能扫码登录 QQ），匿名仍拿不到 -->
           <div class="menu-item has-submenu" @click="toggleSubmenu($event, 'qq-login')">
             <Icon name="message-circle" :size="18" />
-            <span class="menu-label">QQ登录</span>
+            <span class="menu-label">机器人接入</span>
             <span class="menu-arrow" :class="{ expanded: activeSubmenu === 'qq-login' }">›</span>
           </div>
           <div v-show="activeSubmenu === 'qq-login'" class="submenu qq-login-submenu">
-            <div class="qq-login-content">
+            <div v-if="imAdmission.type === 'vnc'" class="qq-login-content">
+              <div class="qq-qr-header"><span class="qq-qr-title">{{ imAdmission.title || 'SnowLuma 登录' }}</span></div>
+              <p class="qq-qr-tip">{{ imAdmission.instructions }}</p>
+              <a :href="imAdmission.actionUrl" target="_blank" rel="noopener" class="qq-mini-btn">打开远程登录</a>
+            </div>
+            <div v-else-if="imAdmission.type === 'none'" class="qq-login-content">
+              <div class="qq-qr-empty">
+                <Icon name="alert-circle" :size="32" />
+                <div>{{ imAdmission.title || '当前渠道无登录入口' }}</div>
+                <div class="qq-qr-hint">{{ imAdmission.instructions }}</div>
+              </div>
+            </div>
+            <div v-else-if="imAdmission.provider === 'official'" class="qq-login-content">
+              <div class="qq-qr-header"><span class="qq-qr-title">{{ imAdmission.title || '添加官方机器人' }}</span></div>
+              <div v-if="qrCode" class="qq-qr-wrapper">
+                <img :src="qrCode" class="qq-qr-image" alt="添加官方机器人二维码" />
+              </div>
+              <div v-else class="qq-qr-loading">官方机器人二维码未配置，请联系管理员</div>
+              <div class="qq-qr-tip">{{ imAdmission.instructions }}</div>
+            </div>
+            <div v-else class="qq-login-content">
               <div v-if="!componentStatus.napcat?.running" class="qq-qr-empty">
                 <Icon name="alert-circle" :size="32" />
                 <div>NapCat 未启动</div>
@@ -200,6 +220,7 @@ export default {
 
     const {
       componentStatus,
+      imAdmission,
       qrCode,
       napCatLogin,
       componentErrors,
@@ -209,6 +230,7 @@ export default {
       restartComponent,
       startNapCat,
       getComponentStatus,
+      loadImAdmission,
       startPolling,
       stopPolling,
     } = useComponentControl();
@@ -281,7 +303,10 @@ export default {
       event.stopPropagation();
       if (name === 'qq-login' && activeSubmenu.value !== 'qq-login') {
         await getComponentStatus();
-        if (componentStatus.value.napcat?.running) {
+        await loadImAdmission();
+        if (imAdmission.value.provider === 'official' || imAdmission.value.type === 'vnc' || imAdmission.value.type === 'none') {
+          stopNapCatStatusPolling();
+        } else if (componentStatus.value.napcat?.running) {
           const state = await refreshNapCatLoginStatus();
           if (!state.loggedIn) {
             refreshQrCode();
@@ -339,6 +364,7 @@ export default {
       activeSubmenu,
       popoverEl,
       componentStatus,
+      imAdmission,
       qrCode,
       napCatLogin,
       componentErrors,

@@ -1,0 +1,382 @@
+package com.qqai.im.official;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.qqai.service.ImChannelService;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.*;
+
+/**
+ * QQ 官方机器人最小网关：access_token + WebSocket + 群文本消息。
+ *
+ * <p>只在当前渠道为 official 且 AppID/AppSecret 已配置时启动。
+ * 不做频道、单聊、富媒体上传；这些后续按业务需要补。</p>
+ */
+@Service
+public class OfficialBotGateway {
+
+    private static final Logger log = LoggerFactory.getLogger(OfficialBotGateway.class);
+    private static final String API = "https://api.bot.qq.com";
+    private static final int INTENTS_GROUP_AND_C2C = 1 << 25;
+
+    private final ImChannelService channelService;
+    private final OfficialMessageIngestService ingestService;
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    private final HttpClient http = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(15))
+            .build();
+
+    private final Object tokenLock = new Object();
+    private volatile String accessToken = "";
+    private volatile long tokenExpiresAtMs = 0;
+
+    private volatile boolean running;
+    private volatile boolean online;
+    private volatile String botId = "";
+    private volatile WebSocket socket;
+    private volatile int lastSeq;
+    private volatile long heartbeatIntervalMs = 45000;
+    private ScheduledExecutorService heartbeatExecutor;
+    private CompletableFuture<Void> worker;
+
+    public OfficialBotGateway(ImChannelService channelService, OfficialMessageIngestService ingestService) {
+        this.channelService = channelService;
+        this.ingestService = ingestService;
+    }
+
+    @PostConstruct
+    public void startIfNeeded() {
+        if (channelService.currentProvider() != ImChannelService.Provider.OFFICIAL) {
+            log.info("官方机器人网关未启动（当前渠道 {}）", channelService.currentProvider().key());
+            return;
+        }
+        if (!channelService.officialConfigured()) {
+            log.warn("官方机器人网关未启动：AppID/AppSecret 未配置");
+            return;
+        }
+        running = true;
+        worker = CompletableFuture.runAsync(this::connectLoop);
+        log.info("官方机器人网关启动中 appId={}", channelService.officialAppId());
+    }
+
+    @PreDestroy
+    public void stop() {
+        running = false;
+        stopHeartbeat();
+        WebSocket ws = socket;
+        if (ws != null) {
+            try { ws.sendClose(WebSocket.NORMAL_CLOSURE, "shutdown").get(3, TimeUnit.SECONDS); } catch (Exception ignored) {}
+            ws.abort();
+        }
+    }
+
+    public boolean isOnline() { return online; }
+    public String botId() { return botId; }
+    public String botName() { return channelService.officialBotName(); }
+
+    private void connectLoop() {
+        long backoff = 3000;
+        while (running) {
+            try {
+                String token = getAccessToken();
+                if (token == null || token.isBlank()) throw new IllegalStateException("access_token 获取失败");
+                String gatewayUrl = getGatewayUrl(token);
+                if (gatewayUrl == null || gatewayUrl.isBlank()) throw new IllegalStateException("gateway 地址为空");
+
+                CountDownLatch closed = new CountDownLatch(1);
+                this.socket = http.newWebSocketBuilder()
+                        .connectTimeout(Duration.ofSeconds(20))
+                        .buildAsync(URI.create(gatewayUrl), new Listener(closed))
+                        .get(25, TimeUnit.SECONDS);
+                log.info("官方机器人 WebSocket 已连接 {}", gatewayUrl);
+                closed.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            } catch (Exception e) {
+                log.warn("官方机器人 WebSocket 连接失败: {}", e.getMessage());
+            } finally {
+                online = false;
+                stopHeartbeat();
+            }
+            if (!running) break;
+            try {
+                Thread.sleep(backoff);
+                backoff = Math.min(backoff * 2, 30000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+    }
+
+    private String getAccessToken() {
+        long now = System.currentTimeMillis();
+        String current = accessToken;
+        if (current != null && !current.isBlank() && now < tokenExpiresAtMs - 60_000) {
+            return current;
+        }
+        synchronized (tokenLock) {
+            now = System.currentTimeMillis();
+            if (accessToken != null && !accessToken.isBlank() && now < tokenExpiresAtMs - 60_000) {
+                return accessToken;
+            }
+            try {
+                ObjectNode body = mapper.createObjectNode();
+                body.put("appId", channelService.officialAppId());
+                body.put("clientSecret", channelService.officialAppSecret());
+                HttpRequest req = HttpRequest.newBuilder(URI.create(API + "/app/getAppAccessToken"))
+                        .timeout(Duration.ofSeconds(20))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body), StandardCharsets.UTF_8))
+                        .build();
+                HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                JsonNode json = mapper.readTree(resp.body());
+                String token = json.path("access_token").asText("");
+                if (token.isBlank()) {
+                    log.error("官方机器人 access_token 失败 code={} message={}", json.path("code").asInt(), json.path("message").asText());
+                    return null;
+                }
+                long expires = json.path("expires_in").asLong(7200);
+                accessToken = token;
+                tokenExpiresAtMs = System.currentTimeMillis() + expires * 1000;
+                return token;
+            } catch (Exception e) {
+                log.warn("官方机器人 access_token 请求异常: {}", e.getMessage());
+                return null;
+            }
+        }
+    }
+
+    private String getGatewayUrl(String token) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(API + "/gateway/bot"))
+                    .timeout(Duration.ofSeconds(20))
+                    .header("Authorization", "QQBot " + token)
+                    .GET().build();
+            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            JsonNode json = mapper.readTree(resp.body());
+            return json.path("url").asText("");
+        } catch (Exception e) {
+            log.warn("官方机器人 gateway 获取失败: {}", e.getMessage());
+            return "";
+        }
+    }
+
+    private void identify() {
+        try {
+            ObjectNode d = mapper.createObjectNode();
+            d.put("token", "QQBot " + getAccessToken());
+            d.put("intents", INTENTS_GROUP_AND_C2C);
+            ArrayNode shard = d.putArray("shard");
+            shard.add(0);
+            shard.add(1);
+            ObjectNode props = d.putObject("properties");
+            props.put("$os", "windows");
+            props.put("$browser", "qqai");
+            props.put("$device", "qqai");
+            ObjectNode payload = mapper.createObjectNode();
+            payload.put("op", 2);
+            payload.set("d", d);
+            send(payload);
+        } catch (Exception e) {
+            log.warn("官方机器人 Identify 失败: {}", e.getMessage());
+        }
+    }
+
+    private void send(JsonNode payload) {
+        WebSocket ws = socket;
+        if (ws == null) return;
+        try {
+            ws.sendText(mapper.writeValueAsString(payload), true).get(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.debug("官方机器人 WebSocket 发送失败: {}", e.getMessage());
+        }
+    }
+
+    private void startHeartbeat(long interval) {
+        stopHeartbeat();
+        heartbeatIntervalMs = Math.max(5000, interval);
+        heartbeatExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "qq-official-heartbeat");
+            t.setDaemon(true);
+            return t;
+        });
+        heartbeatExecutor.scheduleAtFixedRate(() -> {
+            if (!running || socket == null) return;
+            ObjectNode p = mapper.createObjectNode();
+            p.put("op", 1);
+            if (lastSeq > 0) p.put("d", lastSeq); else p.putNull("d");
+            send(p);
+        }, heartbeatIntervalMs, heartbeatIntervalMs, TimeUnit.MILLISECONDS);
+    }
+
+    private void stopHeartbeat() {
+        if (heartbeatExecutor != null) {
+            heartbeatExecutor.shutdownNow();
+            heartbeatExecutor = null;
+        }
+    }
+
+    private void handlePayload(JsonNode node) {
+        int op = node.path("op").asInt(-1);
+        if (op == 10) {
+            startHeartbeat(node.path("d").path("heartbeat_interval").asLong(45000));
+            identify();
+            return;
+        }
+        if (op == 11) return;
+        if (op == 7) {
+            log.info("官方机器人收到 Reconnect");
+            online = false;
+            WebSocket ws = socket;
+            if (ws != null) ws.abort();
+            return;
+        }
+        if (op == 9) {
+            log.warn("官方机器人 Invalid Session，重新获取 token");
+            online = false;
+            accessToken = "";
+            return;
+        }
+        if (op != 0) return;
+
+        if (node.has("s")) lastSeq = node.path("s").asInt(lastSeq);
+        String type = node.path("t").asText("");
+        JsonNode d = node.path("d");
+        if ("READY".equals(type)) {
+            online = true;
+            botId = d.path("user").path("id").asText("");
+            log.info("官方机器人 READY botId={} name={}", botId, d.path("user").path("username").asText(""));
+            return;
+        }
+        if ("RESUMED".equals(type)) {
+            online = true;
+            return;
+        }
+        if ("GROUP_AT_MESSAGE_CREATE".equals(type) || "GROUP_MESSAGE_CREATE".equals(type)) {
+            ingestService.ingest(d);
+        }
+    }
+
+    public boolean sendGroupMessage(String groupOpenid, String text) {
+        if (!online) {
+            log.warn("官方机器人未在线，拒绝发送群消息 group={}", groupOpenid);
+            return false;
+        }
+        try {
+            ObjectNode body = mapper.createObjectNode();
+            body.put("msg_type", 0);
+            body.put("content", text == null ? "" : text);
+            HttpRequest req = HttpRequest.newBuilder(URI.create(API + "/v2/groups/" + groupOpenid + "/messages"))
+                    .timeout(Duration.ofSeconds(20))
+                    .header("Authorization", "QQBot " + getAccessToken())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body), StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            JsonNode json = mapper.readTree(resp.body());
+            if (json.has("err_code") && json.path("err_code").asInt() != 0) {
+                log.warn("官方机器人发群消息失败 group={} code={} message={}", groupOpenid,
+                        json.path("err_code").asInt(), json.path("message").asText());
+                return false;
+            }
+            if (json.has("code") && json.path("code").asInt() != 0 && !json.has("id")) {
+                log.warn("官方机器人发群消息失败 group={} code={} message={}", groupOpenid,
+                        json.path("code").asInt(), json.path("message").asText());
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            log.warn("官方机器人发群消息异常 group={}: {}", groupOpenid, e.getMessage());
+            return false;
+        }
+    }
+
+    public String groupName(String groupOpenid) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(API + "/v2/groups/" + groupOpenid + "/info"))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Authorization", "QQBot " + getAccessToken())
+                    .GET().build();
+            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            JsonNode json = mapper.readTree(resp.body());
+            return json.path("group_name").asText("");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    public JsonNode listMembers(String groupOpenid, int limit) {
+        try {
+            String url = API + "/v2/groups/" + groupOpenid + "/members?limit=" + Math.min(Math.max(limit, 1), 30);
+            HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Authorization", "QQBot " + getAccessToken())
+                    .GET().build();
+            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return mapper.readTree(resp.body());
+        } catch (Exception e) {
+            log.debug("官方机器人成员列表失败 group={}: {}", groupOpenid, e.getMessage());
+            return null;
+        }
+    }
+
+    private final class Listener implements WebSocket.Listener {
+        private final CountDownLatch closed;
+        private final StringBuilder buffer = new StringBuilder();
+
+        private Listener(CountDownLatch closed) { this.closed = closed; }
+
+        @Override
+        public void onOpen(WebSocket webSocket) {
+            webSocket.request(1);
+        }
+
+        @Override
+        public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+            buffer.append(data);
+            if (last) {
+                String text = buffer.toString();
+                buffer.setLength(0);
+                try {
+                    handlePayload(mapper.readTree(text));
+                } catch (Exception e) {
+                    log.debug("官方机器人事件解析失败: {}", e.getMessage());
+                }
+            }
+            webSocket.request(1);
+            return null;
+        }
+
+        @Override
+        public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+            online = false;
+            log.info("官方机器人 WebSocket 关闭 code={} reason={}", statusCode, reason);
+            closed.countDown();
+            return null;
+        }
+
+        @Override
+        public void onError(WebSocket webSocket, Throwable error) {
+            online = false;
+            log.warn("官方机器人 WebSocket 错误: {}", error.getMessage());
+            closed.countDown();
+        }
+    }
+}

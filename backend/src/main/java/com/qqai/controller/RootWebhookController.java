@@ -19,6 +19,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.annotation.PostConstruct;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -51,8 +53,17 @@ public class RootWebhookController {
     @Autowired
     private UserQqBindingRepository userQqBindingRepository;
 
-    @Value("${napcat.webhook-token:}")
+    @Value("${im.onebot.webhook-token:${napcat.webhook-token:}}")
     private String webhookToken;
+
+    @Autowired
+    private com.qqai.service.ConfigService configService;
+
+    @PostConstruct
+    void applyWebhookOverride() {
+        String token = configService.getEffectiveValue("im.onebot.webhook-token");
+        if (!token.isBlank()) webhookToken = token;
+    }
 
     @Value("${napcat.self-qq:}")
     private String selfQq;

@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import jakarta.annotation.PostConstruct;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
@@ -31,23 +32,41 @@ public class NapCatService {
 
     private static final Logger log = LoggerFactory.getLogger(NapCatService.class);
 
-    @Value("${napcat.api-url}")
+    @Value("${im.onebot.api-url:${napcat.api-url}}")
     private String napcatApiUrl;
 
-    @Value("${napcat.onebot-api-url:${napcat.api-url}}")
+    @Value("${im.onebot.api-url:${napcat.onebot-api-url:${napcat.api-url}}}")
     private String onebotApiUrl;
 
-    @Value("${napcat.token}")
+    @Value("${im.onebot.token:${napcat.token}}")
     private String napcatToken;
 
-    @Value("${napcat.webui-url:http://127.0.0.1:6099}")
+    @Value("${im.onebot.webui-url:${napcat.webui-url:http://127.0.0.1:6099}}")
     private String napcatWebuiUrl;
 
-    @Value("${napcat.webhook-token:}")
+    @Value("${im.onebot.webhook-token:${napcat.webhook-token:}}")
     private String napcatWebhookToken;
 
     @Value("${server.port:8081}")
     private int serverPort;
+
+    @Autowired
+    private ConfigService configService;
+
+    @PostConstruct
+    void applyImChannelOverrides() {
+        // Spring @Value 不读 data/application-override.properties；后台切换 SnowLuma 后
+        // 需要在这里把持久化覆盖项灌进运行时字段，否则重启仍打旧 NapCat 端口。
+        String api = configService.getEffectiveValue("im.onebot.api-url");
+        if (!api.isBlank()) {
+            napcatApiUrl = api;
+            onebotApiUrl = api;
+        }
+        String token = configService.getEffectiveValue("im.onebot.token");
+        if (!token.isBlank()) napcatToken = token;
+        String webui = configService.getEffectiveValue("im.onebot.webui-url");
+        if (!webui.isBlank()) napcatWebuiUrl = webui;
+    }
 
     @Autowired
     private CloseableHttpClient httpClient;
