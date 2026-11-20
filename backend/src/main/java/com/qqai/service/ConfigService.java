@@ -3,6 +3,7 @@ package com.qqai.service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
@@ -23,8 +24,9 @@ public class ConfigService {
 
     private static final String MASK = "***";
 
-    /** 覆盖文件所在目录与文件名（与 writeOverrides 共用，保证读写同一份文件） */
-    private static final String OVERRIDE_DIR = "data";
+    /** 覆盖文件所在目录与文件名；测试环境用 app.config.override-dir 隔离，不读生产 data。 */
+    @Value("${app.config.override-dir:data}")
+    private String overrideDir;
     private static final String OVERRIDE_FILE = "application-override.properties";
 
     private static final List<ConfigGroupDef> GROUP_DEFS = List.of(
@@ -113,7 +115,7 @@ public class ConfigService {
     }
 
     private void writeOverrides(Map<String, String> updates) throws IOException {
-        Path configDir = Path.of(OVERRIDE_DIR);
+        Path configDir = Path.of(overrideDir);
         if (!Files.exists(configDir)) {
             Files.createDirectories(configDir);
         }
@@ -140,7 +142,7 @@ public class ConfigService {
      * （如 AI 摘要设置）读取初值。文件不存在或读取失败返回空 Map，不影响启动。</p>
      */
     public Map<String, String> getPersistedOverrides() {
-        return readOverrides(Path.of(OVERRIDE_DIR).resolve(OVERRIDE_FILE));
+        return readOverrides(Path.of(overrideDir).resolve(OVERRIDE_FILE));
     }
 
     /**

@@ -84,7 +84,7 @@
               <div v-if="qrCode" class="qq-qr-wrapper">
                 <img :src="qrCode" class="qq-qr-image" alt="添加官方机器人二维码" />
               </div>
-              <div v-else class="qq-qr-loading">官方机器人二维码未配置，请联系管理员</div>
+              <div v-else class="qq-qr-loading">官方机器人二维码未配置，请先到个人中心配置</div>
               <div class="qq-qr-tip">{{ imAdmission.instructions }}</div>
             </div>
             <div v-else class="qq-login-content">

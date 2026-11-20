@@ -100,7 +100,7 @@
               <button @click="refreshQrCode" class="btn-refresh">刷新二维码</button>
             </div>
             <div v-else class="loading">
-              <p>{{ admission.provider === 'official' ? '官方机器人二维码未配置，请联系管理员' : '获取登录二维码中...' }}</p>
+              <p>{{ admission.provider === 'official' ? '官方机器人二维码未配置，请先到「个人中心 → 官方机器人」配置' : '获取登录二维码中...' }}</p>
             </div>
           </div>
         </div>

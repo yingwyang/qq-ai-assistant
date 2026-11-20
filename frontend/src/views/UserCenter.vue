@@ -194,6 +194,14 @@
           />
         </div>
 
+        <div v-if="activeTab === 'official-bot'" class="tab-panel">
+          <div class="panel-title">
+            <Icon name="robot" :size="20" />
+            <h2>官方机器人</h2>
+          </div>
+          <UserOfficialBotPanel />
+        </div>
+
         <div v-if="activeTab === 'profile'" class="tab-panel">
           <div class="panel-title">
             <Icon name="user" :size="20" />
@@ -592,6 +600,7 @@ import { useRouter, useRoute } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import CreditsDashboard from '../components/credits/CreditsDashboard.vue';
 import SubscriptionDashboard from '../components/credits/SubscriptionDashboard.vue';
+import UserOfficialBotPanel from '../components/UserOfficialBotPanel.vue';
 import { formatFileSize, authApi, userApi } from '../services/api';
 import { useComponentControl } from '../composables/useComponentControl';
 import { useMediaManager } from '../composables/useMediaManager';
@@ -605,7 +614,7 @@ import logger from '../utils/logger';
 
 export default {
   name: 'UserCenter',
-  components: { Icon, CreditsDashboard, SubscriptionDashboard, VChart },
+  components: { Icon, CreditsDashboard, SubscriptionDashboard, UserOfficialBotPanel, VChart },
   setup() {
     const router = useRouter();
     const route = useRoute();
@@ -688,6 +697,7 @@ export default {
     const navItems = [
       { key: 'dashboard', icon: 'dashboard', label: '数据概览' },
       { key: 'profile', icon: 'user', label: '个人信息' },
+      { key: 'official-bot', icon: 'robot', label: '官方机器人' },
       { key: 'credits', icon: 'star', label: '用量管理' },
       { key: 'subscription', icon: 'layers', label: '订阅管理' },
     ];

@@ -79,30 +79,30 @@
     </section>
 
     <section v-else class="im-card">
-      <h3>QQ 官方机器人配置</h3>
+      <h3>QQ 官方机器人（用户自助配置）</h3>
       <div class="im-alert warn">
-        官方网关已具备最小实现（WebSocket + 群文本消息）。激活前请确认 AppID/AppSecret 已保存、客户已完成机器人认证，
-        并在 <a href="https://q.qq.com/" target="_blank" rel="noopener">QQ 开放平台</a> 的「使用范围和人员」下载添加机器人二维码。
-        保存后需要重启后端才会启动官方网关。
+        AppID / AppSecret / 添加机器人二维码由每个用户在「个人中心 → 官方机器人」自行配置；
+        当前部署同一时间只启用一个 active 机器人。管理员可在这里切换 active。
+        切换后需要重启后端才会重建官方 WebSocket。
       </div>
-      <div class="form-grid">
-        <label>AppID
-          <input v-model.trim="form.officialAppId" placeholder="102xxxxx" />
-        </label>
-        <label>AppSecret
-          <input v-model="form.officialAppSecret" type="password" :placeholder="secretPlaceholder('appSecretMasked', '留空则保持原值')" />
-        </label>
-        <label>机器人名称
-          <input v-model.trim="form.officialBotName" placeholder="QQ 官方机器人" />
-        </label>
-        <label>添加机器人二维码 URL
-          <input v-model.trim="form.officialAddQrUrl" placeholder="/uploads/im/official-add-qr.png 或 https://..." />
-        </label>
+
+      <div v-if="activeBot" class="readonly-list">
+        <div><span>当前 active</span><b>userId={{ activeBot.userId }} · {{ activeBot.botName || '官方机器人' }}</b></div>
+        <div><span>AppID</span><b>{{ activeBot.appId }}</b></div>
+        <div><span>AppSecret</span><b>{{ activeBot.secretConfigured ? activeBot.appSecretMasked : '未配置' }}</b></div>
+        <div><span>添加二维码</span><b>{{ activeBot.addQrUrl || '未配置' }}</b></div>
       </div>
-      <p class="im-hint">
-        二维码在开放平台「使用范围和人员」里下载，建议由客户自行上传/替换。官方模式没有“客户登录 QQ”二维码，
-        只有“添加机器人到群/消息列表”。
-      </p>
+      <p v-else class="im-hint">暂无用户启用官方机器人。请先让用户到「个人中心 → 官方机器人」填写并启用。</p>
+
+      <div v-if="officialBots.length" class="official-bot-list">
+        <div v-for="bot in officialBots" :key="bot.userId" class="official-bot-row">
+          <span>userId={{ bot.userId }} · {{ bot.botName || '未命名' }}</span>
+          <span class="bot-appid">{{ bot.appId }}</span>
+          <span v-if="bot.active" class="bot-active">当前</span>
+          <button v-else class="btn-link" @click="activateBot(bot.userId)">切换为 active</button>
+        </div>
+      </div>
+      <p class="im-hint">用户配置入口：个人中心 → 官方机器人。管理员只负责切换 active，不保存用户的 AppSecret。</p>
     </section>
 
     <div class="im-actions">
@@ -128,6 +128,7 @@ export default {
     const loading = ref(false);
     const saving = ref(false);
     const config = ref({});
+    const officialBots = ref([]);
     const form = reactive({
       provider: 'napcat',
       onebotApiUrl: '',
@@ -143,6 +144,7 @@ export default {
     });
 
     const providers = computed(() => config.value.providers || []);
+    const activeBot = computed(() => officialBots.value.find(b => b.active) || null);
     const canSave = computed(() => true);
 
     const secretPlaceholder = (key, fallback) => {
@@ -167,6 +169,7 @@ export default {
         form.officialAppSecret = '';
         form.officialBotName = data.official?.botName || '';
         form.officialAddQrUrl = data.official?.addQrUrl || '';
+        await loadOfficialBots();
       } catch (e) {
         if (showMsg) showMsg('读取 IM 配置失败：' + e.message, 'error');
       } finally {
@@ -189,11 +192,7 @@ export default {
           onebotWebuiUrl: form.onebotWebuiUrl,
           snowlumaVncUrl: form.snowlumaVncUrl,
           snowlumaWebuiUrl: form.snowlumaWebuiUrl,
-          officialAppId: form.officialAppId,
-          officialBotName: form.officialBotName,
-          officialAddQrUrl: form.officialAddQrUrl,
         };
-        if (form.officialAppSecret) payload.officialAppSecret = form.officialAppSecret;
         const data = await adminApi.updateImConfig(payload);
         config.value = data || {};
         form.onebotToken = '';
@@ -209,6 +208,25 @@ export default {
       }
     };
 
+    const loadOfficialBots = async () => {
+      try {
+        const data = await adminApi.getOfficialBots();
+        officialBots.value = data?.bots || [];
+      } catch (e) {
+        officialBots.value = [];
+      }
+    };
+
+    const activateBot = async (userId) => {
+      try {
+        await adminApi.activateOfficialBot(userId);
+        await loadOfficialBots();
+        if (showMsg) showMsg('已切换官方机器人 active；重启后端后生效', 'success');
+      } catch (e) {
+        if (showMsg) showMsg('切换失败：' + e.message, 'error');
+      }
+    };
+
     const testConfig = async () => {
       try {
         const data = await adminApi.testImConfig();
@@ -219,7 +237,7 @@ export default {
     };
 
     onMounted(load);
-    return { loading, saving, config, form, providers, canSave, secretPlaceholder, load, selectProvider, save, testConfig };
+    return { loading, saving, config, form, providers, officialBots, activeBot, canSave, secretPlaceholder, load, selectProvider, save, testConfig, activateBot };
   },
 };
 </script>
@@ -246,6 +264,10 @@ export default {
 .readonly-list { margin-top: 12px; border-top: 1px solid var(--border-color, #eee); }
 .readonly-list div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--border-color, #eee); font-size: 13px; }
 .readonly-list span { color: var(--text-muted, #888); }
+.official-bot-list { margin-top: 14px; border-top: 1px solid var(--border-color, #eee); }
+.official-bot-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 0; border-bottom: 1px solid var(--border-color, #eee); font-size: 12px; }
+.bot-appid { color: var(--text-muted, #888); font-family: ui-monospace, monospace; }
+.bot-active { color: #2471a3; background: #e8f4fd; border-radius: 10px; padding: 2px 7px; }
 .im-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .im-actions .btn-action { padding: 8px 16px; }
 </style>

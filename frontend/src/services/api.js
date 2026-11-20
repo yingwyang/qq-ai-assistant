@@ -529,6 +529,14 @@ export const astrBotApi = {
 };
 
 export const userApi = {
+  // 官方机器人：每个用户自己的 AppID/Secret/添加二维码
+  getOfficialBot: () => request('/user/official-bot'),
+  saveOfficialBot: (data) => request('/user/official-bot', {
+    method: 'PUT',
+    body: JSON.stringify(data || {}),
+  }),
+  activateOfficialBot: () => request('/user/official-bot/activate', { method: 'POST' }),
+
   getSettings: (userId) => request(`/user/settings?userId=${userId}`),
   saveSettings: (params) => request('/user/settings', {
     method: 'POST',
@@ -700,6 +708,8 @@ export const adminApi = {
     body: JSON.stringify(data || {}),
   }),
   testImConfig: () => request('/admin/im/test', { method: 'POST' }),
+  getOfficialBots: () => request('/admin/im/official-bots'),
+  activateOfficialBot: (userId) => request('/admin/im/official-bots/' + encodeURIComponent(userId) + '/activate', { method: 'POST' }),
   // ===== AI 摘要配置（阶段 2/3 收尾：后台可视化设置，值运行时生效）=====
   // 字段：{ enabled, dailyLimit, minLength, maxInputChars, groupWhitelist, digestCron, digestGroups }
   getAiSummaryConfig: () => request('/admin/ai-summary/config'),

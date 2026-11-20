@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.qqai.service.ImChannelService;
+import com.qqai.service.UserOfficialBotService;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -34,6 +35,7 @@ public class OfficialBotGateway {
     private static final int INTENTS_GROUP_AND_C2C = 1 << 25;
 
     private final ImChannelService channelService;
+    private final UserOfficialBotService userBots;
     private final OfficialMessageIngestService ingestService;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -48,14 +50,19 @@ public class OfficialBotGateway {
     private volatile boolean running;
     private volatile boolean online;
     private volatile String botId = "";
+    private volatile String appId = "";
+    private volatile String appSecret = "";
+    private volatile String configuredBotName = "QQ 官方机器人";
     private volatile WebSocket socket;
     private volatile int lastSeq;
     private volatile long heartbeatIntervalMs = 45000;
     private ScheduledExecutorService heartbeatExecutor;
     private CompletableFuture<Void> worker;
 
-    public OfficialBotGateway(ImChannelService channelService, OfficialMessageIngestService ingestService) {
+    public OfficialBotGateway(ImChannelService channelService, UserOfficialBotService userBots,
+                              OfficialMessageIngestService ingestService) {
         this.channelService = channelService;
+        this.userBots = userBots;
         this.ingestService = ingestService;
     }
 
@@ -65,13 +72,18 @@ public class OfficialBotGateway {
             log.info("官方机器人网关未启动（当前渠道 {}）", channelService.currentProvider().key());
             return;
         }
-        if (!channelService.officialConfigured()) {
-            log.warn("官方机器人网关未启动：AppID/AppSecret 未配置");
+        var active = userBots.active().orElse(null);
+        if (active == null) {
+            log.warn("官方机器人网关未启动：没有用户启用官方机器人配置");
             return;
         }
+        this.appId = active.getAppId();
+        this.appSecret = active.getAppSecret();
+        this.configuredBotName = active.getBotName() == null || active.getBotName().isBlank()
+                ? "QQ 官方机器人" : active.getBotName();
         running = true;
         worker = CompletableFuture.runAsync(this::connectLoop);
-        log.info("官方机器人网关启动中 appId={}", channelService.officialAppId());
+        log.info("官方机器人网关启动中 appId={} ownerUserId={}", appId, active.getUserId());
     }
 
     @PreDestroy
@@ -87,7 +99,7 @@ public class OfficialBotGateway {
 
     public boolean isOnline() { return online; }
     public String botId() { return botId; }
-    public String botName() { return channelService.officialBotName(); }
+    public String botName() { return configuredBotName; }
 
     private void connectLoop() {
         long backoff = 3000;
@@ -138,8 +150,8 @@ public class OfficialBotGateway {
             }
             try {
                 ObjectNode body = mapper.createObjectNode();
-                body.put("appId", channelService.officialAppId());
-                body.put("clientSecret", channelService.officialAppSecret());
+                body.put("appId", appId);
+                body.put("clientSecret", appSecret);
                 HttpRequest req = HttpRequest.newBuilder(URI.create(API + "/app/getAppAccessToken"))
                         .timeout(Duration.ofSeconds(20))
                         .header("Content-Type", "application/json")

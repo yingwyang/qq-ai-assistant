@@ -1,0 +1,152 @@
+package com.qqai.service;
+
+import com.qqai.entity.UserOfficialBot;
+import com.qqai.exception.BizException;
+import com.qqai.repository.UserOfficialBotRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * 每个用户自己的 QQ 官方机器人配置。
+ *
+ * <p>当前部署仍只允许一个 active（单 gateway）；表结构按 B 形态设计，
+ * 后续多用户时把 active 换成 per-user runtime 即可。</p>
+ */
+@Service
+public class UserOfficialBotService {
+
+    private static final Logger log = LoggerFactory.getLogger(UserOfficialBotService.class);
+
+    private final UserOfficialBotRepository repository;
+
+    public UserOfficialBotService(UserOfficialBotRepository repository) {
+        this.repository = repository;
+    }
+
+    public Optional<UserOfficialBot> active() {
+        return repository.findFirstByActiveTrueAndEnabledTrue();
+    }
+
+    public Optional<UserOfficialBot> forUser(Long userId) {
+        return userId == null ? Optional.empty() : repository.findByUserId(userId);
+    }
+
+    public boolean configured() {
+        return active().isPresent();
+    }
+
+    public String appId() { return active().map(UserOfficialBot::getAppId).orElse(""); }
+    public String appSecret() { return active().map(UserOfficialBot::getAppSecret).orElse(""); }
+    public String botName() { return active().map(UserOfficialBot::getBotName).filter(s -> !s.isBlank()).orElse("QQ 官方机器人"); }
+    public String addQrUrl() { return active().map(UserOfficialBot::getAddQrUrl).orElse(""); }
+
+    public Map<String, Object> currentView(Long userId) {
+        Optional<UserOfficialBot> own = forUser(userId);
+        Optional<UserOfficialBot> active = active();
+        Map<String, Object> out = own.map(this::view).orElseGet(() -> {
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("configured", false);
+            return empty;
+        });
+        out.put("activeOwnerUserId", active.map(UserOfficialBot::getUserId).orElse(null));
+        out.put("activeOwnerIsMe", active.map(a -> a.getUserId().equals(userId)).orElse(false));
+        return out;
+    }
+
+    @Transactional
+    public Map<String, Object> save(Long userId, Map<String, String> body) {
+        if (userId == null) throw new BizException(401, "未登录");
+        String appId = trim(body.get("appId"));
+        String secret = trim(body.get("appSecret"));
+        String botName = trim(body.get("botName"));
+        String addQrUrl = trim(body.get("addQrUrl"));
+
+        UserOfficialBot config = repository.findByUserId(userId).orElseGet(UserOfficialBot::new);
+        if (config.getId() == null) {
+            if (appId.isBlank()) throw new BizException(400, "AppID 不能为空");
+            if (secret.isBlank()) throw new BizException(400, "AppSecret 不能为空");
+            config.setUserId(userId);
+            config.setActive(false);
+            config.setEnabled(true);
+        }
+        if (!appId.isBlank()) config.setAppId(appId);
+        if (!secret.isBlank()) config.setAppSecret(secret);
+        if (botName != null) config.setBotName(botName);
+        if (addQrUrl != null) config.setAddQrUrl(addQrUrl);
+
+        if (config.getAppId() == null || config.getAppId().isBlank()
+                || config.getAppSecret() == null || config.getAppSecret().isBlank()) {
+            throw new BizException(400, "AppID / AppSecret 不完整");
+        }
+
+        Optional<UserOfficialBot> active = active();
+        if (active.isEmpty()) {
+            config.setActive(true);
+        } else if (active.get().getUserId().equals(userId)) {
+            config.setActive(true);
+        } else {
+            config.setActive(false);
+        }
+        UserOfficialBot saved = repository.save(config);
+        log.info("用户官方机器人配置已保存 userId={} appId={} active={}", userId, saved.getAppId(), saved.isActive());
+        return view(saved);
+    }
+
+    @Transactional
+    public Map<String, Object> activate(Long userId, boolean admin) {
+        UserOfficialBot target = repository.findByUserId(userId)
+                .orElseThrow(() -> new BizException(404, "请先填写官方机器人配置"));
+        if (!target.isEnabled()) throw new BizException(409, "该配置已被管理员禁用");
+        Optional<UserOfficialBot> active = active();
+        if (active.isPresent() && !active.get().getUserId().equals(userId) && !admin) {
+            throw new BizException(409, "当前已有其他用户的官方机器人在线，需要管理员切换");
+        }
+        for (UserOfficialBot item : repository.findAll()) {
+            if (item.isActive() && !item.getId().equals(target.getId())) {
+                item.setActive(false);
+                repository.save(item);
+            }
+        }
+        target.setActive(true);
+        repository.save(target);
+        log.info("官方机器人切换 userId={} appId={} byAdmin={}", userId, target.getAppId(), admin);
+        return view(target);
+    }
+
+    public List<Map<String, Object>> listAll() {
+        return repository.findAllByOrderByUpdatedAtDesc().stream().map(this::view).toList();
+    }
+
+    public Map<String, Object> view(UserOfficialBot config) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("configured", true);
+        out.put("id", config.getId());
+        out.put("userId", config.getUserId());
+        out.put("appId", config.getAppId());
+        out.put("botName", config.getBotName());
+        out.put("addQrUrl", config.getAddQrUrl());
+        out.put("active", config.isActive());
+        out.put("enabled", config.isEnabled());
+        out.put("secretConfigured", config.getAppSecret() != null && !config.getAppSecret().isBlank());
+        out.put("appSecretMasked", mask(config.getAppSecret()));
+        out.put("updatedAt", config.getUpdatedAt());
+        return out;
+    }
+
+    public static String mask(String value) {
+        if (value == null || value.isBlank()) return "";
+        if (value.length() <= 8) return "****";
+        return value.substring(0, 4) + "****" + value.substring(value.length() - 4);
+    }
+
+    private static String trim(String value) {
+        return value == null ? "" : value.trim();
+    }
+}

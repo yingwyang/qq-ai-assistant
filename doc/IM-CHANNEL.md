@@ -16,9 +16,11 @@
 
 - NapCat：沿用 `napcat.api-url/token/webhook-token`
 - SnowLuma：填写 OneBot HTTP 地址（默认 3000）、HTTP/Webhook token、noVNC（6081）、WebUI（5099）
-- 官方机器人：填写客户自己的 AppID/AppSecret、机器人名称、添加机器人二维码 URL
+- 官方机器人：**不在管理员页填 AppID/Secret**；由每个用户在「个人中心 → 官方机器人」填写自己的 AppID/AppSecret、机器人名称、添加机器人二维码 URL，并点“设为当前机器人”。管理员在「IM 接入」只负责切换 active 用户和渠道。
 
-保存后需要**重启后端**。官方渠道只有 AppID/AppSecret 都配置后才允许切换；官方二维码不是“客户登录 QQ”，而是“添加机器人到群/消息列表”。
+当前部署仍只允许一个 active 官方机器人（单 gateway）；表结构已按每用户一条设计（`user_official_bots`），后续多用户时再扩成每用户独立 gateway。
+
+保存后需要**重启后端**。官方渠道只有在存在 active 官方机器人配置后才允许切换；官方二维码不是“客户登录 QQ”，而是“添加机器人到群/消息列表”。
 
 ## 3. 启动行为
 
@@ -32,7 +34,7 @@
 
 - NapCat：`type=qr`
 - SnowLuma：`type=vnc`（仅 ADMIN；普通用户返回 `type=none`）
-- 官方：`type=qr`，图片来自后台配置的添加机器人二维码
+- 官方：`type=qr`，图片来自当前 active 用户配置的添加机器人二维码
 
 前端 `LoginModal.vue` / `UserMenuPopover.vue` 按 `type` 渲染，不再写死 NapCat。
 
@@ -48,5 +50,6 @@
 ## 6. 数据
 
 - `Message.groupId` 存 group_openid；`Message.userQq` 存 member_openid；字段长度已扩到 100
+- `user_official_bots` 每用户一条 AppID/Secret/二维码，当前同一时间只允许一条 active
 - `Group.ownerQq` 官方模式存 AppID（官方没有 QQ 号）
 - 现有 QQ 绑定/群 ACL 不会自动匹配 openid；后续需要 openid 绑定表/一次性绑定码

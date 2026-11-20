@@ -4,24 +4,31 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import com.qqai.entity.UserOfficialBot;
+import com.qqai.exception.BizException;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 class ImChannelServiceTest {
 
     private ConfigService configService;
+    private UserOfficialBotService userBots;
     private Map<String, String> values;
 
     @BeforeEach
     void setUp() {
         configService = mock(ConfigService.class);
+        userBots = mock(UserOfficialBotService.class);
+        when(userBots.active()).thenReturn(Optional.empty());
         values = new HashMap<>();
         when(configService.getEffectiveValue(org.mockito.ArgumentMatchers.anyString()))
                 .thenAnswer(inv -> values.getOrDefault(inv.getArgument(0), ""));
@@ -30,7 +37,7 @@ class ImChannelServiceTest {
     private ImChannelService serviceWith(String provider, Map<String, String> extra) {
         values.put("im.provider", provider);
         values.putAll(extra);
-        return new ImChannelService(configService);
+        return new ImChannelService(configService, userBots);
     }
 
     @Test
@@ -56,33 +63,29 @@ class ImChannelServiceTest {
     }
 
     @Test
-    @DisplayName("官方配置带齐 AppID/AppSecret 时允许切换 im.provider")
-    void officialSaveActivatesWhenConfigured() {
+    @DisplayName("已有用户 active 官方机器人时，管理员可切换官方渠道")
+    void officialSaveActivatesWhenActiveUserBotExists() {
+        UserOfficialBot bot = new UserOfficialBot();
+        bot.setUserId(2L);
+        bot.setAppId("102xxxx");
+        bot.setAppSecret("secret-123456");
+        when(userBots.active()).thenReturn(Optional.of(bot));
         ImChannelService service = serviceWith("napcat", Map.of());
-        service.save(Map.of(
-                "provider", "official",
-                "officialAppId", "102xxxx",
-                "officialAppSecret", "secret-123456",
-                "officialBotName", "测试机器人",
-                "officialAddQrUrl", "/uploads/im/qr.png"));
+
+        service.save(Map.of("provider", "official"));
 
         ArgumentCaptor<Map<String, String>> captor = ArgumentCaptor.forClass(Map.class);
         verify(configService).updateConfig(captor.capture());
-        Map<String, String> updates = captor.getValue();
-        assertEquals("official", updates.get("im.provider"));
-        assertEquals("102xxxx", updates.get("im.official.app-id"));
-        assertEquals("secret-123456", updates.get("im.official.app-secret"));
+        assertEquals("official", captor.getValue().get("im.provider"));
     }
 
     @Test
-    @DisplayName("官方配置缺少 Secret 时只保存配置，不激活")
-    void officialSaveWithoutSecretDoesNotActivate() {
+    @DisplayName("没有用户 active 官方机器人时，拒绝切换官方渠道")
+    void officialSaveWithoutActiveUserBotRejected() {
         ImChannelService service = serviceWith("napcat", Map.of());
-        service.save(Map.of("provider", "official", "officialAppId", "102xxxx"));
 
-        ArgumentCaptor<Map<String, String>> captor = ArgumentCaptor.forClass(Map.class);
-        verify(configService).updateConfig(captor.capture());
-        assertFalse(captor.getValue().containsKey("im.provider"));
+        assertThrows(BizException.class, () -> service.save(Map.of("provider", "official")));
+        verify(configService, never()).updateConfig(org.mockito.ArgumentMatchers.anyMap());
     }
 
     @Test

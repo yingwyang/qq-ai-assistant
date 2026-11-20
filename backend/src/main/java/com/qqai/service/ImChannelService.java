@@ -54,11 +54,13 @@ public class ImChannelService {
     public static final String DEFAULT_SNOWLUMA_WEBUI = "http://127.0.0.1:5099";
 
     private final ConfigService configService;
+    private final UserOfficialBotService userOfficialBots;
     /** 启动时生效的渠道；后台改 im.provider 后只有重启才改变。 */
     private final Provider startupProvider;
 
-    public ImChannelService(ConfigService configService) {
+    public ImChannelService(ConfigService configService, UserOfficialBotService userOfficialBots) {
         this.configService = configService;
+        this.userOfficialBots = userOfficialBots;
         this.startupProvider = Provider.from(configService.getEffectiveValue("im.provider"));
     }
 
@@ -123,26 +125,31 @@ public class ImChannelService {
     }
 
     public String officialAppId() {
+        if (userOfficialBots != null && userOfficialBots.active().isPresent()) return userOfficialBots.appId();
         return configService.getEffectiveValue("im.official.app-id");
     }
 
     public String officialAppSecret() {
+        if (userOfficialBots != null && userOfficialBots.active().isPresent()) return userOfficialBots.appSecret();
         return configService.getEffectiveValue("im.official.app-secret");
     }
 
     public String officialBotName() {
+        if (userOfficialBots != null && userOfficialBots.active().isPresent()) return userOfficialBots.botName();
         return firstNonBlank(configService.getEffectiveValue("im.official.bot-name"), "QQ 官方机器人");
     }
 
     public String officialAddQrUrl() {
+        if (userOfficialBots != null && userOfficialBots.active().isPresent()) return userOfficialBots.addQrUrl();
         return configService.getEffectiveValue("im.official.add-qr-url");
     }
 
     public boolean officialConfigured() {
+        if (userOfficialBots != null && userOfficialBots.active().isPresent()) return true;
         return !officialAppId().isBlank() && !officialAppSecret().isBlank();
     }
 
-    /** 官方消息网关是否已具备启动条件（AppID/AppSecret 已配置）。 */
+    /** 官方消息网关是否已具备启动条件（用户 active 配置或旧全局配置）。 */
     public boolean officialGatewayReady() {
         return officialConfigured();
     }
@@ -174,6 +181,12 @@ public class ImChannelService {
         official.put("addQrUrl", officialAddQrUrl());
         official.put("configured", officialConfigured());
         official.put("gatewayReady", officialGatewayReady());
+        if (userOfficialBots != null) {
+            userOfficialBots.active().ifPresent(a -> {
+                official.put("ownerUserId", a.getUserId());
+                official.put("active", true);
+            });
+        }
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("provider", configured.key());
@@ -217,13 +230,11 @@ public class ImChannelService {
             }
         }
 
-        Map<String, String> updates = new LinkedHashMap<>();
-        // 官方网关未配置齐全时只保存官方配置，不切换当前运行渠道。
-        boolean officialReadyAfterSave = officialConfigured()
-                || (!nvl(body.get("officialAppId")).isBlank() && !nvl(body.get("officialAppSecret")).isBlank());
-        if (target != Provider.OFFICIAL || officialReadyAfterSave) {
-            updates.put("im.provider", target.key());
+        if (target == Provider.OFFICIAL && !officialConfigured()) {
+            throw new BizException(400, "请先在用户中心配置并启用官方机器人，再切换官方渠道");
         }
+        Map<String, String> updates = new LinkedHashMap<>();
+        updates.put("im.provider", target.key());
         if (body.containsKey("onebotApiUrl")) updates.put("im.onebot.api-url", nvl(body.get("onebotApiUrl")));
         if (body.containsKey("onebotToken")) updates.put("im.onebot.token", nvl(body.get("onebotToken")));
         if (body.containsKey("onebotWebhookToken")) updates.put("im.onebot.webhook-token", nvl(body.get("onebotWebhookToken")));

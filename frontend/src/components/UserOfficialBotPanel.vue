@@ -1,0 +1,167 @@
+<template>
+  <div class="official-bot-panel">
+    <div class="panel-header">
+      <div>
+        <h3>我的官方机器人</h3>
+        <p>填写你自己在 QQ 开放平台创建的机器人；当前部署同一时间只启用一个 active 机器人。</p>
+      </div>
+      <a href="https://q.qq.com/" target="_blank" rel="noopener" class="platform-link">QQ 开放平台</a>
+    </div>
+
+    <div v-if="error" class="panel-msg error">{{ error }}</div>
+    <div v-if="message" class="panel-msg success">{{ message }}</div>
+
+    <div class="status-row">
+      <span class="status-pill" :class="{ on: status.active }">{{ status.active ? '当前启用' : (status.configured ? '已配置未启用' : '未配置') }}</span>
+      <span v-if="status.activeOwnerUserId && !status.activeOwnerIsMe" class="status-hint">当前 active 属于其他用户（userId={{ status.activeOwnerUserId }}）</span>
+      <span v-else-if="status.configured && !status.active" class="status-hint">保存后点“设为当前机器人”</span>
+    </div>
+
+    <div class="form-grid">
+      <label>AppID
+        <input v-model.trim="form.appId" placeholder="QQ 开放平台机器人 AppID" />
+      </label>
+      <label>AppSecret
+        <input v-model="form.appSecret" type="password" :placeholder="status.secretConfigured ? '已配置：' + status.appSecretMasked + '（留空不修改）' : '机器人 AppSecret'" />
+      </label>
+      <label>机器人名称
+        <input v-model.trim="form.botName" placeholder="例如：XX助手" />
+      </label>
+      <label>添加机器人二维码 URL
+        <input v-model.trim="form.addQrUrl" placeholder="/uploads/... 或 https://..." />
+      </label>
+    </div>
+
+    <div v-if="form.addQrUrl" class="qr-preview">
+      <img :src="form.addQrUrl" alt="添加官方机器人二维码" />
+      <p>群主扫码添加机器人，并在群设置中开启“接收所有消息”</p>
+    </div>
+
+    <div class="actions">
+      <button class="btn-primary" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存配置' }}</button>
+      <button class="btn-secondary" :disabled="activating || !status.configured || status.active" @click="activate">
+        {{ activating ? '切换中...' : '设为当前机器人' }}
+      </button>
+      <span class="hint">切换 active 需要重启后端才会重建官方 WebSocket。</span>
+    </div>
+
+    <div class="help-box">
+      <h4>配置步骤</h4>
+      <ol>
+        <li>在 QQ 开放平台完成主体认证，创建机器人，拿 AppID / AppSecret</li>
+        <li>在「使用范围和人员」下载“添加到群和消息列表”二维码，上传到可访问的 URL</li>
+        <li>保存配置并设为当前机器人</li>
+        <li>重启后端，在「IM 接入」选择官方渠道</li>
+        <li>群主把机器人拉进群，并开启“接收所有消息”和“主动发言”</li>
+      </ol>
+    </div>
+  </div>
+</template>
+
+<script>
+import { onMounted, reactive, ref } from 'vue';
+import { userApi } from '../services/api';
+
+export default {
+  name: 'UserOfficialBotPanel',
+  setup() {
+    const form = reactive({ appId: '', appSecret: '', botName: '', addQrUrl: '' });
+    const status = reactive({ configured: false, active: false, activeOwnerUserId: null, activeOwnerIsMe: false, secretConfigured: false, appSecretMasked: '' });
+    const saving = ref(false);
+    const activating = ref(false);
+    const message = ref('');
+    const error = ref('');
+
+    const apply = (data) => {
+      const d = data || {};
+      status.configured = !!d.configured;
+      status.active = !!d.active;
+      status.activeOwnerUserId = d.activeOwnerUserId ?? null;
+      status.activeOwnerIsMe = !!d.activeOwnerIsMe;
+      status.secretConfigured = !!d.secretConfigured;
+      status.appSecretMasked = d.appSecretMasked || '';
+      form.appId = d.appId || form.appId;
+      form.botName = d.botName || form.botName;
+      form.addQrUrl = d.addQrUrl || form.addQrUrl;
+      form.appSecret = '';
+    };
+
+    const load = async () => {
+      error.value = '';
+      try {
+        apply(await userApi.getOfficialBot());
+      } catch (e) {
+        error.value = '读取官方机器人配置失败：' + e.message;
+      }
+    };
+
+    const save = async () => {
+      saving.value = true;
+      message.value = '';
+      error.value = '';
+      try {
+        const payload = {
+          appId: form.appId,
+          botName: form.botName,
+          addQrUrl: form.addQrUrl,
+        };
+        if (form.appSecret) payload.appSecret = form.appSecret;
+        apply(await userApi.saveOfficialBot(payload));
+        message.value = '配置已保存';
+      } catch (e) {
+        error.value = '保存失败：' + e.message;
+      } finally {
+        saving.value = false;
+      }
+    };
+
+    const activate = async () => {
+      activating.value = true;
+      message.value = '';
+      error.value = '';
+      try {
+        apply(await userApi.activateOfficialBot());
+        message.value = '已设为当前官方机器人；重启后端后生效';
+      } catch (e) {
+        error.value = '切换失败：' + e.message;
+      } finally {
+        activating.value = false;
+      }
+    };
+
+    onMounted(load);
+    return { form, status, saving, activating, message, error, save, activate };
+  },
+};
+</script>
+
+<style scoped>
+.official-bot-panel { max-width: 760px; }
+.panel-header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 14px; }
+.panel-header h3 { margin: 0 0 6px; font-size: 18px; color: var(--text-primary, #333); }
+.panel-header p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text-muted, #888); }
+.platform-link { flex-shrink: 0; font-size: 13px; color: #3498db; text-decoration: none; }
+.panel-msg { padding: 9px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 12px; }
+.panel-msg.error { color: #c0392b; background: #fdecea; }
+.panel-msg.success { color: #1e7e4a; background: #eef8f2; }
+.status-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.status-pill { font-size: 12px; padding: 3px 9px; border-radius: 12px; background: #f0f0f0; color: #777; }
+.status-pill.on { background: #e8f4fd; color: #2471a3; }
+.status-hint { font-size: 12px; color: var(--text-muted, #888); }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.form-grid label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-secondary, #555); }
+.form-grid input { padding: 9px 10px; border: 1px solid var(--border-color, #ddd); border-radius: 4px; background: var(--input-bg, #fff); color: var(--text-primary, #333); }
+.qr-preview { margin-top: 14px; display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px dashed var(--border-color, #ddd); border-radius: 6px; }
+.qr-preview img { width: 110px; height: 110px; object-fit: contain; background: #fff; }
+.qr-preview p { margin: 0; font-size: 12px; color: var(--text-muted, #888); line-height: 1.6; }
+.actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.btn-primary, .btn-secondary { padding: 8px 16px; border-radius: 4px; border: none; cursor: pointer; font-size: 13px; }
+.btn-primary { background: #3498db; color: #fff; }
+.btn-secondary { background: #ecf0f1; color: #333; }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+.hint { font-size: 12px; color: var(--text-muted, #888); }
+.help-box { margin-top: 20px; padding: 14px 16px; border-radius: 6px; background: var(--bg-tertiary, #f8f9fa); }
+.help-box h4 { margin: 0 0 8px; font-size: 13px; }
+.help-box ol { margin: 0; padding-left: 20px; font-size: 12px; line-height: 1.8; color: var(--text-secondary, #666); }
+@media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } .panel-header { flex-direction: column; } }
+</style>

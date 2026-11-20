@@ -63,6 +63,8 @@ file:
     allowed-types: image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip
 
 app:
+  config:
+    override-dir: ./target/test-config
   plugin:
     dir: ./target/test-plugins
 
