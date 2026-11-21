@@ -27,6 +27,7 @@ public class OfficialMessageIngestService {
 
     private static final Logger log = LoggerFactory.getLogger(OfficialMessageIngestService.class);
     private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
+    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER = new com.fasterxml.jackson.databind.ObjectMapper();
 
     private final ObjectProvider<MessageService> messageServiceProvider;
     private final ObjectProvider<GroupService> groupServiceProvider;
@@ -110,6 +111,11 @@ public class OfficialMessageIngestService {
         message.setUserQq(memberOpenid);
         message.setUserNickname(author.path("username").asText(memberOpenid));
         message.setMessageType(type);
+        JsonNode forward = extractForward(d);
+        if (forward != null && !forward.isEmpty()) {
+            message.setMessageType(Message.MessageType.FORWARD);
+            message.setForwardContent(forward.toString());
+        }
         message.setContent(content == null || content.isBlank() ? displayText : content);
         if (quote != null) {
             message.setReplyToNickname(quote.path("nickname").asText(""));
@@ -169,6 +175,31 @@ public class OfficialMessageIngestService {
     private static String normalizeFaces(String text) {
         if (text == null) return "";
         return text.replaceAll("<faceType=(\\d+)[^>]*>", "[CQ:face,id=$1]");
+    }
+
+    private static JsonNode extractForward(JsonNode d) {
+        if (d.path("message_type").asInt(0) != 102) return null;
+        JsonNode elements = d.path("msg_elements");
+        if (!elements.isArray() || elements.isEmpty()) return null;
+        com.fasterxml.jackson.databind.node.ArrayNode out = MAPPER.createArrayNode();
+        for (JsonNode e : elements) {
+            JsonNode nested = e.path("msg_elements");
+            if (nested.isArray() && !nested.isEmpty()) {
+                for (JsonNode child : nested) addForwardChild(out, child);
+            } else {
+                addForwardChild(out, e);
+            }
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    private static void addForwardChild(com.fasterxml.jackson.databind.node.ArrayNode out, JsonNode e) {
+        com.fasterxml.jackson.databind.node.ObjectNode child = out.addObject();
+        JsonNode author = e.path("author");
+        child.put("userNickname", author.path("username").asText(author.path("member_nickname").asText("")));
+        child.put("content", e.path("content").asText(""));
+        int mt = e.path("message_type").asInt(0);
+        child.put("messageType", mt == 3 ? "APP" : mt == 102 ? "FORWARD" : "TEXT");
     }
 
     private static JsonNode extractQuote(JsonNode d) {
