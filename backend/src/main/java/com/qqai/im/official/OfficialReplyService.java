@@ -5,6 +5,8 @@ import com.qqai.capability.chat.ChatReply;
 import com.qqai.capability.chat.ChatRequest;
 import com.qqai.capability.chat.ChatPurpose;
 import com.qqai.service.UserOfficialBotService;
+import com.qqai.service.MessageService;
+import com.qqai.entity.Message;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -23,12 +25,15 @@ public class OfficialReplyService {
     private final ChatProvider chatProvider;
     private final UserOfficialBotService userBots;
     private final ObjectProvider<OfficialBotGateway> gatewayProvider;
+    private final ObjectProvider<MessageService> messageServiceProvider;
 
     public OfficialReplyService(ChatProvider chatProvider, UserOfficialBotService userBots,
-                                ObjectProvider<OfficialBotGateway> gatewayProvider) {
+                                ObjectProvider<OfficialBotGateway> gatewayProvider,
+                                ObjectProvider<MessageService> messageServiceProvider) {
         this.chatProvider = chatProvider;
         this.userBots = userBots;
         this.gatewayProvider = gatewayProvider;
+        this.messageServiceProvider = messageServiceProvider;
     }
 
     public void replyAsync(String groupOpenid, String memberOpenid, String rawText, String sourceMessageId) {
@@ -52,12 +57,35 @@ public class OfficialReplyService {
                 if (out.length() > MAX_REPLY) out = out.substring(0, MAX_REPLY);
                 OfficialBotGateway gateway = gatewayProvider.getObject();
                 boolean sent = gateway.sendGroupMessage(groupOpenid, out, sourceMessageId, 1);
+                if (sent) saveReplyMessage(groupOpenid, out, sourceMessageId);
                 log.info("官方群回复完成 group={} member={} sent={} len={}",
                         shortId(groupOpenid), shortId(memberOpenid), sent, out.length());
             } catch (Exception e) {
                 log.warn("官方群 AI 回复失败 group={}: {}", shortId(groupOpenid), e.getMessage());
             }
         });
+    }
+
+    private void saveReplyMessage(String groupOpenid, String text, String sourceMessageId) {
+        try {
+            Message msg = new Message();
+            String id = "official-reply-" + (sourceMessageId == null ? System.currentTimeMillis() : sourceMessageId);
+            if (id.length() > 250) id = id.substring(0, 250);
+            msg.setMessageId(id);
+            msg.setGroupId(groupOpenid);
+            msg.setGroupName(groupName(groupOpenid));
+            msg.setUserQq("official-bot");
+            msg.setUserNickname("爱莉希雅");
+            msg.setMessageType(Message.MessageType.TEXT);
+            msg.setContent(text);
+            msg.setSelfMessage(true);
+            msg.setSelfQq("official");
+            msg.setSendTime(java.time.LocalDateTime.now());
+            msg.setServerRecvMs(System.currentTimeMillis());
+            messageServiceProvider.getObject().saveMessage(msg);
+        } catch (Exception e) {
+            log.warn("官方群回复入库失败 group={}: {}", shortId(groupOpenid), e.getMessage());
+        }
     }
 
     public void sendTextAsync(String groupOpenid, String text, String sourceMessageId) {
