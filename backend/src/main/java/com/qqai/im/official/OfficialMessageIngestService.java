@@ -64,7 +64,7 @@ public class OfficialMessageIngestService {
             return;
         }
 
-        String text = d.path("content").asText("");
+        String text = extractText(d);
         JsonNode attachment = d.path("attachments").isArray() && d.path("attachments").size() > 0
                 ? d.path("attachments").get(0) : null;
         Message.MessageType type = Message.MessageType.TEXT;
@@ -112,6 +112,24 @@ public class OfficialMessageIngestService {
         } catch (Exception e) {
             log.warn("官方群消息入库失败 id={} group={}: {}", messageId, shortId(groupId), e.getMessage());
         }
+    }
+
+    private static String extractText(JsonNode d) {
+        String direct = d.path("content").asText("");
+        if (!direct.isBlank()) return direct;
+        StringBuilder sb = new StringBuilder();
+        for (String field : new String[]{"message", "msg_elements", "elements"}) {
+            JsonNode arr = d.path(field);
+            if (!arr.isArray()) continue;
+            for (JsonNode e : arr) {
+                String t = e.path("type").asText("");
+                if (!("text".equals(t) || "at".equals(t))) continue;
+                String v = e.path("data").path("text").asText("");
+                if (v.isBlank()) v = e.path("text").asText("");
+                if (!v.isBlank()) sb.append(v).append(' ');
+            }
+        }
+        return sb.toString().trim();
     }
 
     private static Long parseEpoch(String raw) {

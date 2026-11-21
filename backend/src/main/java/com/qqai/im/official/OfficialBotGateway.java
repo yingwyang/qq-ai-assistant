@@ -314,6 +314,8 @@ public class OfficialBotGateway {
             return;
         }
         if ("GROUP_AT_MESSAGE_CREATE".equals(type)) {
+            log.info("官方群事件 t={} group={} contentLen={}", type,
+                    shortId(d.path("group_openid").asText("")), d.path("content").asText("").length());
             ingestService.ingest(d, true);
         } else if ("GROUP_MESSAGE_CREATE".equals(type)) {
             ingestService.ingest(d, false);
@@ -390,6 +392,11 @@ public class OfficialBotGateway {
             log.debug("官方机器人成员列表失败 group={}: {}", groupOpenid, e.getMessage());
             return null;
         }
+    }
+
+    private static String shortId(String id) {
+        if (id == null) return "";
+        return id.length() <= 8 ? id : id.substring(0, 8);
     }
 
     private final class Listener implements WebSocket.Listener {
