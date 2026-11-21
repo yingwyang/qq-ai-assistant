@@ -322,19 +322,22 @@ public class MessageController {
         }
 
         List<String> userQqList = securityHelper.getCurrentUserQqBindings();
-        if (userQqList.isEmpty()) {
+        boolean officialAccess = officialBindingService.hasAccess(userId, groupId);
+        if (userQqList.isEmpty() && !officialAccess) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error(403, "请先绑定QQ账号"));
         }
 
-        boolean hasAccess = securityHelper.hasGroupAccess(groupId, userQqList);
+        boolean hasAccess = officialAccess || securityHelper.hasGroupAccess(groupId, userQqList);
         if (!hasAccess) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error(403, "无权访问该群聊"));
         }
 
         List<Message> messages;
-        if (selfQq != null && !selfQq.isBlank() && userQqList.contains(selfQq)) {
+        if (officialAccess) {
+            messages = messageService.getMessagesSinceId(groupId, "official", afterId);
+        } else if (selfQq != null && !selfQq.isBlank() && userQqList.contains(selfQq)) {
             messages = messageService.getMessagesSinceId(groupId, selfQq, afterId);
         } else {
             messages = messageService.getMessagesSinceId(groupId, userQqList, afterId);

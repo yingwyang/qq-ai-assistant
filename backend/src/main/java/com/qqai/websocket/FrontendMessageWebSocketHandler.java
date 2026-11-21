@@ -47,6 +47,9 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
     @Autowired
     private GroupRepository groupRepository;
 
+    @Autowired
+    private com.qqai.service.OfficialBindingService officialBindingService;
+
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
         sessions.put(session.getId(), session);
@@ -89,6 +92,10 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
             return false;
         }
         try {
+            // 官方群走独立 openid 绑定，不属于 QQ 号 owner_qq ACL
+            if (officialBindingService.hasAccess(userId, groupId)) {
+                return true;
+            }
             List<UserQqBinding> bindings = userQqBindingRepository.findByUserIdAndActiveTrue(userId);
             if (bindings == null || bindings.isEmpty()) {
                 return false;
