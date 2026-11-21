@@ -484,7 +484,7 @@ export default {
         logger.warn('标记群聊 ' + group.groupId + ' 为已读失败:', e);
       }
 
-      emit('select-group', { groupId: group.groupId, ownerQq: group.ownerQq, groupName: group.groupName });
+      emit('select-group', { groupId: group.groupId, ownerQq: group.ownerQq, groupName: group.groupName, official: !!group.official });
     };
 
     const showContextMenu = (event, group) => {
@@ -537,7 +537,7 @@ export default {
           // 立即刷新群聊列表（最后消息时间、未读数等）
           loadRecentGroups();
           // 通知父组件重新加载当前群聊消息
-          emit('select-group', { groupId: group.groupId, ownerQq: group.ownerQq, groupName: group.groupName });
+          emit('select-group', { groupId: group.groupId, ownerQq: group.ownerQq, groupName: group.groupName, official: !!group.official });
         } else {
           showToast(result?.message || '删除失败', 'error');
         }

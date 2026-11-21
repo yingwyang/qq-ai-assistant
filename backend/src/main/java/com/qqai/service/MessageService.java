@@ -467,6 +467,7 @@ public class MessageService {
             row.put("unreadCount", 0L);
             row.put("groupType", group.getGroupType());
             row.put("lastMessageTime", group.getJoinedTime() != null ? group.getJoinedTime().toString() : null);
+            row.put("official", true);
             result.add(row);
         }
         return result;

@@ -448,6 +448,16 @@
           @input="autoGrowComposer"
         ></textarea>
         <button
+          v-if="group?.official"
+          class="composer-icon-btn"
+          :disabled="ttsSending || !composerText.trim()"
+          title="把输入文本合成语音发到官方群"
+          @click="sendOfficialTts"
+        >
+          <span v-if="ttsSending" class="msg-action-spinner"></span>
+          <Icon v-else name="audio" :size="15" />
+        </button>
+        <button
           class="composer-send"
           :disabled="composerSending || attachUploading || !composerText.trim()"
           title="发送到该 QQ 群（发送身份为机器人账号，不可撤回）"
@@ -675,6 +685,7 @@ export default {
     // ===== 网页发送群消息（以机器人身份）=====
     const composerText = ref('');
     const composerSending = ref(false);
+    const ttsSending = ref(false);
     const composerRef = ref(null);
 
     // 回复 / @ / 附件
@@ -794,6 +805,31 @@ export default {
         showToast(e?.message || '发送失败', 'error');
       } finally {
         composerSending.value = false;
+      }
+    };
+
+    const sendOfficialTts = async () => {
+      const text = composerText.value.trim();
+      if (!text || ttsSending.value || !groupId.value) return;
+      if (text.length > 500) {
+        showToast('语音文本最多 500 字', 'warning');
+        return;
+      }
+      ttsSending.value = true;
+      try {
+        await messageApi.sendOfficialTts(groupId.value, {
+          text,
+          replyToId: replyTarget.value?.id || null,
+        });
+        composerText.value = '';
+        resetComposerExtras();
+        await nextTick();
+        autoGrowComposer();
+        showToast('语音已发送到官方群', 'success');
+      } catch (e) {
+        showToast(e?.message || '语音发送失败', 'error');
+      } finally {
+        ttsSending.value = false;
       }
     };
 
@@ -1711,6 +1747,8 @@ export default {
       // 网页发送群消息
       composerText,
       composerSending,
+      ttsSending,
+      sendOfficialTts,
       composerRef,
       autoGrowComposer,
       sendComposerText,

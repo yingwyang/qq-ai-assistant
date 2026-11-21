@@ -354,6 +354,12 @@ export const messageApi = {
   },
 
   markGroupAsRead: (groupId) => request(`/messages/read/${encodeURIComponent(groupId)}`, { method: 'POST' }),
+
+  /** 官方群 TTS：文本 -> GPT-SoVITS -> 官方语音消息 */
+  sendOfficialTts: (groupId, payload) => request(`/groups/${encodeURIComponent(groupId)}/send-tts`, {
+    method: 'POST',
+    body: JSON.stringify(payload || {}),
+  }),
   markAllAsRead: () => request('/messages/read-all', { method: 'POST' }),
 
   // 群类型管理（走 /api/groups/**）
