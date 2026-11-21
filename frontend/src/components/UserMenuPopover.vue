@@ -223,7 +223,6 @@ export default {
     const {
       componentStatus,
       imAdmission,
-      isImageUrl,
       qrCode,
       napCatLogin,
       componentErrors,
