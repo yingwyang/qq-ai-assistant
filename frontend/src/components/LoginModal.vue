@@ -95,9 +95,13 @@
           </div>
           <div v-else class="login-container">
             <div v-if="qrCode" class="qrcode-container">
-              <img :src="qrCode" alt="接入二维码" class="qrcode" />
+              <img v-if="isImageUrl(qrCode)" :src="qrCode" alt="接入二维码" class="qrcode" />
+              <div v-else class="qr-link-panel">
+                <a :href="qrCode" target="_blank" rel="noopener" class="btn-refresh">打开添加机器人页面</a>
+                <p>这是 QQ 官方分享页，不是图片；打开后扫码。</p>
+              </div>
               <p>{{ admission.instructions || '请使用QQ扫码登录' }}</p>
-              <button @click="refreshQrCode" class="btn-refresh">刷新二维码</button>
+              <button v-if="isImageUrl(qrCode)" @click="refreshQrCode" class="btn-refresh">刷新二维码</button>
             </div>
             <div v-else class="loading">
               <p>{{ admission.provider === 'official' ? '官方机器人二维码未配置，请先到「个人中心 → 官方机器人」配置' : '获取登录二维码中...' }}</p>
@@ -112,6 +116,7 @@
 <script>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { systemApi } from '../services/api';
+import { isImageUrl } from '../utils/mediaUrl';
 import logger from '../utils/logger';
 
 export default {
@@ -425,6 +430,7 @@ export default {
     return {
       canManage,
       admission,
+      isImageUrl,
       qrCode,
       isLoggedIn,
       serviceAvailable,
@@ -633,6 +639,8 @@ export default {
   text-align: center;
 }
 
+.qr-link-panel { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.qr-link-panel p { margin: 0; font-size: 12px; color: var(--text-muted, #888); }
 .vnc-login {
   display: flex;
   flex-direction: column;

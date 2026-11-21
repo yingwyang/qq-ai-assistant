@@ -82,7 +82,8 @@
             <div v-else-if="imAdmission.provider === 'official'" class="qq-login-content">
               <div class="qq-qr-header"><span class="qq-qr-title">{{ imAdmission.title || '添加官方机器人' }}</span></div>
               <div v-if="qrCode" class="qq-qr-wrapper">
-                <img :src="qrCode" class="qq-qr-image" alt="添加官方机器人二维码" />
+                <img v-if="isImageUrl(qrCode)" :src="qrCode" class="qq-qr-image" alt="添加官方机器人二维码" />
+                <a v-else :href="qrCode" target="_blank" rel="noopener" class="qq-mini-btn">打开添加机器人页面</a>
               </div>
               <div v-else class="qq-qr-loading">官方机器人二维码未配置，请先到个人中心配置</div>
               <div class="qq-qr-tip">{{ imAdmission.instructions }}</div>
@@ -158,6 +159,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router';
 import Icon from './Icon.vue';
 import { useComponentControl } from '../composables/useComponentControl';
+import { isImageUrl } from '../utils/mediaUrl';
 import { showConfirm } from './ConfirmDialog.vue';
 import { useUserCreditsStore } from '../composables/useUserCreditsStore';
 import { useTheme } from '../composables/useTheme';
@@ -221,6 +223,7 @@ export default {
     const {
       componentStatus,
       imAdmission,
+      isImageUrl,
       qrCode,
       napCatLogin,
       componentErrors,
@@ -365,6 +368,7 @@ export default {
       popoverEl,
       componentStatus,
       imAdmission,
+      isImageUrl,
       qrCode,
       napCatLogin,
       componentErrors,

@@ -27,14 +27,18 @@
       <label>机器人名称
         <input v-model.trim="form.botName" placeholder="例如：XX助手" />
       </label>
-      <label>添加机器人二维码 URL
+      <label>二维码图片 URL / 官方分享链接
         <input v-model.trim="form.addQrUrl" placeholder="/uploads/... 或 https://..." />
       </label>
     </div>
 
     <div v-if="form.addQrUrl" class="qr-preview">
-      <img :src="form.addQrUrl" alt="添加官方机器人二维码" />
-      <p>群主扫码添加机器人，并在群设置中开启“接收所有消息”</p>
+      <img v-if="isImageUrl(form.addQrUrl)" :src="form.addQrUrl" alt="添加官方机器人二维码" />
+      <div v-else class="qr-link-box">
+        <a :href="form.addQrUrl" target="_blank" rel="noopener">打开添加机器人页面</a>
+        <p>这是 QQ 官方分享链接，不是图片 URL；打开页面后扫码即可。</p>
+      </div>
+      <p v-if="isImageUrl(form.addQrUrl)">群主扫码添加机器人，并在群设置中开启“接收所有消息”</p>
     </div>
 
     <div class="actions">
@@ -61,6 +65,7 @@
 <script>
 import { onMounted, reactive, ref } from 'vue';
 import { userApi } from '../services/api';
+import { isImageUrl } from '../utils/mediaUrl';
 
 export default {
   name: 'UserOfficialBotPanel',
@@ -130,7 +135,7 @@ export default {
     };
 
     onMounted(load);
-    return { form, status, saving, activating, message, error, save, activate };
+    return { form, status, saving, activating, message, error, save, activate, isImageUrl };
   },
 };
 </script>
@@ -152,6 +157,9 @@ export default {
 .form-grid label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-secondary, #555); }
 .form-grid input { padding: 9px 10px; border: 1px solid var(--border-color, #ddd); border-radius: 4px; background: var(--input-bg, #fff); color: var(--text-primary, #333); }
 .qr-preview { margin-top: 14px; display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px dashed var(--border-color, #ddd); border-radius: 6px; }
+.qr-link-box { display: flex; flex-direction: column; gap: 6px; }
+.qr-link-box a { color: #3498db; font-size: 13px; text-decoration: none; }
+.qr-link-box p { font-size: 12px; color: var(--text-muted, #888); }
 .qr-preview img { width: 110px; height: 110px; object-fit: contain; background: #fff; }
 .qr-preview p { margin: 0; font-size: 12px; color: var(--text-muted, #888); line-height: 1.6; }
 .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
