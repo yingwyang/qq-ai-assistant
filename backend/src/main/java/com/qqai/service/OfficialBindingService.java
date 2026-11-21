@@ -104,7 +104,9 @@ public class OfficialBindingService {
 
     public List<String> groupIds(Long userId) {
         if (userId == null) return List.of();
-        return bindingRepository.findByUserIdAndActiveTrue(userId).stream()
+        List<OfficialGroupBinding> rows = bindingRepository.findByUserIdAndActiveTrue(userId);
+        log.info("官方群绑定查询 userId={} rows={}", userId, rows == null ? -1 : rows.size());
+        return rows.stream()
                 .map(OfficialGroupBinding::getGroupOpenid).distinct().toList();
     }
 

@@ -19,7 +19,7 @@
             <span v-if="!isCollapsed" class="expand-icon"><Icon :name="isRecentExpanded ? 'expand' : 'collapse'" :size="12" /></span>
           </li>
           
-          <!-- 最近对话列表 - 按QQ绑定分组显示 -->
+          <!-- 最近对话列表 - 按QQ绑定分组显示；官方群单独一组 -->
           <template v-if="isLoggedIn && isRecentExpanded">
             <template v-for="binding in qqBindings" :key="binding.id">
               <!-- 该QQ下有群才显示分组 -->
@@ -78,6 +78,37 @@
                   </span>
                 </li>
               </template>
+            </template>
+
+            <!-- 官方机器人绑定群：ownerQq 是 AppID，不属于任何 QQ 绑定 -->
+            <template v-if="officialGroups.length > 0">
+              <li class="nav-item qq-binding-header" @click="officialGroupExpanded = !officialGroupExpanded">
+                <div class="qq-binding-avatar official-binding-avatar"><Icon name="robot" :size="18" /></div>
+                <div v-if="!isCollapsed" class="qq-binding-info">
+                  <div class="qq-binding-name">官方机器人</div>
+                  <div class="qq-binding-number">{{ officialGroups.length }} 个官方群</div>
+                </div>
+                <span v-if="!isCollapsed" class="expand-icon">
+                  <Icon :name="officialGroupExpanded ? 'expand' : 'collapse'" :size="12" />
+                </span>
+              </li>
+              <li
+                v-show="officialGroupExpanded"
+                v-for="group in officialGroups"
+                :key="'official_' + group.groupId"
+                class="nav-item group-item"
+                :class="{ active: isGroupActive(group) }"
+                @click="selectGroup(group)"
+                @contextmenu.prevent="showContextMenu($event, group)"
+              >
+                <div class="group-avatar">
+                  <img :src="getGroupAvatar(group)" :alt="group.groupName" @error="handleAvatarError" />
+                </div>
+                <div v-if="!isCollapsed" class="group-info">
+                  <div class="group-name">{{ group.groupName || '官方群 ' + group.groupId }}</div>
+                  <div class="group-id">{{ group.groupId }}</div>
+                </div>
+              </li>
             </template>
           </template>
         </ul>
@@ -541,6 +572,12 @@ export default {
       return recentGroups.value.filter(g => String(g.ownerQq) === String(qqNumber));
     };
 
+    const officialGroupExpanded = ref(true);
+    const officialGroups = computed(() => {
+      const qqSet = new Set(qqBindings.value.map(b => String(b.qqNumber)));
+      return recentGroups.value.filter(g => !qqSet.has(String(g.ownerQq)));
+    });
+
     const isQqBindingExpanded = (qqNumber) => {
       return expandedQqBindings.value.has(String(qqNumber));
     };
@@ -700,6 +737,8 @@ export default {
       recentGroups,
       isRecentExpanded,
       qqBindings,
+      officialGroups,
+      officialGroupExpanded,
       selectedGroup,
       isLoggedIn: isLoggedInComputed,
       toggleSidebar,

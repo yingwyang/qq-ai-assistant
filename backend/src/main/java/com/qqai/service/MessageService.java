@@ -451,6 +451,7 @@ public class MessageService {
     public List<Map<String, Object>> getRecentGroupsForUser(Long userId, List<String> ownerQqList,
                                                            List<String> officialGroupIds) {
         List<Map<String, Object>> result = getRecentGroupsForUser(userId, ownerQqList);
+        log.info("官方群合并 officialIds={} base={}", officialGroupIds, result.size());
         if (officialGroupIds == null || officialGroupIds.isEmpty()) return result;
         java.util.Set<String> existing = new java.util.HashSet<>();
         for (Map<String, Object> row : result) existing.add(String.valueOf(row.get("groupId")));
