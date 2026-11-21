@@ -99,6 +99,7 @@ public class OfficialMessageIngestService {
             if (!url.isBlank()) content = text.isBlank() ? url : text + "\n" + url;
         }
 
+        String displayText = text.isBlank() ? (replyToAt ? "[@机器人]" : "") : text;
         Message message = new Message();
         message.setMessageId(messageId);
         message.setGroupId(groupId);
@@ -108,7 +109,7 @@ public class OfficialMessageIngestService {
         message.setUserQq(memberOpenid);
         message.setUserNickname(author.path("username").asText(memberOpenid));
         message.setMessageType(type);
-        message.setContent(content == null ? "" : content);
+        message.setContent(content == null || content.isBlank() ? displayText : content);
         message.setSelfMessage(false);
         message.setSelfQq("official");
         message.setServerRecvMs(System.currentTimeMillis());

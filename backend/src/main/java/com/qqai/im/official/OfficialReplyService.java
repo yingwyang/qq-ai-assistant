@@ -33,14 +33,15 @@ public class OfficialReplyService {
 
     public void replyAsync(String groupOpenid, String memberOpenid, String rawText, String sourceMessageId) {
         String text = stripMention(rawText);
-        if (text.isBlank()) return;
+        if (text.isBlank()) text = "你好";
+        final String prompt = text;
         CompletableFuture.runAsync(() -> {
             try {
                 Long owner = userBots.active().map(b -> b.getUserId()).orElse(null);
                 ChatReply reply = chatProvider.chat(new ChatRequest(
                         owner,
                         "qqai-official-" + groupOpenid,
-                        text,
+                        prompt,
                         List.of(),
                         null, null, null,
                         memberOpenid,
