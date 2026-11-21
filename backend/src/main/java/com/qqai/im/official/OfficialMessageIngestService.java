@@ -81,25 +81,36 @@ public class OfficialMessageIngestService {
             replyService.sendTextAsync(groupId, bound.isPresent() ? "绑定成功，可以在网页查看该官方群。" : "绑定码无效或已过期。", messageId);
             return;
         }
-        JsonNode attachment = d.path("attachments").isArray() && d.path("attachments").size() > 0
-                ? d.path("attachments").get(0) : null;
+        JsonNode attachments = d.path("attachments");
+        java.util.List<String> mediaUrls = new java.util.ArrayList<>();
+        java.util.List<String> mediaKinds = new java.util.ArrayList<>();
+        java.util.List<String> mediaExts = new java.util.ArrayList<>();
         Message.MessageType type = Message.MessageType.TEXT;
-        String content = text;
-        String remoteMediaUrl = "";
-        String mediaKind = "";
-        String mediaExt = ".bin";
-        if (attachment != null) {
-            String ct = attachment.path("content_type").asText("");
-            if (ct.startsWith("image/")) { type = Message.MessageType.IMAGE; mediaKind = "image"; mediaExt = "." + ct.substring(6); }
-            else if (ct.startsWith("video/")) { type = Message.MessageType.VIDEO; mediaKind = "video"; mediaExt = "." + ct.substring(6); }
-            else if ("voice".equals(ct)) { type = Message.MessageType.VOICE; mediaKind = "voice"; mediaExt = ".wav"; }
-            else { type = Message.MessageType.FILE; mediaKind = "file"; }
-            if (mediaExt.length() > 8) mediaExt = ".bin";
-            String url = attachment.path("voice_wav_url").asText("");
-            if (url.isBlank()) url = attachment.path("url").asText("");
-            remoteMediaUrl = url;
-            if (!url.isBlank()) content = text.isBlank() ? url : text + "\n" + url;
+        if (attachments.isArray()) {
+            for (JsonNode attachment : attachments) {
+                String ct = attachment.path("content_type").asText("");
+                String kind = "file";
+                String ext = ".bin";
+                if (ct.startsWith("image/")) { kind = "image"; ext = "." + ct.substring(6); }
+                else if (ct.startsWith("video/")) { kind = "video"; ext = "." + ct.substring(6); }
+                else if ("voice".equals(ct)) { kind = "voice"; ext = ".wav"; }
+                if (ext.length() > 8) ext = ".bin";
+                String url = attachment.path("voice_wav_url").asText("");
+                if (url.isBlank()) url = attachment.path("url").asText("");
+                if (url.isBlank()) continue;
+                if (mediaUrls.isEmpty()) {
+                    if ("image".equals(kind)) type = Message.MessageType.IMAGE;
+                    else if ("video".equals(kind)) type = Message.MessageType.VIDEO;
+                    else if ("voice".equals(kind)) type = Message.MessageType.VOICE;
+                    else type = Message.MessageType.FILE;
+                }
+                mediaUrls.add(url);
+                mediaKinds.add(kind);
+                mediaExts.add(ext);
+            }
         }
+        String content = text;
+        if (!mediaUrls.isEmpty()) content = text.isBlank() ? String.join("\n", mediaUrls) : text + "\n" + String.join("\n", mediaUrls);
 
         String displayText = text.isBlank() ? (replyToAt ? "[@机器人]" : "") : text;
         Message message = new Message();
@@ -138,10 +149,15 @@ public class OfficialMessageIngestService {
         try {
             GroupService groupService = groupServiceProvider.getObject();
             messageService.saveMessage(message);
-            if (attachment != null && !remoteMediaUrl.isBlank()) {
-                String local = mediaDownloadService.downloadDirectUrlToLocal(remoteMediaUrl, groupId, mediaKind, mediaExt);
-                if (local != null && !local.isBlank()) {
-                    message.setContent(text.isBlank() ? local : text + "\n" + local);
+            if (!mediaUrls.isEmpty()) {
+                java.util.List<String> locals = new java.util.ArrayList<>();
+                for (int i = 0; i < mediaUrls.size(); i++) {
+                    String local = mediaDownloadService.downloadDirectUrlToLocal(
+                            mediaUrls.get(i), groupId, mediaKinds.get(i), mediaExts.get(i));
+                    if (local != null && !local.isBlank()) locals.add(local);
+                }
+                if (!locals.isEmpty()) {
+                    message.setContent(text.isBlank() ? String.join("\n", locals) : text + "\n" + String.join("\n", locals));
                     messageService.saveMessage(message);
                 }
             }
