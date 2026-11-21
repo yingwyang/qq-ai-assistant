@@ -727,11 +727,11 @@ export default {
     };
     
     // 获取本地媒体URL
-    const getLocalMediaUrl = (path) => {      if (!path) return '';
+    const getLocalMediaUrl = (path) => {
+      if (!path) return '';
       if (path.startsWith('http')) return path;
-      if (path.startsWith('/images/') || path.startsWith('/uploads/')) {
-        return `http://localhost:8081${path}`;
-      }
+      // 走 Vite/同源代理，避免 localhost:8081 与 127.0.0.1:5173 的 Cookie 域不一致导致 401
+      if (path.startsWith('/images/') || path.startsWith('/uploads/')) return path;
       return path;
     };
 
@@ -776,6 +776,9 @@ export default {
         return getLocalMediaUrl(props.message.localUrl);
       }
       const c = content.value;
+      // 内容可能带前置文本/表情，路径不一定在开头
+      const localMatch = c.match(/(?:^|\s)(\/images\/\S+|\/uploads\/\S+)/);
+      if (localMatch) return getLocalMediaUrl(localMatch[1]);
       // 如果已经是本地路径
       if (/^\/images\//.test(c) || /^\/uploads\//.test(c)) {
         return getLocalMediaUrl(c);
