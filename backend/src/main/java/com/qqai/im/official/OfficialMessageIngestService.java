@@ -229,19 +229,48 @@ public class OfficialMessageIngestService {
     }
 
     private static JsonNode extractQuote(JsonNode d) {
-        JsonNode elements = d.path("msg_elements");
-        if (!elements.isArray()) return null;
+        return findQuote(d.path("msg_elements"), 0);
+    }
+
+    private static JsonNode findQuote(JsonNode elements, int depth) {
+        if (elements == null || !elements.isArray() || depth > 4) return null;
         for (JsonNode e : elements) {
             int mt = e.path("message_type").asInt(-1);
-            String content = e.path("content").asText("");
-            if ((mt == 103 || "quote".equals(e.path("type").asText(""))) && !content.isBlank()) {
-                com.fasterxml.jackson.databind.node.ObjectNode q = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
-                q.put("nickname", e.path("nickname").asText(""));
-                q.put("content", content);
-                return q;
+            if (mt == 103 || "quote".equals(e.path("type").asText(""))) {
+                String content = quoteContent(e, 0);
+                JsonNode author = e.path("author");
+                String nickname = author.path("username").asText(author.path("member_nickname").asText(""));
+                if (!content.isBlank()) {
+                    com.fasterxml.jackson.databind.node.ObjectNode q = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+                    q.put("nickname", nickname);
+                    q.put("content", content);
+                    return q;
+                }
             }
+            JsonNode nested = e.path("msg_elements");
+            JsonNode found = findQuote(nested, depth + 1);
+            if (found != null) return found;
         }
         return null;
+    }
+
+    private static String quoteContent(JsonNode e, int depth) {
+        if (e == null || depth > 4) return "";
+        String c = e.path("content").asText("");
+        if (!c.isBlank()) return c;
+        JsonNode attachments = e.path("attachments");
+        if (attachments.isArray() && !attachments.isEmpty()) {
+            String ct = attachments.get(0).path("content_type").asText("");
+            return ct.startsWith("image/") ? "[图片]" : "[附件]";
+        }
+        JsonNode nested = e.path("msg_elements");
+        if (nested.isArray()) {
+            for (JsonNode child : nested) {
+                String childText = quoteContent(child, depth + 1);
+                if (!childText.isBlank()) return childText;
+            }
+        }
+        return "";
     }
 
     private String cleanMentions(JsonNode d, String text) {
