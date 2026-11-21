@@ -313,8 +313,10 @@ public class OfficialBotGateway {
             online = true;
             return;
         }
-        if ("GROUP_AT_MESSAGE_CREATE".equals(type) || "GROUP_MESSAGE_CREATE".equals(type)) {
-            ingestService.ingest(d);
+        if ("GROUP_AT_MESSAGE_CREATE".equals(type)) {
+            ingestService.ingest(d, true);
+        } else if ("GROUP_MESSAGE_CREATE".equals(type)) {
+            ingestService.ingest(d, false);
         }
     }
 

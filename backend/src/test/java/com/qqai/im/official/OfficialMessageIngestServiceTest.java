@@ -39,7 +39,8 @@ class OfficialMessageIngestServiceTest {
         when(channelService.officialAppId()).thenReturn("102appid");
         when(messageService.existsByMessageIdAndGroupId(anyString(), anyString())).thenReturn(false);
         when(messageService.saveMessage(any(Message.class))).thenAnswer(inv -> inv.getArgument(0));
-        service = new OfficialMessageIngestService(messageProvider, groupProvider, channelService);
+        service = new OfficialMessageIngestService(messageProvider, groupProvider, channelService,
+                org.mockito.Mockito.mock(OfficialReplyService.class));
     }
 
     @Test

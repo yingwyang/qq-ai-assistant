@@ -30,16 +30,21 @@ public class OfficialMessageIngestService {
     private final ObjectProvider<MessageService> messageServiceProvider;
     private final ObjectProvider<GroupService> groupServiceProvider;
     private final ImChannelService channelService;
+    private final OfficialReplyService replyService;
 
     public OfficialMessageIngestService(ObjectProvider<MessageService> messageServiceProvider,
                                         ObjectProvider<GroupService> groupServiceProvider,
-                                        ImChannelService channelService) {
+                                        ImChannelService channelService,
+                                        OfficialReplyService replyService) {
         this.messageServiceProvider = messageServiceProvider;
         this.groupServiceProvider = groupServiceProvider;
         this.channelService = channelService;
+        this.replyService = replyService;
     }
 
-    public void ingest(JsonNode d) {
+    public void ingest(JsonNode d) { ingest(d, false); }
+
+    public void ingest(JsonNode d, boolean replyToAt) {
         if (d == null || !d.isObject()) return;
         String messageId = d.path("id").asText("");
         String groupId = d.path("group_openid").asText("");
@@ -101,6 +106,7 @@ public class OfficialMessageIngestService {
             groupService.saveOfficialGroupInfo(channelService.officialAppId().isBlank() ? "official" : channelService.officialAppId(),
                     groupId, groupName);
             log.info("官方群消息已入库 id={} group={} member={} type={}", messageId, shortId(groupId), shortId(memberOpenid), type);
+            if (replyToAt) replyService.replyAsync(groupId, memberOpenid, content);
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             log.debug("官方群消息唯一约束冲突，跳过 id={}", messageId);
         } catch (Exception e) {
