@@ -35,14 +35,14 @@ class UserOfficialBotServiceTest {
         when(repository.save(any(UserOfficialBot.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Map<String, Object> view = service.save(1L, Map.of(
-                "appId", "102xxxx",
-                "appSecret", "secret-123456",
+                "appId", "102123456",
+                "appSecret", "secret-1234567890",
                 "botName", "测试机器人",
                 "addQrUrl", "/uploads/qr.png"));
 
         assertTrue((Boolean) view.get("active"));
-        assertEquals("102xxxx", view.get("appId"));
-        assertEquals("secr****3456", view.get("appSecretMasked"));
+        assertEquals("102123456", view.get("appId"));
+        assertEquals("secr****7890", view.get("appSecretMasked"));
         verify(repository).save(any(UserOfficialBot.class));
     }
 
@@ -58,7 +58,7 @@ class UserOfficialBotServiceTest {
         when(repository.findFirstByActiveTrueAndEnabledTrue()).thenReturn(Optional.of(other));
         when(repository.save(any(UserOfficialBot.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Map<String, Object> view = service.save(2L, Map.of("appId", "102", "appSecret", "secret-abcdef"));
+        Map<String, Object> view = service.save(2L, Map.of("appId", "102123", "appSecret", "secret-abcdef123456"));
 
         assertFalse((Boolean) view.get("active"));
     }

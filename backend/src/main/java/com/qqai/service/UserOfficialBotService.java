@@ -85,6 +85,12 @@ public class UserOfficialBotService {
                 || config.getAppSecret() == null || config.getAppSecret().isBlank()) {
             throw new BizException(400, "AppID / AppSecret 不完整");
         }
+        if (!config.getAppId().matches("\\d{6,20}")) {
+            throw new BizException(400, "AppID 格式不对：应为 QQ 开放平台的数字 AppID，不是 xx 之类的占位符");
+        }
+        if (config.getAppSecret().length() < 16) {
+            throw new BizException(400, "AppSecret 长度异常：请从 QQ 开放平台重新复制完整密钥");
+        }
 
         Optional<UserOfficialBot> active = active();
         if (active.isEmpty()) {
