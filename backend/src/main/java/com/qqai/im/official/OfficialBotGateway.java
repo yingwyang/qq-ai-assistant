@@ -374,6 +374,70 @@ public class OfficialBotGateway {
         }
     }
 
+    /** 上传群富媒体（语音/文件），返回 file_info；file_data 采用 Base64，限制 5MB。 */
+    public String uploadGroupMedia(String groupOpenid, int fileType, String fileName, byte[] data) {
+        if (!online || data == null || data.length == 0) return "";
+        if (data.length > 5 * 1024 * 1024) {
+            log.warn("官方群媒体超过 5MB，请改用分片上传 size={}", data.length);
+            return "";
+        }
+        try {
+            ObjectNode body = mapper.createObjectNode();
+            body.put("file_type", fileType);
+            body.put("file_name", fileName == null ? "file.bin" : fileName);
+            body.put("file_data", java.util.Base64.getEncoder().encodeToString(data));
+            body.put("srv_send_msg", false);
+            HttpRequest req = HttpRequest.newBuilder(URI.create(API + "/v2/groups/" + groupOpenid + "/files"))
+                    .timeout(Duration.ofSeconds(60))
+                    .header("Authorization", "QQBot " + getAccessToken())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body), StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            JsonNode json = mapper.readTree(resp.body());
+            String info = json.path("file_info").asText("");
+            if (info.isBlank()) {
+                log.warn("官方群媒体上传失败 status={} body={}", resp.statusCode(), resp.body().substring(0, Math.min(300, resp.body().length())));
+            }
+            return info;
+        } catch (Exception e) {
+            log.warn("官方群媒体上传异常: {}", e.getMessage());
+            return "";
+        }
+    }
+
+    /** 发送富媒体；fileInfo 来自 uploadGroupMedia。 */
+    public boolean sendGroupMedia(String groupOpenid, String fileInfo, String replyMessageId, int msgSeq) {
+        if (!online || fileInfo == null || fileInfo.isBlank()) return false;
+        try {
+            ObjectNode body = mapper.createObjectNode();
+            body.put("msg_type", 7);
+            body.put("content", "");
+            ObjectNode media = body.putObject("media");
+            media.put("file_info", fileInfo);
+            if (replyMessageId != null && !replyMessageId.isBlank()) {
+                body.put("msg_id", replyMessageId);
+                body.put("msg_seq", Math.max(1, msgSeq));
+            }
+            HttpRequest req = HttpRequest.newBuilder(URI.create(API + "/v2/groups/" + groupOpenid + "/messages"))
+                    .timeout(Duration.ofSeconds(30))
+                    .header("Authorization", "QQBot " + getAccessToken())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body), StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            JsonNode json = mapper.readTree(resp.body());
+            if (json.has("err_code") && json.path("err_code").asInt() != 0) {
+                log.warn("官方群媒体发送失败 code={} message={}", json.path("err_code").asInt(), json.path("message").asText());
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            log.warn("官方群媒体发送异常: {}", e.getMessage());
+            return false;
+        }
+    }
+
     public String groupName(String groupOpenid) {
         String cached = groupNameCache.get(groupOpenid);
         Long at = groupNameCacheAt.get(groupOpenid);
