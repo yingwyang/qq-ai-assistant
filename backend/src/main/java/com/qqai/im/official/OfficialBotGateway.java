@@ -53,6 +53,9 @@ public class OfficialBotGateway {
     private volatile String appId = "";
     private volatile String appSecret = "";
     private volatile String configuredBotName = "QQ 官方机器人";
+    private volatile String cachedGatewayUrl = "";
+    private volatile long gatewayUrlFetchedAtMs = 0;
+    private volatile long gatewayCooldownUntilMs = 0;
     private volatile WebSocket socket;
     private volatile int lastSeq;
     private volatile long heartbeatIntervalMs = 45000;
@@ -129,7 +132,7 @@ public class OfficialBotGateway {
             if (!running) break;
             try {
                 Thread.sleep(backoff);
-                backoff = Math.min(backoff * 2, 30000);
+                backoff = Math.min(backoff * 2, 60_000);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 break;
@@ -176,17 +179,42 @@ public class OfficialBotGateway {
     }
 
     private String getGatewayUrl(String token) {
+        long now = System.currentTimeMillis();
+        if (!cachedGatewayUrl.isBlank() && now - gatewayUrlFetchedAtMs < 10 * 60_000L) {
+            return cachedGatewayUrl;
+        }
+        if (now < gatewayCooldownUntilMs) {
+            if (!cachedGatewayUrl.isBlank()) return cachedGatewayUrl;
+            log.warn("官方机器人 gateway 冷却中，剩余 {}s", (gatewayCooldownUntilMs - now) / 1000);
+            return "";
+        }
         try {
-            HttpRequest req = HttpRequest.newBuilder(URI.create(API + "/gateway/bot"))
+            // /gateway 是通用接入点（2 QPM / 10 QPM burst），/gateway/bot 更容易触发频控。
+            HttpRequest req = HttpRequest.newBuilder(URI.create(API + "/gateway"))
                     .timeout(Duration.ofSeconds(20))
                     .header("Authorization", "QQBot " + token)
                     .GET().build();
             HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            JsonNode json = mapper.readTree(resp.body());
-            return json.path("url").asText("");
+            String body = resp.body();
+            JsonNode json = mapper.readTree(body);
+            String url = json.path("url").asText("");
+            if (!url.isBlank()) {
+                cachedGatewayUrl = url;
+                gatewayUrlFetchedAtMs = now;
+                return url;
+            }
+            boolean rateLimited = resp.statusCode() == 429 || body.contains("频率限制") || body.contains("100017") || body.contains("40023001");
+            if (rateLimited) {
+                gatewayCooldownUntilMs = now + 60_000L;
+                log.warn("官方机器人 gateway 触发频控，冷却 60s: {}", body.length() > 300 ? body.substring(0, 300) : body);
+            } else {
+                gatewayCooldownUntilMs = now + 15_000L;
+                log.warn("官方机器人 gateway 返回无 url status={} body={}", resp.statusCode(), body.length() > 300 ? body.substring(0, 300) : body);
+            }
+            return !cachedGatewayUrl.isBlank() ? cachedGatewayUrl : "";
         } catch (Exception e) {
             log.warn("官方机器人 gateway 获取失败: {}", e.getMessage());
-            return "";
+            return !cachedGatewayUrl.isBlank() ? cachedGatewayUrl : "";
         }
     }
 
