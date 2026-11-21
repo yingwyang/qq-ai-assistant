@@ -56,7 +56,7 @@ public class OfficialTtsService {
             Message source = messageServiceProvider.getObject().getMessageById(replyToDbId).orElse(null);
             if (source != null) sourceMessageId = source.getMessageId();
         }
-        boolean sent = gateway.sendGroupMedia(groupOpenid, fileInfo, sourceMessageId, 1);
+        boolean sent = gateway.sendGroupMedia(groupOpenid, fileInfo, sourceMessageId, 2);
         if (sent) saveVoiceMessage(groupOpenid, voiceUrl);
         log.info("官方 TTS 发送 group={} sent={} bytes={}", shortId(groupOpenid), sent, bytes.length);
         return sent;
