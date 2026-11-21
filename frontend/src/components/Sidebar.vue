@@ -215,6 +215,7 @@
 
 <script>
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue';
+import { useMessageWebSocket } from '../composables/useMessageWebSocket';
 import { useRouter } from 'vue-router';
 import { messageApi, userApi } from '../services/api';
 import Icon from './Icon.vue';
@@ -362,6 +363,11 @@ export default {
       loadRecentGroups();
       loadQqBindings();
     };
+
+    // 全局订阅：任意群有新消息时刷新侧边栏，及时更新未读红点
+    const globalWs = useMessageWebSocket(() => {
+      if (props.isLoggedIn) refreshGroups();
+    });
     
     // 使用 computed 确保响应式
     const isLoggedInComputed = computed(() => props.isLoggedIn);
@@ -683,6 +689,10 @@ export default {
       loadExpandedState();
       loadRecentGroups();
       loadQqBindings();
+      if (props.isLoggedIn) {
+        globalWs.connect();
+        globalWs.subscribeAll();
+      }
 
       // 每5秒自动刷新群聊列表，确保收到新消息的群能及时移至顶层
       refreshInterval = setInterval(() => {
@@ -702,6 +712,7 @@ export default {
 
     // 组件卸载时清除定时器
     onUnmounted(() => {
+      globalWs.disconnect();
       if (refreshInterval) {
         clearInterval(refreshInterval);
       }
@@ -717,9 +728,12 @@ export default {
         loadRecentGroups();
         loadQqBindings();
         reloadCredits();
+        globalWs.connect();
+        globalWs.subscribeAll();
       } else {
         recentGroups.value = [];
         qqBindings.value = [];
+        globalWs.disconnect();
       }
     });
 

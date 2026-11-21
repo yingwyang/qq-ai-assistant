@@ -11,6 +11,7 @@ export function useMessageWebSocket(onMessage) {
   let ws = null;
   let reconnectTimer = null;
   let subscribedGroupId = null;
+  let subscribeAllEnabled = false;
   let retryCount = 0;
 
   const connect = () => {
@@ -25,6 +26,9 @@ export function useMessageWebSocket(onMessage) {
       retryCount = 0; // 连接成功，重置退避计数
       if (subscribedGroupId) {
         subscribe(subscribedGroupId);
+      }
+      if (subscribeAllEnabled) {
+        ws.send(JSON.stringify({ action: 'subscribe_all' }));
       }
     };
 
@@ -67,6 +71,13 @@ export function useMessageWebSocket(onMessage) {
     }
   };
 
+  const subscribeAll = () => {
+    subscribeAllEnabled = true;
+    if (ws?.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ action: 'subscribe_all' }));
+    }
+  };
+
   const disconnect = () => {
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
@@ -79,5 +90,5 @@ export function useMessageWebSocket(onMessage) {
 
   onUnmounted(disconnect);
 
-  return { connected, connect, subscribe, unsubscribe, disconnect };
+  return { connected, connect, subscribe, subscribeAll, unsubscribe, disconnect };
 }

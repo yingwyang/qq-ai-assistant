@@ -38,6 +38,7 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
 
     private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> groupSubscriptions = new ConcurrentHashMap<>();
+    private final Set<String> globalSubscriptions = ConcurrentHashMap.newKeySet();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -62,7 +63,10 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
         JsonNode json = objectMapper.readTree(message.getPayload());
         String action = json.has("action") ? json.get("action").asText() : null;
 
-        if ("subscribe".equals(action)) {
+        if ("subscribe_all".equals(action)) {
+            globalSubscriptions.add(session.getId());
+            session.sendMessage(new TextMessage("{\"type\":\"subscribed_all\"}"));
+        } else if ("subscribe".equals(action)) {
             String groupId = json.has("groupId") ? json.get("groupId").asText() : null;
             if (groupId != null && !groupId.isEmpty()) {
                 if (!canSubscribe(session, groupId)) {
@@ -121,7 +125,8 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
 
     public void broadcastToGroup(String groupId, String payload) {
         groupSubscriptions.forEach((sessionId, groups) -> {
-            if (groups.contains(groupId)) {
+            boolean global = globalSubscriptions.contains(sessionId);
+            if (groups.contains(groupId) || (global && canSubscribe(sessions.get(sessionId), groupId))) {
                 WebSocketSession session = sessions.get(sessionId);
                 if (session != null && session.isOpen()) {
                     try {
@@ -138,6 +143,7 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         sessions.remove(session.getId());
         groupSubscriptions.remove(session.getId());
+        globalSubscriptions.remove(session.getId());
         log.debug("前端 WebSocket 已断开: {}", session.getId());
     }
 
