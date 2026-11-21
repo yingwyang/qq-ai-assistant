@@ -64,7 +64,7 @@ public class OfficialMessageIngestService {
             return;
         }
 
-        String text = extractText(d);
+        String text = extractText(d).trim();
         JsonNode attachment = d.path("attachments").isArray() && d.path("attachments").size() > 0
                 ? d.path("attachments").get(0) : null;
         Message.MessageType type = Message.MessageType.TEXT;
@@ -83,7 +83,8 @@ public class OfficialMessageIngestService {
         Message message = new Message();
         message.setMessageId(messageId);
         message.setGroupId(groupId);
-        String groupName = "官方群 " + shortId(groupId);
+        String groupName = replyService.groupName(groupId);
+        if (groupName == null || groupName.isBlank()) groupName = "官方群 " + shortId(groupId);
         message.setGroupName(groupName);
         message.setUserQq(memberOpenid);
         message.setUserNickname(author.path("username").asText(memberOpenid));

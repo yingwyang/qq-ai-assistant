@@ -780,6 +780,8 @@ export default {
       if (/^\/images\//.test(c) || /^\/uploads\//.test(c)) {
         return getLocalMediaUrl(c);
       }
+      // 官方机器人的附件 URL 直接展示（签名 URL 有时效）
+      if (c.startsWith('http')) return c;
       // 从CQ码提取，优先 url，其次 file
       const backtickMatch = c.match(/url=`([^`]+)`/);
       if (backtickMatch && backtickMatch[1]) {
@@ -851,6 +853,8 @@ export default {
       if (/^\/images\//.test(c) || /^\/uploads\//.test(c)) {
         return getLocalMediaUrl(c);
       }
+      // 官方机器人的附件 URL 直接展示（签名 URL 有时效）
+      if (c.startsWith('http')) return c;
       // 从CQ码提取，优先 url，其次 file
       const backtickMatch = c.match(/url=`([^`]+)`/);
       if (backtickMatch && backtickMatch[1]) {

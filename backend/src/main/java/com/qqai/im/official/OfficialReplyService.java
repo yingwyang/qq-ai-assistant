@@ -59,6 +59,14 @@ public class OfficialReplyService {
         });
     }
 
+    public String groupName(String groupOpenid) {
+        try {
+            return gatewayProvider.getObject().groupName(groupOpenid);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     static String stripMention(String raw) {
         if (raw == null) return "";
         String text = raw.replaceAll("(?s)<@!?[0-9A-Za-z_-]+>", " ");

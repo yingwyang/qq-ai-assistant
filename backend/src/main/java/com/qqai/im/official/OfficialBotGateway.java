@@ -19,6 +19,7 @@ import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Map;
 import java.util.concurrent.*;
 
 /**
@@ -56,6 +57,8 @@ public class OfficialBotGateway {
     private volatile String cachedGatewayUrl = "";
     private volatile long gatewayUrlFetchedAtMs = 0;
     private volatile long gatewayCooldownUntilMs = 0;
+    private final Map<String, String> groupNameCache = new ConcurrentHashMap<>();
+    private final Map<String, Long> groupNameCacheAt = new ConcurrentHashMap<>();
     private volatile WebSocket socket;
     private volatile int lastSeq;
     private volatile long heartbeatIntervalMs = 45000;
@@ -366,6 +369,9 @@ public class OfficialBotGateway {
     }
 
     public String groupName(String groupOpenid) {
+        String cached = groupNameCache.get(groupOpenid);
+        Long at = groupNameCacheAt.get(groupOpenid);
+        if (cached != null && at != null && System.currentTimeMillis() - at < 10 * 60_000L) return cached;
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create(API + "/v2/groups/" + groupOpenid + "/info"))
                     .timeout(Duration.ofSeconds(10))
@@ -373,7 +379,12 @@ public class OfficialBotGateway {
                     .GET().build();
             HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             JsonNode json = mapper.readTree(resp.body());
-            return json.path("group_name").asText("");
+            String name = json.path("group_name").asText("");
+            if (!name.isBlank()) {
+                groupNameCache.put(groupOpenid, name);
+                groupNameCacheAt.put(groupOpenid, System.currentTimeMillis());
+            }
+            return name;
         } catch (Exception e) {
             return "";
         }
