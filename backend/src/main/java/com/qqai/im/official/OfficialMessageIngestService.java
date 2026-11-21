@@ -71,7 +71,8 @@ public class OfficialMessageIngestService {
             return;
         }
 
-        String text = extractText(d).trim();
+        String text = normalizeFaces(extractText(d).trim());
+        JsonNode quote = extractQuote(d);
         java.util.regex.Matcher bindMatcher = java.util.regex.Pattern
                 .compile("(?i)(?:绑定|bind)\\s*(\\d{6})").matcher(text);
         if (bindMatcher.find()) {
@@ -110,6 +111,10 @@ public class OfficialMessageIngestService {
         message.setUserNickname(author.path("username").asText(memberOpenid));
         message.setMessageType(type);
         message.setContent(content == null || content.isBlank() ? displayText : content);
+        if (quote != null) {
+            message.setReplyToNickname(quote.path("nickname").asText(""));
+            message.setReplyToContent(quote.path("content").asText(""));
+        }
         message.setSelfMessage(false);
         message.setSelfQq("official");
         message.setServerRecvMs(System.currentTimeMillis());
@@ -159,6 +164,27 @@ public class OfficialMessageIngestService {
             }
         }
         return sb.toString().trim();
+    }
+
+    private static String normalizeFaces(String text) {
+        if (text == null) return "";
+        return text.replaceAll("<faceType=(\\d+)[^>]*>", "[CQ:face,id=$1]");
+    }
+
+    private static JsonNode extractQuote(JsonNode d) {
+        JsonNode elements = d.path("msg_elements");
+        if (!elements.isArray()) return null;
+        for (JsonNode e : elements) {
+            int mt = e.path("message_type").asInt(-1);
+            String content = e.path("content").asText("");
+            if ((mt == 103 || "quote".equals(e.path("type").asText(""))) && !content.isBlank()) {
+                com.fasterxml.jackson.databind.node.ObjectNode q = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+                q.put("nickname", e.path("nickname").asText(""));
+                q.put("content", content);
+                return q;
+            }
+        }
+        return null;
     }
 
     private String cleanMentions(JsonNode d, String text) {
