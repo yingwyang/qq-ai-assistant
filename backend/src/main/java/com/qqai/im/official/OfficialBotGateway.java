@@ -220,6 +220,7 @@ public class OfficialBotGateway {
 
     private void identify() {
         try {
+            log.info("官方机器人发送 Identify intents={}", INTENTS_GROUP_AND_C2C);
             ObjectNode d = mapper.createObjectNode();
             d.put("token", "QQBot " + getAccessToken());
             d.put("intents", INTENTS_GROUP_AND_C2C);
@@ -244,8 +245,9 @@ public class OfficialBotGateway {
         if (ws == null) return;
         try {
             ws.sendText(mapper.writeValueAsString(payload), true).get(5, TimeUnit.SECONDS);
+            log.debug("官方机器人 WS 已发送 op={}", payload.path("op").asInt(-1));
         } catch (Exception e) {
-            log.debug("官方机器人 WebSocket 发送失败: {}", e.getMessage());
+            log.warn("官方机器人 WebSocket 发送失败: {}", e.getMessage());
         }
     }
 
@@ -276,7 +278,9 @@ public class OfficialBotGateway {
     private void handlePayload(JsonNode node) {
         int op = node.path("op").asInt(-1);
         if (op == 10) {
-            startHeartbeat(node.path("d").path("heartbeat_interval").asLong(45000));
+            long interval = node.path("d").path("heartbeat_interval").asLong(45000);
+            log.info("官方机器人收到 HELLO heartbeat_interval={}", interval);
+            startHeartbeat(interval);
             identify();
             return;
         }
@@ -385,6 +389,8 @@ public class OfficialBotGateway {
 
         @Override
         public void onOpen(WebSocket webSocket) {
+            log.info("官方机器人 WebSocket onOpen");
+            OfficialBotGateway.this.socket = webSocket;
             webSocket.request(1);
         }
 
@@ -395,9 +401,10 @@ public class OfficialBotGateway {
                 String text = buffer.toString();
                 buffer.setLength(0);
                 try {
+                    log.debug("官方机器人 WS 收到: {}", text.length() > 300 ? text.substring(0, 300) : text);
                     handlePayload(mapper.readTree(text));
                 } catch (Exception e) {
-                    log.debug("官方机器人事件解析失败: {}", e.getMessage());
+                    log.warn("官方机器人事件解析失败: {}", e.getMessage());
                 }
             }
             webSocket.request(1);
