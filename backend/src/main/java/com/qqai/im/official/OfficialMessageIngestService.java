@@ -120,6 +120,9 @@ public class OfficialMessageIngestService {
         if (quote != null) {
             message.setReplyToNickname(quote.path("nickname").asText(""));
             message.setReplyToContent(quote.path("content").asText(""));
+            if (forward == null || forward.isEmpty()) {
+                message.setMessageType(Message.MessageType.REPLY);
+            }
         }
         message.setSelfMessage(false);
         message.setSelfQq("official");
@@ -229,18 +232,19 @@ public class OfficialMessageIngestService {
     }
 
     private static JsonNode extractQuote(JsonNode d) {
-        return findQuote(d.path("msg_elements"), 0);
+        boolean top = d.path("message_type").asInt(0) == 103;
+        return findQuote(d.path("msg_elements"), 0, top, d.path("content").asText(""));
     }
 
-    private static JsonNode findQuote(JsonNode elements, int depth) {
+    private static JsonNode findQuote(JsonNode elements, int depth, boolean topLevel, String outerContent) {
         if (elements == null || !elements.isArray() || depth > 4) return null;
         for (JsonNode e : elements) {
             int mt = e.path("message_type").asInt(-1);
-            if (mt == 103 || "quote".equals(e.path("type").asText(""))) {
+            if (topLevel || mt == 103 || "quote".equals(e.path("type").asText(""))) {
                 String content = quoteContent(e, 0);
                 JsonNode author = e.path("author");
                 String nickname = author.path("username").asText(author.path("member_nickname").asText(""));
-                if (!content.isBlank()) {
+                if (!content.isBlank() && !content.equals(outerContent)) {
                     com.fasterxml.jackson.databind.node.ObjectNode q = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
                     q.put("nickname", nickname);
                     q.put("content", content);
@@ -248,7 +252,7 @@ public class OfficialMessageIngestService {
                 }
             }
             JsonNode nested = e.path("msg_elements");
-            JsonNode found = findQuote(nested, depth + 1);
+            JsonNode found = findQuote(nested, depth + 1, false, outerContent);
             if (found != null) return found;
         }
         return null;
