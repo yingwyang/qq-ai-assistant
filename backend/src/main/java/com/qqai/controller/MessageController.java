@@ -235,14 +235,15 @@ public class MessageController {
                     .body(ApiResponse.error(401, "未登录"));
         }
 
-        // 获取用户绑定的所有QQ账号
+        // 获取用户绑定的所有QQ账号；官方群走独立 openid 绑定
         List<String> userQqList = securityHelper.getCurrentUserQqBindings();
-        if (userQqList.isEmpty()) {
+        boolean officialAccess = officialBindingService.hasAccess(userId, groupId);
+        if (userQqList.isEmpty() && !officialAccess) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error(403, "请先绑定QQ账号"));
         }
 
-        boolean hasAccess = securityHelper.hasGroupAccess(groupId, userQqList);
+        boolean hasAccess = officialAccess || securityHelper.hasGroupAccess(groupId, userQqList);
         if (!hasAccess) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error(403, "无权访问该群聊"));
@@ -250,7 +251,9 @@ public class MessageController {
 
         int fetch = limit != null ? limit : com.qqai.service.MessageService.DEFAULT_GROUP_MESSAGE_FETCH;
         List<Message> messages;
-        if (selfQq != null && !selfQq.isBlank() && userQqList.contains(selfQq)) {
+        if (officialAccess) {
+            messages = messageService.getRecentMessages(groupId, "official", fetch);
+        } else if (selfQq != null && !selfQq.isBlank() && userQqList.contains(selfQq)) {
             messages = messageService.getRecentMessages(groupId, selfQq, fetch);
         } else {
             messages = messageService.getRecentMessages(groupId, userQqList, fetch);
@@ -270,14 +273,15 @@ public class MessageController {
                     .body(ApiResponse.error(401, "未登录"));
         }
 
-        // 获取用户绑定的所有QQ账号
+        // 获取用户绑定的所有QQ账号；官方群走独立 openid 绑定
         List<String> userQqList = securityHelper.getCurrentUserQqBindings();
-        if (userQqList.isEmpty()) {
+        boolean officialAccess = officialBindingService.hasAccess(userId, groupId);
+        if (userQqList.isEmpty() && !officialAccess) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error(403, "请先绑定QQ账号"));
         }
 
-        boolean hasAccess = securityHelper.hasGroupAccess(groupId, userQqList);
+        boolean hasAccess = officialAccess || securityHelper.hasGroupAccess(groupId, userQqList);
         if (!hasAccess) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error(403, "无权访问该群聊"));
@@ -286,7 +290,10 @@ public class MessageController {
         Pageable pageable = PageRequest.of(page, Math.min(size, 200));
         List<Message> messages;
         Long total;
-        if (selfQq != null && !selfQq.isBlank() && userQqList.contains(selfQq)) {
+        if (officialAccess) {
+            messages = messageService.getMessagesByGroupIdPagedAndUser(groupId, "official", pageable);
+            total = messageService.countMessagesByGroupIdAndUser(groupId, "official");
+        } else if (selfQq != null && !selfQq.isBlank() && userQqList.contains(selfQq)) {
             messages = messageService.getMessagesByGroupIdPagedAndUser(groupId, selfQq, pageable);
             total = messageService.countMessagesByGroupIdAndUser(groupId, selfQq);
         } else {
