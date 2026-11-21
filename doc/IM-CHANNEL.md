@@ -54,3 +54,14 @@
 - `user_official_bots` 每用户一条 AppID/Secret/二维码，当前同一时间只允许一条 active
 - `Group.ownerQq` 官方模式存 AppID（官方没有 QQ 号）
 - 现有 QQ 绑定/群 ACL 不会自动匹配 openid；后续需要 openid 绑定表/一次性绑定码
+
+### 旧库迁移（回退多机器人后残留列）
+
+若 `messages` / `chat_groups` 保留旧 `bot_id NOT NULL` 且实体已不再写入，官方消息会报 `Field 'bot_id' doesn't have a default value`。执行：
+
+```sql
+ALTER TABLE messages MODIFY bot_id BIGINT NULL DEFAULT 1;
+ALTER TABLE chat_groups MODIFY bot_id BIGINT NULL DEFAULT 1;
+```
+
+Hibernate `ddl-auto=update` 不会自动放宽已有列长度；`message_id/user_qq/self_qq` 需要显式 `ALTER TABLE`。
