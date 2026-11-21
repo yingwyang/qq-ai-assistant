@@ -49,6 +49,25 @@
       <span class="hint">切换 active 需要重启后端才会重建官方 WebSocket。</span>
     </div>
 
+    <div class="bind-box">
+      <h4>官方群身份绑定</h4>
+      <p>官方群没有 QQ 号，需要把群成员 openid 绑定到系统用户：生成验证码，在群里发送「绑定 123456」。</p>
+      <div class="actions">
+        <button class="btn-secondary" :disabled="bindingLoading" @click="generateBindCode">
+          {{ bindingLoading ? '生成中...' : '生成绑定码' }}
+        </button>
+        <span v-if="bindCode" class="bind-code">绑定码：{{ bindCode }}<span class="hint">（10 分钟内有效）</span></span>
+      </div>
+      <div v-if="bindMessage" class="panel-msg success">{{ bindMessage }}</div>
+      <div v-if="bindings.length" class="binding-list">
+        <div v-for="b in bindings" :key="b.id" class="binding-row">
+          <span>群 {{ b.groupOpenid }}</span>
+          <span class="hint">member {{ b.memberOpenid }}</span>
+        </div>
+      </div>
+      <p v-else class="hint">暂无官方群绑定</p>
+    </div>
+
     <div class="help-box">
       <h4>配置步骤</h4>
       <ol>
@@ -76,6 +95,10 @@ export default {
     const activating = ref(false);
     const message = ref('');
     const error = ref('');
+    const bindCode = ref('');
+    const bindings = ref([]);
+    const bindingLoading = ref(false);
+    const bindMessage = ref('');
 
     const apply = (data) => {
       const d = data || {};
@@ -120,6 +143,24 @@ export default {
       }
     };
 
+    const loadBindings = async () => {
+      try { bindings.value = await userApi.getOfficialBindings(); } catch (e) { bindings.value = []; }
+    };
+
+    const generateBindCode = async () => {
+      bindingLoading.value = true;
+      bindMessage.value = '';
+      try {
+        const data = await userApi.generateOfficialBindCode();
+        bindCode.value = data?.code || '';
+        bindMessage.value = '验证码已生成，请在官方群里发送：绑定 ' + bindCode.value;
+      } catch (e) {
+        bindMessage.value = '生成失败：' + e.message;
+      } finally {
+        bindingLoading.value = false;
+      }
+    };
+
     const activate = async () => {
       activating.value = true;
       message.value = '';
@@ -134,8 +175,9 @@ export default {
       }
     };
 
-    onMounted(load);
-    return { form, status, saving, activating, message, error, save, activate, isImageUrl };
+    onMounted(() => { load(); loadBindings(); });
+    return { form, status, saving, activating, message, error, save, activate, isImageUrl,
+      bindCode, bindings, bindingLoading, bindMessage, generateBindCode };
   },
 };
 </script>
@@ -168,6 +210,12 @@ export default {
 .btn-secondary { background: #ecf0f1; color: #333; }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
 .hint { font-size: 12px; color: var(--text-muted, #888); }
+.bind-box { margin-top: 20px; padding: 14px 16px; border-radius: 6px; background: var(--bg-tertiary, #f8f9fa); }
+.bind-box h4 { margin: 0 0 8px; font-size: 14px; }
+.bind-box > p { margin: 0 0 10px; font-size: 12px; line-height: 1.6; color: var(--text-muted, #888); }
+.bind-code { font-size: 13px; font-weight: 600; color: #2471a3; }
+.binding-list { margin-top: 10px; border-top: 1px solid var(--border-color, #eee); }
+.binding-row { display: flex; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--border-color, #eee); font-size: 12px; }
 .help-box { margin-top: 20px; padding: 14px 16px; border-radius: 6px; background: var(--bg-tertiary, #f8f9fa); }
 .help-box h4 { margin: 0 0 8px; font-size: 13px; }
 .help-box ol { margin: 0; padding-left: 20px; font-size: 12px; line-height: 1.8; color: var(--text-secondary, #666); }

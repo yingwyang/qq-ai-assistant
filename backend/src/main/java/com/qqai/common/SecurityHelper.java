@@ -23,6 +23,9 @@ public class SecurityHelper {
     @Autowired
     private GroupRepository groupRepository;
 
+    @Autowired
+    private com.qqai.service.OfficialBindingService officialBindingService;
+
     public Long getCurrentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.isAuthenticated()) {
@@ -54,6 +57,10 @@ public class SecurityHelper {
     }
 
     public boolean hasGroupAccess(String groupId, List<String> userQqList) {
+        Long currentUserId = getCurrentUserId();
+        if (currentUserId != null && officialBindingService.hasAccess(currentUserId, groupId)) {
+            return true;
+        }
         if (userQqList == null || userQqList.isEmpty()) {
             return false;
         }

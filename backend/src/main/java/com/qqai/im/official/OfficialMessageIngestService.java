@@ -33,17 +33,20 @@ public class OfficialMessageIngestService {
     private final ImChannelService channelService;
     private final OfficialReplyService replyService;
     private final MediaDownloadService mediaDownloadService;
+    private final com.qqai.service.OfficialBindingService bindingService;
 
     public OfficialMessageIngestService(ObjectProvider<MessageService> messageServiceProvider,
                                         ObjectProvider<GroupService> groupServiceProvider,
                                         ImChannelService channelService,
                                         OfficialReplyService replyService,
-                                        MediaDownloadService mediaDownloadService) {
+                                        MediaDownloadService mediaDownloadService,
+                                        com.qqai.service.OfficialBindingService bindingService) {
         this.messageServiceProvider = messageServiceProvider;
         this.groupServiceProvider = groupServiceProvider;
         this.channelService = channelService;
         this.replyService = replyService;
         this.mediaDownloadService = mediaDownloadService;
+        this.bindingService = bindingService;
     }
 
     public void ingest(JsonNode d) { ingest(d, false); }
@@ -69,6 +72,13 @@ public class OfficialMessageIngestService {
         }
 
         String text = extractText(d).trim();
+        java.util.regex.Matcher bindMatcher = java.util.regex.Pattern
+                .compile("(?i)(?:绑定|bind)\\s*(\\d{6})").matcher(text);
+        if (bindMatcher.find()) {
+            java.util.Optional<Long> bound = bindingService.bind(bindMatcher.group(1), groupId, memberOpenid);
+            replyService.sendTextAsync(groupId, bound.isPresent() ? "绑定成功，可以在网页查看该官方群。" : "绑定码无效或已过期。", messageId);
+            return;
+        }
         JsonNode attachment = d.path("attachments").isArray() && d.path("attachments").size() > 0
                 ? d.path("attachments").get(0) : null;
         Message.MessageType type = Message.MessageType.TEXT;

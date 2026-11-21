@@ -59,6 +59,17 @@ public class OfficialReplyService {
         });
     }
 
+    public void sendTextAsync(String groupOpenid, String text, String sourceMessageId) {
+        if (text == null || text.isBlank()) return;
+        CompletableFuture.runAsync(() -> {
+            try {
+                gatewayProvider.getObject().sendGroupMessage(groupOpenid, text, sourceMessageId, 1);
+            } catch (Exception e) {
+                log.warn("官方群文本回复失败 group={}: {}", shortId(groupOpenid), e.getMessage());
+            }
+        });
+    }
+
     public String groupName(String groupOpenid) {
         try {
             return gatewayProvider.getObject().groupName(groupOpenid);

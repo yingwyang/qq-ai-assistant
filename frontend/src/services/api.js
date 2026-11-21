@@ -536,6 +536,8 @@ export const userApi = {
     body: JSON.stringify(data || {}),
   }),
   activateOfficialBot: () => request('/user/official-bot/activate', { method: 'POST' }),
+  generateOfficialBindCode: () => request('/user/official-bindings/code', { method: 'POST' }),
+  getOfficialBindings: () => request('/user/official-bindings'),
 
   getSettings: (userId) => request(`/user/settings?userId=${userId}`),
   saveSettings: (params) => request('/user/settings', {

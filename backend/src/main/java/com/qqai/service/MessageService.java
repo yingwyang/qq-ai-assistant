@@ -447,6 +447,30 @@ public class MessageService {
         return allGroups;
     }
 
+    /** 在 QQ 绑定群之外，补上当前用户通过 openid 绑定的官方群。 */
+    public List<Map<String, Object>> getRecentGroupsForUser(Long userId, List<String> ownerQqList,
+                                                           List<String> officialGroupIds) {
+        List<Map<String, Object>> result = getRecentGroupsForUser(userId, ownerQqList);
+        if (officialGroupIds == null || officialGroupIds.isEmpty()) return result;
+        java.util.Set<String> existing = new java.util.HashSet<>();
+        for (Map<String, Object> row : result) existing.add(String.valueOf(row.get("groupId")));
+        List<Group> groups = groupRepository.findByGroupIdIn(officialGroupIds);
+        if (groups == null) return result;
+        for (Group group : groups) {
+            if (group == null || group.getGroupId() == null || existing.contains(group.getGroupId())) continue;
+            Map<String, Object> row = new HashMap<>();
+            row.put("groupId", group.getGroupId());
+            row.put("groupName", group.getGroupName() != null ? group.getGroupName() : "官方群 " + group.getGroupId());
+            row.put("ownerQq", group.getOwnerQq() != null ? group.getOwnerQq() : "");
+            row.put("avatar", group.getAvatar() != null ? group.getAvatar() : "/images/default-avatar.svg");
+            row.put("unreadCount", 0L);
+            row.put("groupType", group.getGroupType());
+            row.put("lastMessageTime", group.getJoinedTime() != null ? group.getJoinedTime().toString() : null);
+            result.add(row);
+        }
+        return result;
+    }
+
     public List<Message> getMessagesByGroupIdAndUserQqList(String groupId, List<String> selfQqList) {
         return messageRepository.findByGroupIdAndSelfQqInOrderBySendTimeDesc(groupId, selfQqList);
     }

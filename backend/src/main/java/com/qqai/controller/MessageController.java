@@ -75,6 +75,9 @@ public class MessageController {
     @Autowired
     private com.qqai.service.AiSummarySettingsService aiSummarySettingsService;
 
+    @Autowired
+    private com.qqai.service.OfficialBindingService officialBindingService;
+
 
     /**
      * 单条按需摘要（阶段 1）：POST /api/messages/{id}/summarize?force=false
@@ -1148,11 +1151,12 @@ public class MessageController {
             }
 
             List<String> userQqList = securityHelper.getCurrentUserQqBindings();
-            if (userQqList.isEmpty()) {
+            List<String> officialGroupIds = officialBindingService.groupIds(userId);
+            if (userQqList.isEmpty() && officialGroupIds.isEmpty()) {
                 return ResponseEntity.ok(ApiResponse.success(Collections.emptyList()));
             }
 
-            List<Map<String, Object>> groups = messageService.getRecentGroupsForUser(userId, userQqList);
+            List<Map<String, Object>> groups = messageService.getRecentGroupsForUser(userId, userQqList, officialGroupIds);
             return ResponseEntity.ok(ApiResponse.success(groups));
         } catch (com.qqai.exception.BizException biz) {
                 // 业务异常保持原有状态码与文案，交由 GlobalExceptionHandler 输出
