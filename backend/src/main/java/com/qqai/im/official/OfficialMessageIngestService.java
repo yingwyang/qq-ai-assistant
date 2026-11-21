@@ -180,7 +180,7 @@ public class OfficialMessageIngestService {
     private static JsonNode extractForward(JsonNode d, String text) {
         if (d.path("message_type").asInt(0) != 102) return parseFlatForward(text);
         JsonNode elements = d.path("msg_elements");
-        if (!elements.isArray() || elements.isEmpty()) return null;
+        if (!elements.isArray() || elements.isEmpty()) return parseFlatForward(text);
         com.fasterxml.jackson.databind.node.ArrayNode out = MAPPER.createArrayNode();
         for (JsonNode e : elements) {
             JsonNode nested = e.path("msg_elements");
