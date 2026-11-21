@@ -31,7 +31,7 @@ public class OfficialReplyService {
         this.gatewayProvider = gatewayProvider;
     }
 
-    public void replyAsync(String groupOpenid, String memberOpenid, String rawText) {
+    public void replyAsync(String groupOpenid, String memberOpenid, String rawText, String sourceMessageId) {
         String text = stripMention(rawText);
         if (text.isBlank()) return;
         CompletableFuture.runAsync(() -> {
@@ -50,7 +50,7 @@ public class OfficialReplyService {
                 if (out == null || out.isBlank()) return;
                 if (out.length() > MAX_REPLY) out = out.substring(0, MAX_REPLY);
                 OfficialBotGateway gateway = gatewayProvider.getObject();
-                boolean sent = gateway.sendGroupMessage(groupOpenid, out);
+                boolean sent = gateway.sendGroupMessage(groupOpenid, out, sourceMessageId, 1);
                 log.info("官方群回复完成 group={} member={} sent={} len={}",
                         shortId(groupOpenid), shortId(memberOpenid), sent, out.length());
             } catch (Exception e) {

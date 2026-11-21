@@ -321,6 +321,11 @@ public class OfficialBotGateway {
     }
 
     public boolean sendGroupMessage(String groupOpenid, String text) {
+        return sendGroupMessage(groupOpenid, text, null, 1);
+    }
+
+    /** replyMessageId 非空时按官方“被动回复”发送（msg_id + msg_seq）。 */
+    public boolean sendGroupMessage(String groupOpenid, String text, String replyMessageId, int msgSeq) {
         if (!online) {
             log.warn("官方机器人未在线，拒绝发送群消息 group={}", groupOpenid);
             return false;
@@ -329,6 +334,10 @@ public class OfficialBotGateway {
             ObjectNode body = mapper.createObjectNode();
             body.put("msg_type", 0);
             body.put("content", text == null ? "" : text);
+            if (replyMessageId != null && !replyMessageId.isBlank()) {
+                body.put("msg_id", replyMessageId);
+                body.put("msg_seq", Math.max(1, msgSeq));
+            }
             HttpRequest req = HttpRequest.newBuilder(URI.create(API + "/v2/groups/" + groupOpenid + "/messages"))
                     .timeout(Duration.ofSeconds(20))
                     .header("Authorization", "QQBot " + getAccessToken())

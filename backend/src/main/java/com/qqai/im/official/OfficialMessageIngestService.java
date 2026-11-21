@@ -106,7 +106,7 @@ public class OfficialMessageIngestService {
             groupService.saveOfficialGroupInfo(channelService.officialAppId().isBlank() ? "official" : channelService.officialAppId(),
                     groupId, groupName);
             log.info("官方群消息已入库 id={} group={} member={} type={}", messageId, shortId(groupId), shortId(memberOpenid), type);
-            if (replyToAt) replyService.replyAsync(groupId, memberOpenid, content);
+            if (replyToAt) replyService.replyAsync(groupId, memberOpenid, content, messageId);
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             log.debug("官方群消息唯一约束冲突，跳过 id={}", messageId);
         } catch (Exception e) {
