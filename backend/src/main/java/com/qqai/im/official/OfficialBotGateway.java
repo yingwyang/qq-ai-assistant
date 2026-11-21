@@ -321,7 +321,13 @@ public class OfficialBotGateway {
                     shortId(d.path("group_openid").asText("")), d.path("content").asText("").length());
             ingestService.ingest(d, true);
         } else if ("GROUP_MESSAGE_CREATE".equals(type)) {
-            ingestService.ingest(d, false);
+            boolean mentioned = false;
+            for (JsonNode mention : d.path("mentions")) {
+                if (mention.path("is_you").asBoolean(false)) { mentioned = true; break; }
+            }
+            log.info("官方群事件 t={} group={} mentioned={}", type,
+                    shortId(d.path("group_openid").asText("")), mentioned);
+            ingestService.ingest(d, mentioned);
         }
     }
 
