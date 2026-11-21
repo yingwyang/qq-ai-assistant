@@ -111,7 +111,7 @@ public class OfficialMessageIngestService {
         message.setUserQq(memberOpenid);
         message.setUserNickname(author.path("username").asText(memberOpenid));
         message.setMessageType(type);
-        JsonNode forward = extractForward(d);
+        JsonNode forward = extractForward(d, text);
         if (forward != null && !forward.isEmpty()) {
             message.setMessageType(Message.MessageType.FORWARD);
             message.setForwardContent(forward.toString());
@@ -177,8 +177,8 @@ public class OfficialMessageIngestService {
         return text.replaceAll("<faceType=(\\d+)[^>]*>", "[CQ:face,id=$1]");
     }
 
-    private static JsonNode extractForward(JsonNode d) {
-        if (d.path("message_type").asInt(0) != 102) return null;
+    private static JsonNode extractForward(JsonNode d, String text) {
+        if (d.path("message_type").asInt(0) != 102) return parseFlatForward(text);
         JsonNode elements = d.path("msg_elements");
         if (!elements.isArray() || elements.isEmpty()) return null;
         com.fasterxml.jackson.databind.node.ArrayNode out = MAPPER.createArrayNode();
@@ -189,6 +189,32 @@ public class OfficialMessageIngestService {
             } else {
                 addForwardChild(out, e);
             }
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    private static JsonNode parseFlatForward(String text) {
+        if (text == null || !text.contains("[群聊的聊天记录]")) return null;
+        com.fasterxml.jackson.databind.node.ArrayNode out = MAPPER.createArrayNode();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("=== 消息 \\d+ ===\\s*(.*?)(?=\\n=== 消息|$)", java.util.regex.Pattern.DOTALL)
+                .matcher(text);
+        while (m.find()) {
+            String block = m.group(1);
+            String sender = "";
+            java.util.regex.Matcher sm = java.util.regex.Pattern
+                    .compile("\\[发送者\\]\\s*(.+?)(?:\\n|$)").matcher(block);
+            if (sm.find()) sender = sm.group(1).trim();
+            String content = block;
+            int ci = block.indexOf("[消息内容]");
+            if (ci >= 0) content = block.substring(ci + 6);
+            int ref = content.indexOf("[关联消息]");
+            if (ref >= 0) content = content.substring(0, ref);
+            content = content.replaceFirst("(?s)^\\s*\\[消息内容\\]\\s*", "").trim();
+            com.fasterxml.jackson.databind.node.ObjectNode child = out.addObject();
+            child.put("userNickname", sender);
+            child.put("content", content);
+            child.put("messageType", "TEXT");
         }
         return out.isEmpty() ? null : out;
     }
