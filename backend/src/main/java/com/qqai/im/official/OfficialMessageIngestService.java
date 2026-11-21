@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.qqai.entity.Message;
 import com.qqai.service.GroupService;
 import com.qqai.service.ImChannelService;
+import com.qqai.service.MediaDownloadService;
 import com.qqai.service.MessageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,15 +32,18 @@ public class OfficialMessageIngestService {
     private final ObjectProvider<GroupService> groupServiceProvider;
     private final ImChannelService channelService;
     private final OfficialReplyService replyService;
+    private final MediaDownloadService mediaDownloadService;
 
     public OfficialMessageIngestService(ObjectProvider<MessageService> messageServiceProvider,
                                         ObjectProvider<GroupService> groupServiceProvider,
                                         ImChannelService channelService,
-                                        OfficialReplyService replyService) {
+                                        OfficialReplyService replyService,
+                                        MediaDownloadService mediaDownloadService) {
         this.messageServiceProvider = messageServiceProvider;
         this.groupServiceProvider = groupServiceProvider;
         this.channelService = channelService;
         this.replyService = replyService;
+        this.mediaDownloadService = mediaDownloadService;
     }
 
     public void ingest(JsonNode d) { ingest(d, false); }
@@ -69,14 +73,19 @@ public class OfficialMessageIngestService {
                 ? d.path("attachments").get(0) : null;
         Message.MessageType type = Message.MessageType.TEXT;
         String content = text;
+        String remoteMediaUrl = "";
+        String mediaKind = "";
+        String mediaExt = ".bin";
         if (attachment != null) {
             String ct = attachment.path("content_type").asText("");
-            if (ct.startsWith("image/")) type = Message.MessageType.IMAGE;
-            else if (ct.startsWith("video/")) type = Message.MessageType.VIDEO;
-            else if ("voice".equals(ct)) type = Message.MessageType.VOICE;
-            else type = Message.MessageType.FILE;
+            if (ct.startsWith("image/")) { type = Message.MessageType.IMAGE; mediaKind = "image"; mediaExt = "." + ct.substring(6); }
+            else if (ct.startsWith("video/")) { type = Message.MessageType.VIDEO; mediaKind = "video"; mediaExt = "." + ct.substring(6); }
+            else if ("voice".equals(ct)) { type = Message.MessageType.VOICE; mediaKind = "voice"; mediaExt = ".wav"; }
+            else { type = Message.MessageType.FILE; mediaKind = "file"; }
+            if (mediaExt.length() > 8) mediaExt = ".bin";
             String url = attachment.path("voice_wav_url").asText("");
             if (url.isBlank()) url = attachment.path("url").asText("");
+            remoteMediaUrl = url;
             if (!url.isBlank()) content = text.isBlank() ? url : text + "\n" + url;
         }
 
@@ -104,10 +113,17 @@ public class OfficialMessageIngestService {
         try {
             GroupService groupService = groupServiceProvider.getObject();
             messageService.saveMessage(message);
+            if (attachment != null && !remoteMediaUrl.isBlank()) {
+                String local = mediaDownloadService.downloadDirectUrlToLocal(remoteMediaUrl, groupId, mediaKind, mediaExt);
+                if (local != null && !local.isBlank()) {
+                    message.setContent(text.isBlank() ? local : text + "\n" + local);
+                    messageService.saveMessage(message);
+                }
+            }
             groupService.saveOfficialGroupInfo(channelService.officialAppId().isBlank() ? "official" : channelService.officialAppId(),
                     groupId, groupName);
             log.info("官方群消息已入库 id={} group={} member={} type={}", messageId, shortId(groupId), shortId(memberOpenid), type);
-            if (replyToAt) replyService.replyAsync(groupId, memberOpenid, content, messageId);
+            if (replyToAt) replyService.replyAsync(groupId, memberOpenid, text, messageId);
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             log.debug("官方群消息唯一约束冲突，跳过 id={}", messageId);
         } catch (Exception e) {

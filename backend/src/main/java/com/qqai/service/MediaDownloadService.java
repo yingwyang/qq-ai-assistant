@@ -78,6 +78,25 @@ public class MediaDownloadService {
         log.info("NapCat SSRF 白名单主机: {}", napCatHost);
     }
 
+    /** 官方机器人附件 URL 直下：调用方负责把返回值写回消息 content。 */
+    public String downloadDirectUrlToLocal(String url, String groupId, String mediaType, String defaultExt) {
+        if (url == null || url.isBlank()) return null;
+        try {
+            String ext = defaultExt == null || defaultExt.isBlank() ? ".bin" : defaultExt.trim();
+            if (!ext.startsWith(".")) ext = "." + ext;
+            ext = ext.replaceAll("[^A-Za-z0-9.]", "");
+            String dateFolder = LocalDateTime.now().toLocalDate().toString();
+            Path groupDir = Paths.get(localImagePath, mediaType, groupId, dateFolder);
+            Files.createDirectories(groupDir);
+            String fileName = UUID.randomUUID() + ext;
+            Path localPath = groupDir.resolve(fileName);
+            return downloadFromUrl(url, localPath, groupId, mediaType, dateFolder, fileName);
+        } catch (Exception e) {
+            log.warn("官方附件下载失败 type={} url={}: {}", mediaType, url, e.getMessage());
+            return null;
+        }
+    }
+
     public String downloadMediaToLocal(String cqMessage, String groupId, String mediaType, String defaultExt) {
         return downloadMediaToLocal(cqMessage, groupId, mediaType, defaultExt, null, false);
     }
