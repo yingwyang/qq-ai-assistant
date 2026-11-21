@@ -45,7 +45,8 @@
 - 没有 QQ 号，只有 openid/member_openid
 - 群信息接口可能白名单；群名可能拿不到
 - 主动消息有频控，群主可关闭主动发言
-- 当前最小网关只支持群文本消息；图片/TTS/文件后续接入
+- 当前支持群文本消息与 @ 被动回复：`GROUP_AT_MESSAGE_CREATE` → AstrBot → 官方发送；`GROUP_MESSAGE_CREATE` 只入库不回复
+- 图片/TTS/文件后续接入
 
 ## 6. 数据
 

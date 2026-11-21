@@ -1,0 +1,73 @@
+package com.qqai.im.official;
+
+import com.qqai.capability.chat.ChatProvider;
+import com.qqai.capability.chat.ChatReply;
+import com.qqai.capability.chat.ChatRequest;
+import com.qqai.capability.chat.ChatPurpose;
+import com.qqai.service.UserOfficialBotService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+/** 官方群 @ 消息 → AstrBot → 官方被动回复。 */
+@Service
+public class OfficialReplyService {
+
+    private static final Logger log = LoggerFactory.getLogger(OfficialReplyService.class);
+    private static final int MAX_REPLY = 1800;
+
+    private final ChatProvider chatProvider;
+    private final UserOfficialBotService userBots;
+    private final ObjectProvider<OfficialBotGateway> gatewayProvider;
+
+    public OfficialReplyService(ChatProvider chatProvider, UserOfficialBotService userBots,
+                                ObjectProvider<OfficialBotGateway> gatewayProvider) {
+        this.chatProvider = chatProvider;
+        this.userBots = userBots;
+        this.gatewayProvider = gatewayProvider;
+    }
+
+    public void replyAsync(String groupOpenid, String memberOpenid, String rawText) {
+        String text = stripMention(rawText);
+        if (text.isBlank()) return;
+        CompletableFuture.runAsync(() -> {
+            try {
+                Long owner = userBots.active().map(b -> b.getUserId()).orElse(null);
+                ChatReply reply = chatProvider.chat(new ChatRequest(
+                        owner,
+                        "qqai-official-" + groupOpenid,
+                        text,
+                        List.of(),
+                        null, null, null,
+                        memberOpenid,
+                        null,
+                        ChatPurpose.CHAT));
+                String out = reply == null ? "" : reply.text();
+                if (out == null || out.isBlank()) return;
+                if (out.length() > MAX_REPLY) out = out.substring(0, MAX_REPLY);
+                OfficialBotGateway gateway = gatewayProvider.getObject();
+                boolean sent = gateway.sendGroupMessage(groupOpenid, out);
+                log.info("官方群回复完成 group={} member={} sent={} len={}",
+                        shortId(groupOpenid), shortId(memberOpenid), sent, out.length());
+            } catch (Exception e) {
+                log.warn("官方群 AI 回复失败 group={}: {}", shortId(groupOpenid), e.getMessage());
+            }
+        });
+    }
+
+    static String stripMention(String raw) {
+        if (raw == null) return "";
+        String text = raw.replaceAll("(?s)<@!?[0-9A-Za-z_-]+>", " ");
+        text = text.replaceAll("^\\s*@\\S+\\s*", "");
+        return text.replaceAll("[ \t]+", " ").trim();
+    }
+
+    private static String shortId(String id) {
+        if (id == null) return "";
+        return id.length() <= 8 ? id : id.substring(0, 8);
+    }
+}
