@@ -260,8 +260,11 @@ public class OfficialMessageIngestService {
 
     private static String quoteContent(JsonNode e, int depth) {
         if (e == null || depth > 4) return "";
-        String c = e.path("content").asText("");
-        if (!c.isBlank()) return c;
+        String c = normalizeFaces(e.path("content").asText(""));
+        if (!c.isBlank()) {
+            if (c.contains("[CQ:face")) return "[表情]";
+            return c;
+        }
         JsonNode attachments = e.path("attachments");
         if (attachments.isArray() && !attachments.isEmpty()) {
             String ct = attachments.get(0).path("content_type").asText("");
