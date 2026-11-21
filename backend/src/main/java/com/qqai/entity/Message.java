@@ -21,7 +21,7 @@ public class Message {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     
-    @Column(length = 100, unique = true)
+    @Column(length = 255, unique = true)
     private String messageId;  // QQ消息唯一ID
     
     @Column(nullable = false, length = 50)

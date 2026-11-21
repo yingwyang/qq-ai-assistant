@@ -103,7 +103,7 @@ CREATE TABLE IF NOT EXISTS file_records (
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS messages (
     id                  BIGINT          AUTO_INCREMENT      PRIMARY KEY,
-    message_id          VARCHAR(100)                        COMMENT 'QQ消息唯一ID',
+    message_id          VARCHAR(255)                        COMMENT 'QQ消息唯一ID',
     group_id            VARCHAR(50)     NOT NULL            COMMENT '群号',
     group_name          VARCHAR(200)                        COMMENT '群名称',
     user_id             BIGINT                              COMMENT '系统用户ID',
