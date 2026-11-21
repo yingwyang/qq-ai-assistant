@@ -143,7 +143,7 @@ public class OfficialMessageIngestService {
         }
     }
 
-    private static String extractText(JsonNode d) {
+    private String extractText(JsonNode d) {
         String direct = d.path("content").asText("");
         if (!direct.isBlank()) return cleanMentions(d, direct);
         StringBuilder sb = new StringBuilder();
@@ -161,13 +161,17 @@ public class OfficialMessageIngestService {
         return sb.toString().trim();
     }
 
-    private static String cleanMentions(JsonNode d, String text) {
+    private String cleanMentions(JsonNode d, String text) {
         String result = text;
         for (JsonNode m : d.path("mentions")) {
             String id = m.path("member_openid").asText(m.path("id").asText(""));
             if (id.isBlank()) continue;
             String username = m.path("username").asText("");
-            String replacement = m.path("is_you").asBoolean(false) ? "" : (username.isBlank() ? "" : "@" + username);
+            String botName = channelService.officialBotName();
+            if (botName == null || botName.isBlank()) botName = "机器人";
+            String replacement = m.path("is_you").asBoolean(false)
+                    ? "@" + botName
+                    : (username.isBlank() ? "" : "@" + username);
             result = result.replace("<@" + id + ">", replacement)
                     .replace("<@!" + id + ">", replacement);
         }
