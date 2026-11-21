@@ -25,11 +25,29 @@ public class OfficialBindingService {
 
     private final OfficialBindCodeRepository codeRepository;
     private final OfficialGroupBindingRepository bindingRepository;
+    private final UserOfficialBotService userBots;
 
     public OfficialBindingService(OfficialBindCodeRepository codeRepository,
-                                  OfficialGroupBindingRepository bindingRepository) {
+                                  OfficialGroupBindingRepository bindingRepository,
+                                  UserOfficialBotService userBots) {
         this.codeRepository = codeRepository;
         this.bindingRepository = bindingRepository;
+        this.userBots = userBots;
+    }
+
+    /** 当前 active 官方机器人配置的 owner 自动可见其机器人所在群。 */
+    @Transactional
+    public void ensureActiveOwnerBinding(String groupOpenid) {
+        userBots.active().ifPresent(bot -> {
+            if (!bindingRepository.existsByUserIdAndGroupOpenidAndActiveTrue(bot.getUserId(), groupOpenid)) {
+                OfficialGroupBinding binding = new OfficialGroupBinding();
+                binding.setUserId(bot.getUserId());
+                binding.setGroupOpenid(groupOpenid);
+                binding.setMemberOpenid("owner");
+                bindingRepository.save(binding);
+                log.info("官方群自动绑定机器人 owner userId={} group={}", bot.getUserId(), shortId(groupOpenid));
+            }
+        });
     }
 
     @Transactional
