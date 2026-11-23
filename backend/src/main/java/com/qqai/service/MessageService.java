@@ -389,14 +389,10 @@ public class MessageService {
         if (groups == null) {
             groups = new ArrayList<>();
         }
-        // 同一群号可能因多个绑定 QQ 重复出现，按 groupId 去重
-        Map<String, Group> uniqueGroups = new LinkedHashMap<>();
-        for (Group g : groups) {
-            if (g != null && g.getGroupId() != null) {
-                uniqueGroups.putIfAbsent(g.getGroupId(), g);
-            }
-        }
-        groups = new ArrayList<>(uniqueGroups.values());
+        // 同一个群可能被多个绑定 QQ 都看到：必须按 (groupId, ownerQq) 去重。
+        // 只按 groupId 去重会保留任意一条 owner_qq，导致群只在某一个 QQ 分组下出现，
+        // 另一个 QQ 下“看起来没有这个群”。
+        groups = dedupeByGroupAndOwner(groups);
         if (groups.isEmpty()) {
             return allGroups;
         }
@@ -479,6 +475,18 @@ public class MessageService {
         });
 
         return allGroups;
+    }
+
+    /** 按 (groupId, ownerQq) 去重，保留同一群在不同绑定 QQ 下的多份视图。 */
+    static List<Group> dedupeByGroupAndOwner(List<Group> groups) {
+        Map<String, Group> unique = new LinkedHashMap<>();
+        if (groups == null) return new ArrayList<>();
+        for (Group g : groups) {
+            if (g == null || g.getGroupId() == null) continue;
+            String key = g.getGroupId() + "|" + (g.getOwnerQq() == null ? "" : g.getOwnerQq());
+            unique.putIfAbsent(key, g);
+        }
+        return new ArrayList<>(unique.values());
     }
 
     /** 在 QQ 绑定群之外，补上当前用户通过 openid 绑定的官方群。 */
