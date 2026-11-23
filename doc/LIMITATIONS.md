@@ -3,18 +3,24 @@
 > 面向答辩与后续迭代：只列**已核实**的问题，每条给出代码位置、影响、缓解建议与「答辩口径」。
 > 规模基线：后端 229 个 Java 文件 / 约 4.1 万行；前端 45 个 Vue + 35 个 JS；后端测试 402 项全绿（2026-11-23）。
 
+## 〇、2026-11-24 已修复
+
+- **AppSecret 静态加密**：新增 `security/SecretCipher`（AES-GCM，密文前缀 `enc:v1:`），保存即加密、读取即解密，启动时 `OfficialSecretMigration` 把历史明文就地加密（实测加密 1 条，接口掩码仍为明文前后 4 位）。
+- **JWT 黑名单持久化**：新增 `token_blacklist` 表，登出写库，启动时载入内存；实测「登出 401 → 重启后仍 401」，日志 `JWT 黑名单已从数据库恢复 1 条`。
+- **官方网关 session resume**：保存 `session_id + lastSeq`，重连先发 op=6，6 秒无 READY/RESUMED 回退 Identify；op=9 清空 session。
+- **TTS 串行重新定性**：GPT-SoVITS 权重是服务端全局状态，按角色分锁会导致声音串台，因此保持全局串行；真正的并发提升需要「每请求带权重」或独立 TTS 实例。
+
 ## 一、安全（P0）
 
-### 1. 官方机器人 AppSecret 明文入库
-- 位置：`entity/UserOfficialBot.java` 的 `appSecret` 字段；`service/UserOfficialBotService.java` 只在接口回显时 `mask()`。
-- 影响：数据库、备份、慢查询日志任一泄露 = 机器人凭证泄露，可被冒用发消息。
-- 缓解：AES-GCM + 外部密钥（环境变量/KMS）；启动时解密，落库加密；密钥轮换流程。
-- 答辩口径：承认是已知短板，说明「掩码只解决回显，不解决静态存储」，并给出上述改造方案。
+### 1. 官方机器人 AppSecret 静态存储（已加密，仍需密钥管理）
+- 现状：AES-GCM 加密落库（`enc:v1:`），历史明文已迁移；密钥来自 `app.secret-key`，缺省回退 `jwt.secret` 的 SHA-256。
+- 剩余风险：密钥与密文同机存放时，主机失陷仍可解密；没有密钥轮换流程。
+- 后续：接入 KMS/环境密钥托管，增加密钥版本号与轮换脚本。
+- 答辩口径：先讲「掩码只解决回显」，再讲「AES-GCM + 启动迁移」的落地方式。
 
-### 2. JWT 登出黑名单在进程内存
-- 位置：`security/TokenBlacklistService.java`（Caffeine）。
-- 影响：服务重启后已登出的 token 重新可用；多实例部署时各实例黑名单不一致。
-- 缓解：Redis 或 `token_blacklist` 表 + 定期清理。
+### 2. JWT 登出黑名单（已持久化，多实例仍需共享存储）
+- 现状：`token_blacklist` 表 + 启动载入内存，重启不再复活；每小时清理过期条目。
+- 剩余风险：运行期只读内存，多实例部署时 A 实例登出、B 实例仍认；需改为 Redis 或每请求查库。
 
 ### 3. 限流器在进程内存
 - 位置：`common/RateLimiterService.java`（Caffeine 固定窗口）。
@@ -43,10 +49,9 @@
 - 影响：重启丢状态；无法水平扩展；官方多实例会重复 seq 触发 40054005。
 - 缓解：Redis/DB 承载会话与计数；组件状态入库。
 
-### 8. 官方网关没有 session resume
-- 位置：`im/official/OfficialBotGateway.java` 只处理 `RESUMED` 事件，从未保存 `session_id`/`seq` 发起 resume；重连一律重新 Identify。
-- 影响：断线期间的事件永久丢失（官方不补发历史）。
-- 缓解：保存 `session_id + lastSeq`，重连先发 op=6 Resume，失败再 Identify。
+### 8. 官方网关 session resume（已实现，受官方 5 分钟窗口限制）
+- 现状：保存 `session_id + lastSeq`，HELLO 后优先 op=6 Resume，6 秒无响应回退 Identify；op=9 清空 session。
+- 剩余风险：官方 session 有效期有限，长时间断线仍会丢事件；Resume 失败回退期间的消息无法补。
 
 ## 三、可靠性与成本（P1）
 
@@ -58,10 +63,10 @@
 - 影响：AstrBot 挂掉时聊天/摘要/分析全不可用，无降级到直连模型。
 - 缓解：`ChatProvider` 已有抽象，可加 OpenAI 兼容兜底实现。
 
-### 11. TTS 全局串行
-- 位置：`service/GptSovitsService.java` 的 `ttsLock`（单锁串行合成）。
-- 影响：并发请求排队；长文本会阻塞其他人。
-- 缓解：按角色分锁 / 队列 + 超时；或独立 TTS 服务。
+### 11. TTS 全局串行（正确性约束，不是锁粒度问题）
+- 位置：`service/GptSovitsService.java` 的 `ttsLock`。
+- 原因：GPT-SoVITS 的 `/set_gpt_weights`、`/set_sovits_weights` 是**服务端全局状态**，切换权重与合成是两步；按角色分锁会让不同角色并发时声音串台（本项目已明确验证过这个风险）。
+- 正确改法：让 TTS 服务支持每请求带权重（或多实例/每角色一进程），而不是换锁粒度。
 
 ### 12. 长驻进程靠人工托管
 - 后端/Vite 由启动器或手工命令拉起；DSH 后台任务会随运行器退出（实测 exit 1073807364）。
