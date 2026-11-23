@@ -26,7 +26,9 @@ public final class ComponentModel {
         /** 只结束自己拉起的进程树 */
         PROCESS_TREE,
         /** 按进程名 + 端口结束（保留 NapCat 既有语义） */
-        PROCESS_NAMES
+        PROCESS_NAMES,
+        /** 执行 stopCommand（如 docker stop <container>），不按端口杀进程 */
+        COMMAND
     }
 
     public enum ComponentState {
@@ -63,6 +65,10 @@ public final class ComponentModel {
         private long startupTimeoutMs = 60000;
         private StopStrategy stopStrategy = StopStrategy.PROCESS_TREE;
         private List<String> processNames = new ArrayList<>();
+        /** stop-strategy=COMMAND 时执行的命令（如 docker stop snowluma） */
+        private List<String> stopCommand = new ArrayList<>();
+        /** 停止命令最长等待时间 */
+        private long stopTimeoutMs = 30000;
         private int order;
         private boolean enabled = true;
         private String webUi;
@@ -95,6 +101,10 @@ public final class ComponentModel {
         public void setStopStrategy(StopStrategy stopStrategy) { this.stopStrategy = stopStrategy; }
         public List<String> getProcessNames() { return processNames; }
         public void setProcessNames(List<String> processNames) { this.processNames = processNames; }
+        public List<String> getStopCommand() { return stopCommand; }
+        public void setStopCommand(List<String> stopCommand) { this.stopCommand = stopCommand; }
+        public long getStopTimeoutMs() { return stopTimeoutMs; }
+        public void setStopTimeoutMs(long stopTimeoutMs) { this.stopTimeoutMs = stopTimeoutMs; }
         public int getOrder() { return order; }
         public void setOrder(int order) { this.order = order; }
         public boolean isEnabled() { return enabled; }

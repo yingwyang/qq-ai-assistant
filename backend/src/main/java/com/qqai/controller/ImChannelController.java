@@ -128,9 +128,12 @@ public class ImChannelController {
                 return ResponseEntity.ok(ApiResponse.success(out));
             }
             out.put("type", "vnc");
-            out.put("title", "SnowLuma 远程登录");
-            out.put("actionUrl", channelService.snowLumaVncUrl());
-            out.put("instructions", "打开远程桌面后用手机 QQ 扫码登录；登录完成后系统会自动接管 OneBot。");
+            out.put("title", "SnowLuma 登录");
+            out.put("actionUrl", channelService.snowLumaLoginUrl());
+            out.put("loginMode", channelService.snowLumaVncConfigured() ? "vnc" : "webui");
+            out.put("instructions", channelService.snowLumaVncConfigured()
+                    ? "打开远程桌面后用手机 QQ 扫码登录；登录完成后 OneBot 会自动上线。"
+                    : "在 SnowLuma WebUI 里登录 QQ；登录完成后 OneBot 的 3000 端口才会开始监听。");
             out.put("loginState", loginState());
             out.put("configured", channelService.snowLumaConfigured());
             return ResponseEntity.ok(ApiResponse.success(out));

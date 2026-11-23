@@ -40,7 +40,8 @@
     <section v-if="form.provider === 'snowluma'" class="im-card">
       <h3>SnowLuma 配置</h3>
       <p class="im-hint">
-        SnowLuma 运行在 Docker/Linux 容器中，登录走 noVNC 远程桌面；HTTP token 与 WS token 可能不同。
+        支持两种形态：Windows 本地发行版（`SnowLuma-v2.2.1-win-x64`，在 WebUI 登录）与 Docker/Linux（走 noVNC）。
+        HTTP token 与 WS token 可能不同；组件控制页可直接启动/停止 SnowLuma。
       </p>
       <div class="form-grid">
         <label>OneBot HTTP 地址
@@ -60,11 +61,11 @@
         </label>
       </div>
       <div class="im-actions">
-        <a :href="form.snowlumaVncUrl || 'http://127.0.0.1:6081'" target="_blank" rel="noopener" class="btn-link">
-          打开 noVNC 扫码登录
-        </a>
         <a :href="form.snowlumaWebuiUrl || 'http://127.0.0.1:5099'" target="_blank" rel="noopener" class="btn-link">
-          打开 SnowLuma WebUI
+          打开 SnowLuma 登录页（WebUI）
+        </a>
+        <a v-if="form.snowlumaVncUrl" :href="form.snowlumaVncUrl" target="_blank" rel="noopener" class="btn-link">
+          打开 noVNC（Docker 形态）
         </a>
       </div>
       <p class="im-hint">

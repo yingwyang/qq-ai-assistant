@@ -292,6 +292,23 @@ component:
       adopt-external: true
       order: 10
       web-ui: ${NAPCAT_WEBUI_URL:http://127.0.0.1:6099/webui}
+    - id: snowluma
+      legacy-key: snowluma
+      display-name: SnowLuma
+      capability: im
+      launch-mode: DETACHED_LAUNCHER
+      # 自带 node.exe（v24），不要用 PATH 里的 Node；launcher.bat 调的是 PATH node，版本不够
+      command: ["${SNOWLUMA_HOME:D:/ai/Documents/qq-web/SnowLuma-v2.2.1-win-x64}/node.exe", index.mjs]
+      workdir: ${SNOWLUMA_HOME:D:/ai/Documents/qq-web/SnowLuma-v2.2.1-win-x64}
+      ports: [3000, 3001, 5099]
+      probe: { type: tcp, port: 5099, timeout-ms: 1000 }
+      startup-timeout-ms: 120000
+      # 只按端口结束：进程名是 node.exe，按名杀会误伤 Vite / dsh
+      stop-strategy: PROCESS_NAMES
+      process-names: []
+      adopt-external: true
+      order: 15
+      web-ui: ${SNOWLUMA_WEBUI_URL:http://127.0.0.1:5099}
     - id: astrbot
       legacy-key: astrbot
       display-name: AstrBot

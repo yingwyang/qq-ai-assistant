@@ -40,6 +40,14 @@ public class DetachedLauncherRuntime implements ComponentRuntime {
                 .flatMap(h -> h.info().startInstant())
                 .map(Instant::toString)
                 .orElse(null);
+        // docker start / launcher 这类命令通常很快退出：短暂等待，非 0 立即报错，
+        // 否则用户要等满 startup-timeout 才看到“启动超时”。
+        boolean exited = p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+        if (exited && p.exitValue() != 0) {
+            String tail = tailOf(logFile, 600);
+            throw new IllegalStateException("启动命令退出码 " + p.exitValue()
+                    + (tail.isBlank() ? "" : "：" + tail));
+        }
         log.info("组件 {} 启动器已拉起 pid={}（launcher 可能自行提权后退出）", d.getId(), p.pid());
         return new ComponentModel.Started(p.pid(), startInstant);
     }
@@ -47,6 +55,27 @@ public class DetachedLauncherRuntime implements ComponentRuntime {
     @Override
     public void stop(ComponentModel.ComponentDescriptor d, ComponentModel.ComponentRecord record,
                      boolean allowPortFallback) throws Exception {
+        // docker 这类外部容器：只执行 stopCommand，绝不按端口杀进程（端口后面是 docker-proxy）
+        if (d.getStopStrategy() == ComponentModel.StopStrategy.COMMAND) {
+            if (d.getStopCommand() == null || d.getStopCommand().isEmpty()) {
+                throw new IllegalStateException("组件 " + d.getId() + " 未配置 stop-command");
+            }
+            ProcessBuilder pb = new ProcessBuilder(d.getStopCommand());
+            pb.redirectErrorStream(true);
+            Process p = pb.start();
+            boolean done = p.waitFor(Math.max(5000, d.getStopTimeoutMs()),
+                    java.util.concurrent.TimeUnit.MILLISECONDS);
+            if (!done) {
+                p.destroyForcibly();
+                throw new IllegalStateException("停止命令超时: " + String.join(" ", d.getStopCommand()));
+            }
+            if (p.exitValue() != 0) {
+                throw new IllegalStateException("停止命令退出码 " + p.exitValue()
+                        + "：" + String.join(" ", d.getStopCommand()));
+            }
+            log.info("组件 {} 已执行停止命令: {}", d.getId(), String.join(" ", d.getStopCommand()));
+            return;
+        }
         // 既有语义：先结束守护进程，再结束 QQ，最后按端口兜底
         if (d.getProcessNames() != null) {
             for (String name : d.getProcessNames()) {
@@ -67,6 +96,18 @@ public class DetachedLauncherRuntime implements ComponentRuntime {
     @Override
     public ComponentModel.ProbeResult probe(ComponentModel.ComponentDescriptor d) {
         return Probes.probe(d);
+    }
+
+    /** 读取日志尾部，用于把启动命令的失败原因带回接口。 */
+    private String tailOf(Path logFile, int maxChars) {
+        try {
+            if (!Files.exists(logFile)) return "";
+            String text = Files.readString(logFile, java.nio.charset.StandardCharsets.UTF_8);
+            return text.length() <= maxChars ? text.trim()
+                    : text.substring(text.length() - maxChars).trim();
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private File resolveWorkdir(ComponentModel.ComponentDescriptor d) throws Exception {

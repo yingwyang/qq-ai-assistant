@@ -124,6 +124,21 @@ public class ImChannelService {
         return firstNonBlank(configService.getEffectiveValue("im.snowluma.webui-url"), DEFAULT_SNOWLUMA_WEBUI);
     }
 
+    /**
+     * SnowLuma 登录入口：显式配置了 noVNC 就用 noVNC（Docker/Linux 形态），
+     * 否则用 WebUI（Windows 本地发行版直接在 WebUI 里登录）。
+     */
+    public String snowLumaLoginUrl() {
+        String vnc = configService.getEffectiveValue("im.snowluma.vnc-url");
+        if (vnc != null && !vnc.isBlank()) return vnc;
+        return snowLumaWebuiUrl();
+    }
+
+    public boolean snowLumaVncConfigured() {
+        String vnc = configService.getEffectiveValue("im.snowluma.vnc-url");
+        return vnc != null && !vnc.isBlank();
+    }
+
     public String officialAppId() {
         if (userOfficialBots != null && userOfficialBots.active().isPresent()) return userOfficialBots.appId();
         return configService.getEffectiveValue("im.official.app-id");

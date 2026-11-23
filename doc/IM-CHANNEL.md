@@ -46,9 +46,17 @@
 - `40054005`：`msg_seq` 重复（已用 `OfficialReplySequencer` 递增）
 - `40034024`：`msg_id` 无效/越权（已校验被回复消息属于本群）
 
-## 2.2 SnowLuma 部署与联调（外部 OneBot）
+## 2.2 SnowLuma 部署与联调（本地发行版 / Docker）
 
-SnowLuma 不在本进程内，也不由启动器托管，需要单独跑容器：
+**形态一：Windows 本地发行版（推荐，当前机器就是这种）**
+
+目录：`D:\ai\Documents\qq-web\SnowLuma-v2.2.1-win-x64`
+
+- 自带 `node.exe`（v24.22.1），**不要**用 PATH 里的 Node（版本不够，`launcher.bat` 会卡在版本检查）
+- 「组件控制」页已注册 `SnowLuma` 组件：启动 = `<home>/node.exe index.mjs`，探测 5099，停止按端口 3000/3001/5099 结束（不按进程名杀，避免误伤 Vite/dsh）
+- 登录：打开 WebUI `http://127.0.0.1:5099`，登录 QQ 后 OneBot 的 3000 端口才开始监听
+
+**形态二：Docker/Linux**
 
 ```bash
 docker run -d --name snowluma \
@@ -70,7 +78,8 @@ docker run -d --name snowluma \
 - **OneBot HTTP 地址**：`http://<snowluma-host>:3000`
 - **OneBot Token**：与 SnowLuma 的 HTTP token 一致
 - **Webhook Token**：与 SnowLuma 上报配置里的 token 一致（后端用它校验入站）
-- **noVNC / WebUI**：`http://<snowluma-host>:6081` / `http://<snowluma-host>:5099`
+- **WebUI**：`http://<snowluma-host>:5099`（本地版在这里登录）
+- **noVNC**：`http://<snowluma-host>:6081`（仅 Docker 形态；留空则登录入口自动指向 WebUI）
 
 SnowLuma 侧上报地址填：
 

@@ -119,6 +119,21 @@ class ImChannelServiceTest {
     }
 
     @Test
+    @DisplayName("SnowLuma 登录入口：未配 noVNC 时用 WebUI，配了才用 noVNC")
+    void snowLumaLoginUrlFallsBackToWebUi() {
+        ImChannelService local = serviceWith("snowluma", Map.of(
+                "im.snowluma.webui-url", "http://127.0.0.1:5099"));
+        assertEquals("http://127.0.0.1:5099", local.snowLumaLoginUrl());
+        assertFalse(local.snowLumaVncConfigured());
+
+        ImChannelService docker = serviceWith("snowluma", Map.of(
+                "im.snowluma.vnc-url", "http://127.0.0.1:6081",
+                "im.snowluma.webui-url", "http://127.0.0.1:5099"));
+        assertEquals("http://127.0.0.1:6081", docker.snowLumaLoginUrl());
+        assertTrue(docker.snowLumaVncConfigured());
+    }
+
+    @Test
     @DisplayName("密钥掩码不泄露完整值")
     void maskKeepsOnlyEdges() {
         assertEquals("", ImChannelService.mask(""));
