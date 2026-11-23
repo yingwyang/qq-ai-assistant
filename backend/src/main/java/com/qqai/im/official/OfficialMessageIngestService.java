@@ -121,7 +121,9 @@ public class OfficialMessageIngestService {
         if (groupName == null || groupName.isBlank()) groupName = "官方群 " + shortId(groupId);
         message.setGroupName(groupName);
         message.setUserQq(memberOpenid);
-        message.setUserNickname(author.path("username").asText(memberOpenid));
+        String nickname = author.path("username").asText("");
+        // 官方不保证下发昵称；不要拿 member_openid 当昵称显示给用户
+        message.setUserNickname(nickname.isBlank() ? "群成员" : nickname);
         message.setMessageType(type);
         JsonNode forward = OfficialMessageNormalizer.extractForward(d, text);
         if (forward != null && !forward.isEmpty()) {
@@ -132,7 +134,8 @@ public class OfficialMessageIngestService {
         if (quote != null) {
             message.setReplyToNickname(quote.path("nickname").asText(""));
             message.setReplyToContent(quote.path("content").asText(""));
-            if (forward == null || forward.isEmpty()) {
+            // 带附件的引用消息仍是图片/语音/视频消息，不能降级成纯 REPLY，否则媒体渲染丢失
+            if ((forward == null || forward.isEmpty()) && mediaUrls.isEmpty()) {
                 message.setMessageType(Message.MessageType.REPLY);
             }
         }
@@ -151,14 +154,28 @@ public class OfficialMessageIngestService {
             GroupService groupService = groupServiceProvider.getObject();
             messageService.saveMessage(message);
             if (!mediaUrls.isEmpty()) {
-                java.util.List<String> locals = new java.util.ArrayList<>();
+                // 逐个下载；失败项保留官方远端 URL，不能因为部分失败就把其余附件从内容里抹掉
+                java.util.List<String> resolved = new java.util.ArrayList<>(mediaUrls.size());
+                boolean anyLocal = false;
                 for (int i = 0; i < mediaUrls.size(); i++) {
-                    String local = mediaDownloadService.downloadDirectUrlToLocal(
-                            mediaUrls.get(i), groupId, mediaKinds.get(i), mediaExts.get(i));
-                    if (local != null && !local.isBlank()) locals.add(local);
+                    String local = null;
+                    try {
+                        local = mediaDownloadService.downloadDirectUrlToLocal(
+                                mediaUrls.get(i), groupId, mediaKinds.get(i), mediaExts.get(i));
+                    } catch (Exception downloadError) {
+                        log.warn("官方附件下载异常 group={} kind={}: {}", shortId(groupId),
+                                mediaKinds.get(i), downloadError.getMessage());
+                    }
+                    if (local != null && !local.isBlank()) {
+                        resolved.add(local);
+                        anyLocal = true;
+                    } else {
+                        resolved.add(mediaUrls.get(i));
+                    }
                 }
-                if (!locals.isEmpty()) {
-                    message.setContent(text.isBlank() ? String.join("\n", locals) : text + "\n" + String.join("\n", locals));
+                if (anyLocal) {
+                    String mediaBlock = String.join("\n", resolved);
+                    message.setContent(text.isBlank() ? mediaBlock : text + "\n" + mediaBlock);
                     messageService.saveMessage(message);
                 }
             }

@@ -10,6 +10,13 @@ public final class OfficialMessageNormalizer {
     private OfficialMessageNormalizer() {}
 
     public static String extractText(JsonNode d, String botName) {
+        int messageType = d.path("message_type").asInt(0);
+        if (messageType == 103) {
+            // 引用消息：content 才是作者正文；msg_elements 是被引用内容。
+            // 若事件把正文放在非引用元素里（有的客户端会这样），优先用正文元素。
+            String body = firstBodyTextOutsideQuote(d.path("msg_elements"), 0);
+            if (!body.isBlank()) return cleanMentions(d, body, botName);
+        }
         String direct = d.path("content").asText("");
         if (!direct.isBlank()) return cleanMentions(d, direct, botName);
         StringBuilder sb = new StringBuilder();
@@ -25,6 +32,22 @@ public final class OfficialMessageNormalizer {
             }
         }
         return sb.toString().trim();
+    }
+
+    /** 只在「引用元素之外」找正文，避免把被引用内容当成作者正文。 */
+    private static String firstBodyTextOutsideQuote(JsonNode elements, int depth) {
+        if (elements == null || !elements.isArray() || depth > 4) return "";
+        for (JsonNode e : elements) {
+            int mt = e.path("message_type").asInt(0);
+            boolean quote = mt == 103 || "quote".equals(e.path("type").asText(""));
+            if (!quote) {
+                String content = e.path("content").asText("");
+                if (!content.isBlank()) return content;
+                String nested = firstBodyTextOutsideQuote(e.path("msg_elements"), depth + 1);
+                if (!nested.isBlank()) return nested;
+            }
+        }
+        return "";
     }
 
     public static String cleanMentions(JsonNode d, String text, String botName) {
@@ -96,9 +119,40 @@ public final class OfficialMessageNormalizer {
         com.fasterxml.jackson.databind.node.ObjectNode child = out.addObject();
         JsonNode author = e.path("author");
         child.put("userNickname", author.path("username").asText(author.path("member_nickname").asText("")));
-        child.put("content", e.path("content").asText(""));
+        String content = e.path("content").asText("");
+        if (content.isBlank()) {
+            // 有的客户端把转发子消息正文放在嵌套 msg_elements 里
+            content = collectNestedText(e.path("msg_elements"), 0).trim();
+        }
+        if (content.isBlank()) {
+            content = attachmentPlaceholder(e.path("attachments"));
+        }
+        child.put("content", content);
         int mt = e.path("message_type").asInt(0);
         child.put("messageType", mt == 3 ? "APP" : mt == 102 ? "FORWARD" : "TEXT");
+    }
+
+    private static String collectNestedText(JsonNode elements, int depth) {
+        if (elements == null || !elements.isArray() || depth > 4) return "";
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode child : elements) {
+            String text = child.path("content").asText("");
+            if (!text.isBlank()) {
+                sb.append(text);
+            } else {
+                sb.append(collectNestedText(child.path("msg_elements"), depth + 1));
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String attachmentPlaceholder(JsonNode attachments) {
+        if (attachments == null || !attachments.isArray() || attachments.isEmpty()) return "";
+        String ct = attachments.get(0).path("content_type").asText("");
+        if (ct.startsWith("image/")) return "[图片]";
+        if (ct.startsWith("video/")) return "[视频]";
+        if ("voice".equals(ct) || ct.startsWith("audio/")) return "[语音]";
+        return "[文件]";
     }
 
     public static JsonNode extractQuote(JsonNode d) {
@@ -108,24 +162,40 @@ public final class OfficialMessageNormalizer {
 
     private static JsonNode findQuote(JsonNode elements, int depth, boolean topLevel, String outerContent) {
         if (elements == null || !elements.isArray() || depth > 4) return null;
+        // 1. 显式引用元素优先（message_type=103 / type=quote），避免把作者正文误当引用
         for (JsonNode e : elements) {
             int mt = e.path("message_type").asInt(-1);
-            if (topLevel || mt == 103 || "quote".equals(e.path("type").asText(""))) {
-                String content = quoteContent(e, 0);
-                JsonNode author = e.path("author");
-                String nickname = author.path("username").asText(author.path("member_nickname").asText(""));
-                if (!content.isBlank() && !content.equals(outerContent)) {
-                    com.fasterxml.jackson.databind.node.ObjectNode q = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
-                    q.put("nickname", nickname);
-                    q.put("content", content);
-                    return q;
-                }
+            if (mt == 103 || "quote".equals(e.path("type").asText(""))) {
+                JsonNode q = quoteNode(e, outerContent);
+                if (q != null) return q;
             }
-            JsonNode nested = e.path("msg_elements");
-            JsonNode found = findQuote(nested, depth + 1, false, outerContent);
+        }
+        // 2. 递归查找嵌套的显式引用
+        for (JsonNode e : elements) {
+            JsonNode found = findQuote(e.path("msg_elements"), depth + 1, false, outerContent);
             if (found != null) return found;
         }
+        // 3. 兜底：顶层就是 103，但客户端把被引用内容平铺在 msg_elements 里
+        if (topLevel) {
+            for (JsonNode e : elements) {
+                JsonNode q = quoteNode(e, outerContent);
+                if (q != null) return q;
+            }
+        }
         return null;
+    }
+
+    /** 由一个元素构造引用节点；内容为空或与作者正文相同则返回 null。 */
+    private static JsonNode quoteNode(JsonNode e, String outerContent) {
+        String content = quoteContent(e, 0);
+        if (content.isBlank() || content.equals(outerContent)) return null;
+        JsonNode author = e.path("author");
+        String nickname = author.path("username").asText(author.path("member_nickname").asText(""));
+        com.fasterxml.jackson.databind.node.ObjectNode q =
+                com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        q.put("nickname", nickname);
+        q.put("content", content);
+        return q;
     }
 
     private static String quoteContent(JsonNode e, int depth) {
