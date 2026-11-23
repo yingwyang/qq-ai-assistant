@@ -73,8 +73,9 @@ public class ImChannelController {
             out.put("onebot", probe);
             boolean reachable = Boolean.TRUE.equals(probe.get("reachable"));
             boolean loggedIn = Boolean.TRUE.equals(probe.get("loggedIn"));
+            String channelName = provider == ImChannelService.Provider.SNOWLUMA ? "SnowLuma" : "NapCat";
             if (!reachable) {
-                out.put("message", "OneBot HTTP 不可达（" + probe.get("apiUrl") + "），请检查 SnowLuma 是否启动、端口与 Token");
+                out.put("message", "OneBot HTTP 不可达（" + probe.get("apiUrl") + "），请检查 " + channelName + " 是否启动、端口与 Token");
             } else if (!loggedIn) {
                 out.put("message", "OneBot 已连通，但尚未登录 QQ；请打开 noVNC 扫码");
             } else {
