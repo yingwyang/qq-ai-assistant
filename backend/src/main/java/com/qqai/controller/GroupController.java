@@ -79,6 +79,9 @@ public class GroupController {
     @Autowired
     private com.qqai.common.RateLimiterService rateLimiterService;
 
+    @Autowired
+    private com.qqai.service.ImChannelService imChannelService;
+
     /** 网页发送媒体的落盘与消息段编排（replyToId → OneBot message_id 的解析也在这里） */
     @Autowired
     private OutboundMediaService outboundMediaService;
@@ -473,7 +476,7 @@ public class GroupController {
             auditLogService.log(username, "GROUP_SEND", "group:" + groupId, "FAIL",
                     "发送失败：" + detail + buildSegmentDetail(segmentTypes, atQqs.size()));
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(ApiResponse.error(503, "NapCat 未登录或不可用，发送失败"));
+                    .body(ApiResponse.error(503, sendUnavailableMessage()));
         }
 
         Map<String, Object> data = new LinkedHashMap<>();
@@ -579,7 +582,22 @@ public class GroupController {
         log.warn("网页发送媒体失败 groupId={}: {}", groupId, detail);
         auditLogService.log(username, "GROUP_SEND_MEDIA", "group:" + groupId, "FAIL", "发送失败：" + detail);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body(ApiResponse.error(503, "NapCat 未登录或不可用，发送失败"));
+                .body(ApiResponse.error(503, sendUnavailableMessage()));
+    }
+
+    /**
+     * 发送失败的用户可见文案：按当前渠道区分，不能把官方通道的失败说成 NapCat 未登录。
+     * 具体错误只进日志/审计，不回显内部异常信息。
+     */
+    private String sendUnavailableMessage() {
+        try {
+            if (imChannelService.currentProvider() == com.qqai.service.ImChannelService.Provider.OFFICIAL) {
+                return "官方机器人发送失败（未连接、频控或消息已过期），请稍后重试";
+            }
+        } catch (Exception ignored) {
+            // 渠道判断失败时按默认文案处理
+        }
+        return "NapCat 未登录或不可用，发送失败";
     }
 
     /**
