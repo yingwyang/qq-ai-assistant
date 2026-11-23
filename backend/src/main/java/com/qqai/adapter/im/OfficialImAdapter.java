@@ -18,11 +18,14 @@ public class OfficialImAdapter implements ImGateway {
 
     private final OfficialBotGateway gateway;
     private final ImChannelService channelService;
+    private final com.qqai.im.official.OfficialReplySequencer sequencer;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    public OfficialImAdapter(OfficialBotGateway gateway, ImChannelService channelService) {
+    public OfficialImAdapter(OfficialBotGateway gateway, ImChannelService channelService,
+                             com.qqai.im.official.OfficialReplySequencer sequencer) {
         this.gateway = gateway;
         this.channelService = channelService;
+        this.sequencer = sequencer;
     }
 
     @Override
@@ -70,6 +73,7 @@ public class OfficialImAdapter implements ImGateway {
             return new ImSendResult(false, null, "消息为空");
         }
         StringBuilder text = new StringBuilder();
+        String replyMessageId = null;
         for (JsonNode segment : segments) {
             String type = segment.path("type").asText("");
             if ("text".equals(type)) {
@@ -77,11 +81,23 @@ public class OfficialImAdapter implements ImGateway {
             } else if ("at".equals(type)) {
                 String qq = segment.path("data").path("qq").asText("");
                 if (!qq.isBlank()) text.append("<@").append(qq).append(">");
+            } else if ("reply".equals(type)) {
+                // 网页「回复」走官方被动消息：msg_id 来自被回复消息，msg_seq 每次递增
+                replyMessageId = segment.path("data").path("id").asText("");
             } else {
                 return new ImSendResult(false, null, "官方通道暂不支持消息段: " + type);
             }
         }
-        return sendGroupMessage(groupId, text.toString());
+        if (text.length() == 0) {
+            return new ImSendResult(false, null, "官方通道消息内容为空");
+        }
+        if (replyMessageId == null || replyMessageId.isBlank()) {
+            return sendGroupMessage(groupId, text.toString());
+        }
+        int seq = sequencer.next(groupId, replyMessageId);
+        boolean ok = gateway.sendGroupMessage(groupId, text.toString(), replyMessageId, seq);
+        return ok ? new ImSendResult(true, null, null)
+                : new ImSendResult(false, null, "官方机器人发送失败（未连接、频控或消息已过期）");
     }
 
     @Override
