@@ -19,12 +19,15 @@ import static org.mockito.Mockito.*;
 class UserOfficialBotServiceTest {
 
     private UserOfficialBotRepository repository;
+    private com.qqai.security.SecretCipher secretCipher;
     private UserOfficialBotService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(UserOfficialBotRepository.class);
-        service = new UserOfficialBotService(repository);
+        // 用真实的 SecretCipher（固定密钥），验证「落库加密 + 回显掩码」的真实行为
+        secretCipher = new com.qqai.security.SecretCipher("test-secret-key-for-unit-tests", "");
+        service = new UserOfficialBotService(repository, secretCipher);
     }
 
     @Test

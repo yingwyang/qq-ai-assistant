@@ -232,6 +232,8 @@ public class GptSovitsService {
      * @param characterName 指定角色名（null 则用用户偏好/默认）
      */
     public String generateVoice(String text, Long userId, String characterName) throws Exception {
+        // 必须全局串行：GPT-SoVITS 的权重是服务端全局状态，按角色分锁会让不同角色并发时声音串台。
+        // 想提高并发只能改成「每次请求带权重/多实例」，不是换锁粒度能解决的。
         ttsLock.lock();
         try {
             return generateVoiceLocked(text, userId, characterName);

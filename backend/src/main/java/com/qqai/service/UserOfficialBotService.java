@@ -25,9 +25,12 @@ public class UserOfficialBotService {
     private static final Logger log = LoggerFactory.getLogger(UserOfficialBotService.class);
 
     private final UserOfficialBotRepository repository;
+    private final com.qqai.security.SecretCipher secretCipher;
 
-    public UserOfficialBotService(UserOfficialBotRepository repository) {
+    public UserOfficialBotService(UserOfficialBotRepository repository,
+                                  com.qqai.security.SecretCipher secretCipher) {
         this.repository = repository;
+        this.secretCipher = secretCipher;
     }
 
     public Optional<UserOfficialBot> active() {
@@ -43,7 +46,10 @@ public class UserOfficialBotService {
     }
 
     public String appId() { return active().map(UserOfficialBot::getAppId).orElse(""); }
-    public String appSecret() { return active().map(UserOfficialBot::getAppSecret).orElse(""); }
+    /** 返回解密后的 AppSecret（供网关取 token 用）；历史明文原样返回。 */
+    public String appSecret() {
+        return active().map(b -> secretCipher.decrypt(b.getAppSecret())).orElse("");
+    }
     public String botName() { return active().map(UserOfficialBot::getBotName).filter(s -> !s.isBlank()).orElse("QQ 官方机器人"); }
 
     /** 上一次的昵称（改名后保留），用于群名旧名替换；没有则返回空串。 */
@@ -102,7 +108,14 @@ public class UserOfficialBotService {
             config.setEnabled(true);
         }
         if (!appId.isBlank()) config.setAppId(appId);
-        if (!secret.isBlank()) config.setAppSecret(secret);
+        if (!secret.isBlank()) {
+            // 长度校验必须针对明文：密文长度固定较长，校验密文会让短密钥蒙混过关
+            if (secret.length() < 16) {
+                throw new BizException(400, "AppSecret 长度异常：请从 QQ 开放平台重新复制完整密钥");
+            }
+            // 落库前加密；接口只回显掩码
+            config.setAppSecret(secretCipher.encrypt(secret));
+        }
         if (botName != null) config.setBotName(botName);
         if (addQrUrl != null) config.setAddQrUrl(addQrUrl);
 
@@ -113,7 +126,8 @@ public class UserOfficialBotService {
         if (!config.getAppId().matches("\\d{6,20}")) {
             throw new BizException(400, "AppID 格式不对：应为 QQ 开放平台的数字 AppID，不是 xx 之类的占位符");
         }
-        if (config.getAppSecret().length() < 16) {
+        // 历史明文数据仍要校验长度；密文已在写入前按明文校验过
+        if (!secretCipher.isEncrypted(config.getAppSecret()) && config.getAppSecret().length() < 16) {
             throw new BizException(400, "AppSecret 长度异常：请从 QQ 开放平台重新复制完整密钥");
         }
 
@@ -166,7 +180,8 @@ public class UserOfficialBotService {
         out.put("active", config.isActive());
         out.put("enabled", config.isEnabled());
         out.put("secretConfigured", config.getAppSecret() != null && !config.getAppSecret().isBlank());
-        out.put("appSecretMasked", mask(config.getAppSecret()));
+        // 掩码要基于明文，不能把密文掩码给用户看
+        out.put("appSecretMasked", mask(secretCipher.decrypt(config.getAppSecret())));
         out.put("updatedAt", config.getUpdatedAt());
         return out;
     }

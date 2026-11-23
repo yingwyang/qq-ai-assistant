@@ -64,6 +64,9 @@ public class OfficialBotGateway {
     private final Map<String, Long> groupNameCacheAt = new ConcurrentHashMap<>();
     private volatile WebSocket socket;
     private volatile int lastSeq;
+    /** 上次 READY 下发的 session_id；非空时重连优先 Resume，避免断线期间事件丢失。 */
+    private volatile String sessionId = "";
+    private volatile java.util.concurrent.ScheduledFuture<?> resumeFallback;
     private volatile long heartbeatIntervalMs = 45000;
     private ScheduledExecutorService heartbeatExecutor;
     private CompletableFuture<Void> worker;
@@ -92,7 +95,8 @@ public class OfficialBotGateway {
             return;
         }
         this.appId = active.getAppId();
-        this.appSecret = active.getAppSecret();
+        // 库里是加密值，必须经 service 解密后再用于换取 access_token
+        this.appSecret = userBots.appSecret();
         this.configuredBotName = active.getBotName() == null || active.getBotName().isBlank()
                 ? "QQ 官方机器人" : active.getBotName();
         running = true;
@@ -103,6 +107,7 @@ public class OfficialBotGateway {
     @PreDestroy
     public void stop() {
         running = false;
+        cancelResumeFallback();
         stopHeartbeat();
         WebSocket ws = socket;
         if (ws != null) {
@@ -231,6 +236,54 @@ public class OfficialBotGateway {
         }
     }
 
+    /** Resume：带上 session_id 与 lastSeq，官方会补发断线期间的事件。 */
+    private void resume() {
+        try {
+            log.info("官方机器人发送 Resume session={} seq={}", shortId(sessionId), lastSeq);
+            ObjectNode d = mapper.createObjectNode();
+            d.put("token", "QQBot " + getAccessToken());
+            d.put("session_id", sessionId);
+            d.put("seq", lastSeq);
+            ObjectNode payload = mapper.createObjectNode();
+            payload.put("op", 6);
+            payload.set("d", d);
+            send(payload);
+            scheduleResumeFallback();
+        } catch (Exception e) {
+            log.warn("官方机器人 Resume 失败，回退 Identify: {}", e.getMessage());
+            identify();
+        }
+    }
+
+    /** Resume 后 6 秒内没有 READY/RESUMED，说明 session 已失效，回退 Identify。 */
+    private void scheduleResumeFallback() {
+        cancelResumeFallback();
+        try {
+            resumeFallback = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "qq-official-resume-fallback");
+                t.setDaemon(true);
+                return t;
+            }).schedule(() -> {
+                if (running && !online) {
+                    log.warn("官方机器人 Resume 超时，回退 Identify");
+                    sessionId = "";
+                    lastSeq = 0;
+                    identify();
+                }
+            }, 6, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.debug("Resume 兜底调度失败: {}", e.getMessage());
+        }
+    }
+
+    private void cancelResumeFallback() {
+        java.util.concurrent.ScheduledFuture<?> f = resumeFallback;
+        if (f != null) {
+            f.cancel(false);
+            resumeFallback = null;
+        }
+    }
+
     private void identify() {
         try {
             log.info("官方机器人发送 Identify intents={}", INTENTS_GROUP_AND_C2C);
@@ -292,9 +345,15 @@ public class OfficialBotGateway {
         int op = node.path("op").asInt(-1);
         if (op == 10) {
             long interval = node.path("d").path("heartbeat_interval").asLong(45000);
-            log.info("官方机器人收到 HELLO heartbeat_interval={}", interval);
+            log.info("官方机器人收到 HELLO heartbeat_interval={} session={}", interval,
+                    sessionId == null || sessionId.isBlank() ? "(none)" : shortId(sessionId));
             startHeartbeat(interval);
-            identify();
+            // 有 session_id 先尝试 Resume（官方支持 5 分钟内恢复），失败再 Identify
+            if (sessionId != null && !sessionId.isBlank()) {
+                resume();
+            } else {
+                identify();
+            }
             return;
         }
         if (op == 11) return;
@@ -306,9 +365,12 @@ public class OfficialBotGateway {
             return;
         }
         if (op == 9) {
-            log.warn("官方机器人 Invalid Session，重新获取 token");
+            log.warn("官方机器人 Invalid Session，清空 session 后重新 Identify");
             online = false;
             accessToken = "";
+            sessionId = "";
+            lastSeq = 0;
+            cancelResumeFallback();
             return;
         }
         if (op != 0) return;
@@ -343,12 +405,18 @@ public class OfficialBotGateway {
             // 改名后群名缓存会过期，清掉让下一条消息拿到新群名
             groupNameCache.clear();
             groupNameCacheAt.clear();
-            log.info("官方机器人 READY botId={} name={} previous={}", botId, actualName, previousName);
+            String newSessionId = d.path("session_id").asText("");
+            if (!newSessionId.isBlank()) sessionId = newSessionId;
+            cancelResumeFallback();
+            log.info("官方机器人 READY botId={} name={} previous={} session={}", botId, actualName,
+                    previousName, shortId(sessionId));
             refreshKnownGroupNamesAsync(previousName, actualName);
             return;
         }
         if ("RESUMED".equals(type)) {
             online = true;
+            cancelResumeFallback();
+            log.info("官方机器人 RESUMED session={} seq={}", shortId(sessionId), lastSeq);
             return;
         }
         if ("GROUP_AT_MESSAGE_CREATE".equals(type)) {

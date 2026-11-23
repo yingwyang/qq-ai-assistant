@@ -3,9 +3,17 @@ package com.qqai.security;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
+import com.qqai.entity.TokenBlacklistEntry;
+import com.qqai.repository.TokenBlacklistEntryRepository;
+import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -23,13 +31,18 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class TokenBlacklistService {
 
+    private static final Logger log = LoggerFactory.getLogger(TokenBlacklistService.class);
+
     private final Cache<String, Long> blacklistCache;
 
     /** 未知有效期时的保守保留时长：按最长 token 寿命计 */
     private final long maxTokenTtlMillis;
 
+    private final TokenBlacklistEntryRepository repository;
+
     @Autowired
-    public TokenBlacklistService(JwtUtil jwtUtil) {
+    public TokenBlacklistService(JwtUtil jwtUtil, TokenBlacklistEntryRepository repository) {
+        this.repository = repository;
         this.maxTokenTtlMillis = Math.max(jwtUtil.getExpirationTime(), jwtUtil.getRememberMeExpirationTime());
         this.blacklistCache = Caffeine.newBuilder()
                 .maximumSize(100_000)
@@ -69,6 +82,47 @@ public class TokenBlacklistService {
         }
         long expiresAt = expiresAtMillis > 0 ? expiresAtMillis : System.currentTimeMillis() + maxTokenTtlMillis;
         blacklistCache.put(jti, expiresAt);
+        persist(jti, expiresAt);
+    }
+
+    /** 写库；失败只记日志，内存黑名单仍然生效（单实例可用）。 */
+    private void persist(String jti, long expiresAt) {
+        try {
+            repository.save(new TokenBlacklistEntry(jti, expiresAt));
+        } catch (Exception e) {
+            log.warn("JWT 黑名单写库失败（内存仍生效）: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 启动时把未过期的黑名单载入内存。
+     * 单实例下运行期只读内存（避免每个请求查库）；重启后由这里恢复，登出不会“复活”。
+     */
+    @PostConstruct
+    public void loadFromDatabase() {
+        try {
+            List<TokenBlacklistEntry> rows = repository.findByExpiresAtAfter(System.currentTimeMillis());
+            for (TokenBlacklistEntry row : rows) {
+                blacklistCache.put(row.getJti(), row.getExpiresAt());
+            }
+            if (!rows.isEmpty()) {
+                log.info("JWT 黑名单已从数据库恢复 {} 条", rows.size());
+            }
+        } catch (Exception e) {
+            log.warn("JWT 黑名单载入失败（按空黑名单启动）: {}", e.getMessage());
+        }
+    }
+
+    /** 每小时清理已过期条目，避免表无限增长。 */
+    @Scheduled(fixedDelay = 3_600_000L)
+    @Transactional
+    public void purgeExpired() {
+        try {
+            int removed = repository.deleteExpired(System.currentTimeMillis());
+            if (removed > 0) log.debug("JWT 黑名单清理 {} 条过期记录", removed);
+        } catch (Exception e) {
+            log.warn("JWT 黑名单清理失败: {}", e.getMessage());
+        }
     }
 
     /** 未知 token 有效期时的保守入口：按最长寿命保留，宁可多占内存也不提前放行 */

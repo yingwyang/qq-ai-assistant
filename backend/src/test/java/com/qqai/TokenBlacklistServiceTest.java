@@ -33,7 +33,9 @@ class TokenBlacklistServiceTest {
         ReflectionTestUtils.setField(jwtUtil, "jwtSecret", SECRET);
         ReflectionTestUtils.setField(jwtUtil, "jwtExpiration", ONE_DAY_MS);
         ReflectionTestUtils.setField(jwtUtil, "jwtRememberMeExpiration", THIRTY_DAYS_MS);
-        service = new TokenBlacklistService(jwtUtil);
+        com.qqai.repository.TokenBlacklistEntryRepository repository =
+                org.mockito.Mockito.mock(com.qqai.repository.TokenBlacklistEntryRepository.class);
+        service = new TokenBlacklistService(jwtUtil, repository);
     }
 
     @Test

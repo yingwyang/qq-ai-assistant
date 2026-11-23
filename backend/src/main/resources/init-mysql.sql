@@ -430,6 +430,14 @@ SELECT u.id, 'AstrBot 助手'
 FROM users u
 WHERE u.username = 'admin' AND NOT EXISTS (SELECT 1 FROM user_settings WHERE user_id = u.id);
 
+-- JWT 登出黑名单（重启后仍生效；过期条目由定时任务清理）
+CREATE TABLE IF NOT EXISTS token_blacklist (
+  jti VARCHAR(64) NOT NULL COMMENT 'JWT ID',
+  expires_at BIGINT NOT NULL COMMENT '该 token 的过期时刻(epoch millis)',
+  PRIMARY KEY (jti),
+  KEY idx_token_blacklist_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='JWT 黑名单';
+
 -- 验证输出
 SELECT '=== 部署完成 ===' AS '状态';
 SELECT TABLE_NAME AS '表名', TABLE_COMMENT AS '说明'
