@@ -1,6 +1,7 @@
 package com.qqai.im.official;
 
 import com.qqai.entity.Message;
+import com.qqai.exception.BizException;
 import com.qqai.service.GptSovitsService;
 import com.qqai.service.MessageService;
 import com.qqai.service.UserOfficialBotService;
@@ -13,6 +14,8 @@ import org.springframework.stereotype.Service;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDate;
+import java.util.UUID;
 
 /** 官方群 TTS：GPT-SoVITS -> 官方 files 上传 -> msg_type=7 发送。 */
 @Service
@@ -24,48 +27,101 @@ public class OfficialTtsService {
     private final UserOfficialBotService userBots;
     private final OfficialBotGateway gateway;
     private final ObjectProvider<MessageService> messageServiceProvider;
+    private final OfficialReplySequencer sequencer;
 
     @Value("${file.upload.base-dir:uploads}")
     private String uploadBaseDir;
 
+    /** 群媒体根目录，与 MediaDownloadService 的 file.storage.local-path 保持一致。 */
+    @Value("${file.storage.local-path:./uploads/images}")
+    private String localImagePath;
+
     public OfficialTtsService(GptSovitsService gptSovitsService, UserOfficialBotService userBots,
-                              OfficialBotGateway gateway, ObjectProvider<MessageService> messageServiceProvider) {
+                              OfficialBotGateway gateway, ObjectProvider<MessageService> messageServiceProvider,
+                              OfficialReplySequencer sequencer) {
         this.gptSovitsService = gptSovitsService;
         this.userBots = userBots;
         this.gateway = gateway;
         this.messageServiceProvider = messageServiceProvider;
+        this.sequencer = sequencer;
     }
 
+    /**
+     * 合成并发送官方群语音。
+     *
+     * @param replyToDbId 被回复消息的数据库自增 id（可空）；非空时必须属于 groupOpenid
+     * @return 是否发送成功
+     */
     public boolean send(String groupOpenid, String text, String character, Long replyToDbId) throws Exception {
         Long owner = userBots.active().map(b -> b.getUserId()).orElse(null);
         String voiceUrl = gptSovitsService.generateVoice(text, owner, character);
-        if (voiceUrl == null || !voiceUrl.startsWith("/uploads/")) {
+        Path wav = resolveUploadFile(voiceUrl);
+        if (wav == null) {
             log.warn("官方 TTS 未生成可上传文件 url={}", voiceUrl);
             return false;
         }
-        Path file = Paths.get(uploadBaseDir, voiceUrl.substring("/uploads/".length())).normalize();
-        if (!Files.isRegularFile(file)) {
-            log.warn("官方 TTS 文件不存在 path={}", file);
-            return false;
-        }
-        byte[] bytes = Files.readAllBytes(file);
-        String fileInfo = gateway.uploadGroupMedia(groupOpenid, 3, file.getFileName().toString(), bytes);
+        byte[] bytes = Files.readAllBytes(wav);
+
+        // 语音必须落到群媒体目录，否则 MediaAccessFilter 只允许 TTS 归属者本人播放，
+        // 官方群里其他已绑定成员打开网页会 403
+        String groupMediaUrl = copyToGroupMedia(wav, groupOpenid);
+        String fileInfo = gateway.uploadGroupMedia(groupOpenid, 3, wav.getFileName().toString(), bytes);
         if (fileInfo == null || fileInfo.isBlank()) return false;
+
         String sourceMessageId = null;
         if (replyToDbId != null) {
             Message source = messageServiceProvider.getObject().getMessageById(replyToDbId).orElse(null);
-            if (source != null) sourceMessageId = source.getMessageId();
+            if (source == null) {
+                throw new BizException(400, "被回复的消息不存在");
+            }
+            if (!groupOpenid.equals(source.getGroupId())) {
+                // 跨群引用会把 msg_id 指到别的群，官方会返回 40034024，且属于越权引用
+                throw new BizException(400, "被回复的消息不属于该群");
+            }
+            sourceMessageId = source.getMessageId();
         }
-        boolean sent = gateway.sendGroupMedia(groupOpenid, fileInfo, sourceMessageId, 2);
-        if (sent) saveVoiceMessage(groupOpenid, voiceUrl);
-        log.info("官方 TTS 发送 group={} sent={} bytes={}", shortId(groupOpenid), sent, bytes.length);
+
+        int seq = sequencer.next(groupOpenid, sourceMessageId);
+        boolean sent = gateway.sendGroupMedia(groupOpenid, fileInfo, sourceMessageId, seq);
+        if (sent) {
+            saveVoiceMessage(groupOpenid, groupMediaUrl != null ? groupMediaUrl : voiceUrl);
+        }
+        log.info("官方 TTS 发送 group={} sent={} bytes={} seq={}", shortId(groupOpenid), sent, bytes.length, seq);
         return sent;
+    }
+
+    /** 校验并解析 /uploads/... 到本地文件，拒绝越出上传根目录的路径。 */
+    private Path resolveUploadFile(String voiceUrl) {
+        if (voiceUrl == null || !voiceUrl.startsWith("/uploads/")) return null;
+        Path base = Paths.get(uploadBaseDir).toAbsolutePath().normalize();
+        Path file = base.resolve(voiceUrl.substring("/uploads/".length())).normalize();
+        if (!file.startsWith(base)) {
+            log.warn("官方 TTS 拒绝越界路径 url={} resolved={}", voiceUrl, file);
+            return null;
+        }
+        return Files.isRegularFile(file) ? file : null;
+    }
+
+    /** 复制到 /images/voice/<group_openid>/<date>/，走群 ACL 供群成员播放。 */
+    private String copyToGroupMedia(Path wav, String groupOpenid) {
+        try {
+            String date = LocalDate.now().toString();
+            Path dir = Paths.get(localImagePath, "voice", groupOpenid, date);
+            Files.createDirectories(dir);
+            String fileName = UUID.randomUUID() + ".wav";
+            Path target = dir.resolve(fileName);
+            Files.copy(wav, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return "/images/voice/" + groupOpenid + "/" + date + "/" + fileName;
+        } catch (Exception e) {
+            log.warn("官方 TTS 群媒体副本创建失败 group={}: {}", shortId(groupOpenid), e.getMessage());
+            return null;
+        }
     }
 
     private void saveVoiceMessage(String groupOpenid, String voiceUrl) {
         try {
             Message msg = new Message();
-            msg.setMessageId("official-tts-" + java.util.UUID.randomUUID());
+            msg.setMessageId("official-tts-" + UUID.randomUUID());
             msg.setGroupId(groupOpenid);
             msg.setGroupName(gateway.groupName(groupOpenid));
             msg.setUserQq("official-bot");

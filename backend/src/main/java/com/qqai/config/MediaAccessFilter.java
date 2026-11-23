@@ -50,6 +50,9 @@ public class MediaAccessFilter extends OncePerRequestFilter {
     /** 群号形态：QQ 群号至少 5 位数字 */
     private static final Pattern GROUP_ID = Pattern.compile("\\d{5,}");
 
+    /** 官方群 openid：32 位十六进制（如 F83CCAEB26CA50E42C296CD439C33016） */
+    private static final Pattern OFFICIAL_GROUP_ID = Pattern.compile("[0-9A-Fa-f]{32}");
+
     /** 媒体类型目录名（与 MediaDownloadService 的落盘目录一致） */
     private static final Set<String> MEDIA_TYPE_DIRS =
             Set.of("image", "images", "video", "voice", "audio", "file", "files", "others");
@@ -155,7 +158,11 @@ public class MediaAccessFilter extends OncePerRequestFilter {
             return null;
         }
         String groupId = segmentAt(path, 3);
-        if (groupId == null || !GROUP_ID.matcher(groupId).matches()) {
+        if (groupId == null) {
+            return null;
+        }
+        // 官方群目录名是 group_openid（32 位十六进制），同样要走群 ACL（hasGroupAccess 已支持官方绑定）
+        if (!GROUP_ID.matcher(groupId).matches() && !OFFICIAL_GROUP_ID.matcher(groupId).matches()) {
             return null;
         }
         return groupId;

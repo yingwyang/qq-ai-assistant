@@ -26,14 +26,17 @@ public class OfficialReplyService {
     private final UserOfficialBotService userBots;
     private final ObjectProvider<OfficialBotGateway> gatewayProvider;
     private final ObjectProvider<MessageService> messageServiceProvider;
+    private final OfficialReplySequencer sequencer;
 
     public OfficialReplyService(ChatProvider chatProvider, UserOfficialBotService userBots,
                                 ObjectProvider<OfficialBotGateway> gatewayProvider,
-                                ObjectProvider<MessageService> messageServiceProvider) {
+                                ObjectProvider<MessageService> messageServiceProvider,
+                                OfficialReplySequencer sequencer) {
         this.chatProvider = chatProvider;
         this.userBots = userBots;
         this.gatewayProvider = gatewayProvider;
         this.messageServiceProvider = messageServiceProvider;
+        this.sequencer = sequencer;
     }
 
     public void replyAsync(String groupOpenid, String memberOpenid, String rawText, String sourceMessageId) {
@@ -56,7 +59,9 @@ public class OfficialReplyService {
                 if (out == null || out.isBlank()) return;
                 if (out.length() > MAX_REPLY) out = out.substring(0, MAX_REPLY);
                 OfficialBotGateway gateway = gatewayProvider.getObject();
-                boolean sent = gateway.sendGroupMessage(groupOpenid, out, sourceMessageId, 1);
+                // msg_seq 必须每次递增：固定 1 会让重试/TTS 之后的回复命中官方去重（40054005）
+                int seq = sequencer.next(groupOpenid, sourceMessageId);
+                boolean sent = gateway.sendGroupMessage(groupOpenid, out, sourceMessageId, seq);
                 if (sent) saveReplyMessage(groupOpenid, out, sourceMessageId);
                 log.info("官方群回复完成 group={} member={} sent={} len={}",
                         shortId(groupOpenid), shortId(memberOpenid), sent, out.length());
@@ -69,7 +74,12 @@ public class OfficialReplyService {
     private void saveReplyMessage(String groupOpenid, String text, String sourceMessageId) {
         try {
             Message msg = new Message();
-            String id = "official-reply-" + (sourceMessageId == null ? System.currentTimeMillis() : sourceMessageId);
+            // 同一源消息可能被回复多次（重试/多事件），ID 必须每次唯一，
+            // 否则会被 (群,消息ID) 去重逻辑当成重复而丢掉网页里的回复
+            String base = sourceMessageId == null || sourceMessageId.isBlank()
+                    ? String.valueOf(System.currentTimeMillis())
+                    : sourceMessageId;
+            String id = "official-reply-" + base + "-" + java.util.UUID.randomUUID().toString().substring(0, 8);
             if (id.length() > 250) id = id.substring(0, 250);
             msg.setMessageId(id);
             msg.setGroupId(groupOpenid);
@@ -92,7 +102,8 @@ public class OfficialReplyService {
         if (text == null || text.isBlank()) return;
         CompletableFuture.runAsync(() -> {
             try {
-                gatewayProvider.getObject().sendGroupMessage(groupOpenid, text, sourceMessageId, 1);
+                int seq = sequencer.next(groupOpenid, sourceMessageId);
+                gatewayProvider.getObject().sendGroupMessage(groupOpenid, text, sourceMessageId, seq);
             } catch (Exception e) {
                 log.warn("官方群文本回复失败 group={}: {}", shortId(groupOpenid), e.getMessage());
             }
