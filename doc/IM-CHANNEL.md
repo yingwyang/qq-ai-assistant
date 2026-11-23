@@ -65,3 +65,36 @@ ALTER TABLE chat_groups MODIFY bot_id BIGINT NULL DEFAULT 1;
 ```
 
 Hibernate `ddl-auto=update` 不会自动放宽已有列长度；`message_id/user_qq/self_qq` 需要显式 `ALTER TABLE`。
+
+### 旧库迁移（message_id 全局唯一 → 复合唯一，2026-11-23）
+
+QQ 官方 message_id 仅在群内唯一，跨群会重复。早期 `@Column(unique = true)` 经 `ddl-auto=update` 在 `messages.message_id` 上建了**全局唯一索引**，导致跨群相同 message_id 的消息入库冲突被静默丢弃。实体已改为复合唯一约束 `uk_group_msgid (group_id, message_id)`；旧库需手工迁移（`ddl-auto=update` 不会自动删除旧唯一索引）：
+
+```sql
+-- 0. 先备份（必须）：mysqldump -u root -p qq_chat messages > messages.bak.sql
+
+-- 1. 确认旧唯一索引名（通常是 UK_xxx 或 message_id）
+SHOW INDEX FROM messages WHERE Column_name = 'message_id';
+
+-- 2. 删除重复的 (group_id, message_id)，只保留 id 最小的一条
+--    否则第 4 步建唯一索引会失败；先看会影响多少行：
+SELECT group_id, message_id, COUNT(*) c FROM messages
+WHERE message_id IS NOT NULL AND message_id <> ''
+GROUP BY group_id, message_id HAVING c > 1;
+
+DELETE m1 FROM messages m1
+JOIN messages m2
+  ON m1.group_id = m2.group_id
+ AND m1.message_id = m2.message_id
+ AND m1.message_id IS NOT NULL AND m1.message_id <> ''
+ AND m1.id > m2.id;
+
+-- 3. 删除 message_id 上的全局唯一索引（索引名以第 1 步查询为准）
+ALTER TABLE messages DROP INDEX <旧唯一索引名>;
+
+-- 4. 建复合唯一索引
+ALTER TABLE messages ADD UNIQUE KEY uk_group_msgid (group_id, message_id);
+```
+
+注意：`message_id` 可空，MySQL 唯一索引允许多个 NULL，复合约束对历史空值安全。
+新库由 `init-mysql.sql` 直接建好 `uk_group_msgid`，无需手工迁移。

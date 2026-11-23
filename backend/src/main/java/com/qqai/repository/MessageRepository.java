@@ -225,8 +225,17 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
 
     /**
      * 根据 QQ 消息 ID 查询消息
+     * @deprecated QQ message_id 仅在群内唯一，跨群会重复，可能返回多行；
+     *             请使用 {@link #findFirstByGroupIdAndMessageId(String, String)}
      */
+    @Deprecated
     java.util.Optional<Message> findByMessageId(String messageId);
+
+    /**
+     * 按 (群, QQ消息ID) 精确查询消息（引用解析用）。
+     * message_id 只在群内唯一，必须带 groupId 才能保证唯一结果。
+     */
+    java.util.Optional<Message> findFirstByGroupIdAndMessageId(String groupId, String messageId);
 
     /**
      * 查询内容中包含指定路径的消息（用于文件删除后同步软删除消息）

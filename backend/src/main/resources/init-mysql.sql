@@ -141,7 +141,9 @@ CREATE TABLE IF NOT EXISTS messages (
     INDEX idx_archived (archived),
     INDEX idx_deleted (deleted),
     INDEX idx_self_qq (self_qq),
-    INDEX idx_self_deleted (self_qq, deleted)
+    INDEX idx_self_deleted (self_qq, deleted),
+    -- QQ message_id 只在群内唯一，跨群会重复：唯一性必须按 (群, 消息ID) 复合维度
+    UNIQUE KEY uk_group_msgid (group_id, message_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消息表';
 
 -- =====================================================================

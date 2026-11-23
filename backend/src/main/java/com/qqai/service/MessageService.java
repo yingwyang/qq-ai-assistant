@@ -75,6 +75,15 @@ public class MessageService {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public Message saveMessage(Message message) {
+        // 幂等去重：QQ message_id 仅在群内唯一，按 (群, 消息ID) 判重，冲突直接跳过，
+        // 避免跨群重复 id 触发 uk_group_msgid 约束导致消息静默丢失
+        if (message.getId() == null
+                && message.getMessageId() != null && !message.getMessageId().isBlank()
+                && message.getGroupId() != null
+                && existsByMessageIdAndGroupId(message.getMessageId(), message.getGroupId())) {
+            log.debug("消息已存在，跳过入库 groupId={} messageId={}", message.getGroupId(), message.getMessageId());
+            return message;
+        }
         if (message.getSendTime() == null) {
             message.setSendTime(LocalDateTime.now());
         }
@@ -83,7 +92,19 @@ public class MessageService {
         }
         message.setProcessed(false);
         message.setArchived(false);
-        Message savedMessage = messageRepository.save(message);
+        Message savedMessage;
+        try {
+            savedMessage = messageRepository.save(message);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            // 并发下两个线程可能同时通过上面的预检，随后撞 uk_group_msgid 唯一约束。
+            // 这种情况等价于“已存在”，按幂等处理，不能把异常抛给 webhook 调用方。
+            if (message.getMessageId() != null && message.getGroupId() != null) {
+                log.debug("消息唯一约束冲突，按重复跳过 groupId={} messageId={}",
+                        message.getGroupId(), message.getMessageId());
+                return message;
+            }
+            throw e;
+        }
         messageBroadcastService.broadcastNewMessage(savedMessage);
         // 注意：自 2026-09-16 起，消息入库不再自动投递 AI 分析任务。
         // 原实现是"每条消息入库 → ai.analysis.queue → 调一次 LLM"，群活跃时队列长期积压
@@ -110,8 +131,21 @@ public class MessageService {
         return messageRepository.existsByMessageIdAndGroupId(messageId, groupId);
     }
 
+    /**
+     * @deprecated QQ message_id 仅在群内唯一，跨群会重复；请用
+     *             {@link #findByGroupIdAndMessageId(String, String)} 避免多行结果抛异常。
+     */
+    @Deprecated
     public Optional<Message> findByMessageId(String messageId) {
         return messageRepository.findByMessageId(messageId);
+    }
+
+    /** 按 (群, QQ消息ID) 查询；跨群重复 ID 也不会抛 NonUniqueResult。 */
+    public Optional<Message> findByGroupIdAndMessageId(String groupId, String messageId) {
+        if (groupId == null || groupId.isBlank() || messageId == null || messageId.isBlank()) {
+            return Optional.empty();
+        }
+        return messageRepository.findFirstByGroupIdAndMessageId(groupId, messageId);
     }
 
     public List<Message> findByFileId(String fileId) {
@@ -457,6 +491,21 @@ public class MessageService {
         for (Map<String, Object> row : result) existing.add(String.valueOf(row.get("groupId")));
         List<Group> groups = groupRepository.findByGroupIdIn(officialGroupIds);
         if (groups == null) return result;
+
+        // 官方群也要走 group_read_state 计算未读，否则侧边栏永远没有小红点
+        Map<String, Long> officialLastRecv = new HashMap<>();
+        Map<String, Long> officialUnread = new HashMap<>();
+        try {
+            for (Object[] stat : messageRepository.recentGroupStats(userId, officialGroupIds)) {
+                if (stat == null || stat.length < 3 || stat[0] == null) continue;
+                String gid = String.valueOf(stat[0]);
+                officialLastRecv.put(gid, stat[1] == null ? 0L : ((Number) stat[1]).longValue());
+                officialUnread.put(gid, stat[2] == null ? 0L : ((Number) stat[2]).longValue());
+            }
+        } catch (Exception e) {
+            log.warn("官方群未读统计失败 userId={}: {}", userId, e.getMessage());
+        }
+
         for (Group group : groups) {
             if (group == null || group.getGroupId() == null || existing.contains(group.getGroupId())) continue;
             Map<String, Object> row = new HashMap<>();
@@ -464,9 +513,13 @@ public class MessageService {
             row.put("groupName", group.getGroupName() != null ? group.getGroupName() : "官方群 " + group.getGroupId());
             row.put("ownerQq", group.getOwnerQq() != null ? group.getOwnerQq() : "");
             row.put("avatar", group.getAvatar() != null ? group.getAvatar() : "/images/default-avatar.svg");
-            row.put("unreadCount", 0L);
+            row.put("unreadCount", officialUnread.getOrDefault(group.getGroupId(), 0L));
             row.put("groupType", group.getGroupType());
-            row.put("lastMessageTime", group.getJoinedTime() != null ? group.getJoinedTime().toString() : null);
+            Long lastRecv = officialLastRecv.get(group.getGroupId());
+            LocalDateTime lastTime = (lastRecv != null && lastRecv > 0)
+                    ? epochMsToLocalDateTime(lastRecv)
+                    : group.getJoinedTime();
+            row.put("lastMessageTime", lastTime != null ? lastTime.toString() : null);
             row.put("official", true);
             result.add(row);
         }

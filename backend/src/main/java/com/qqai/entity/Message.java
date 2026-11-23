@@ -14,15 +14,18 @@ import java.time.LocalDateTime;
     @Index(name = "idx_send_time", columnList = "sendTime"),
     @Index(name = "idx_group_server_time", columnList = "groupId, serverRecvMs"),
     @Index(name = "idx_user_id", columnList = "userId")
+}, uniqueConstraints = {
+    // QQ message_id 仅在群内唯一，跨群会重复，唯一约束必须是 (群, 消息ID) 复合维度
+    @UniqueConstraint(name = "uk_group_msgid", columnNames = {"groupId", "messageId"})
 })
 public class Message {
-    
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    
-    @Column(length = 255, unique = true)
-    private String messageId;  // QQ消息唯一ID
+
+    @Column(length = 255)
+    private String messageId;  // QQ消息ID（仅群内唯一，全局唯一性由 uk_group_msgid 复合约束保证）
     
     @Column(nullable = false, length = 50)
     private String groupId;  // 群号

@@ -328,7 +328,7 @@ public class MessageParserService {
         } else if (rawMessage.contains("[CQ:forward")) {
             handleForward(result, json, rawMessage, groupId);
         } else if (rawMessage.contains("[CQ:reply")) {
-            handleReply(result, rawMessage);
+            handleReply(result, rawMessage, groupId);
         } else if (rawMessage.contains("[CQ:json")) {
             handleJson(result, rawMessage);
         }
@@ -375,7 +375,7 @@ public class MessageParserService {
             // 合并转发仍同步拉取（涉及 NapCat API，逻辑复杂，暂不异步化）
             handleForward(result, json, rawMessage, groupId);
         } else if (rawMessage.contains("[CQ:reply")) {
-            handleReply(result, rawMessage);
+            handleReply(result, rawMessage, groupId);
         } else if (rawMessage.contains("[CQ:json")) {
             handleJson(result, rawMessage);
         }
@@ -462,11 +462,13 @@ public class MessageParserService {
         }
     }
 
-    private void handleReply(MessageParseResult result, String rawMessage) {
+    private void handleReply(MessageParseResult result, String rawMessage, String groupId) {
         result.setMsgType(Message.MessageType.REPLY);
         Long replyQqMessageId = cqCodeUtils.extractReplyMessageId(rawMessage);
         if (replyQqMessageId != null) {
-            Optional<Message> replied = messageService.findByMessageId(String.valueOf(replyQqMessageId));
+            // QQ message_id 只在群内唯一，必须带 groupId 查询，否则跨群重复 ID 会返回多行并抛异常
+            Optional<Message> replied = messageService.findByGroupIdAndMessageId(
+                    groupId, String.valueOf(replyQqMessageId));
             if (replied.isPresent()) {
                 Message target = replied.get();
                 result.setReplyToMessageId(target.getId());
