@@ -579,10 +579,9 @@ export default {
     };
 
     const officialGroupExpanded = ref(true);
-    const officialGroups = computed(() => {
-      const qqSet = new Set(qqBindings.value.map(b => String(b.qqNumber)));
-      return recentGroups.value.filter(g => !qqSet.has(String(g.ownerQq)));
-    });
+    const officialGroups = computed(() =>
+      recentGroups.value.filter(g => g.official === true)
+    );
 
     const isQqBindingExpanded = (qqNumber) => {
       return expandedQqBindings.value.has(String(qqNumber));

@@ -509,7 +509,9 @@ export default {
 
   setup(props, { emit }) {
     const groupId = computed(() => props.group?.groupId || '');
-    const selfQq = computed(() => props.group?.ownerQq || '');
+    // 官方群的 ownerQq 是 AppID，而消息里的 selfQq 固定为 'official'；
+    // 不统一会导致 WS 实时消息被身份过滤掉，只能靠轮询/刷新
+    const selfQq = computed(() => (props.group?.official ? 'official' : (props.group?.ownerQq || '')));
     // 兼容：父组件未传 isAdmin 时回退到登录时缓存的角色，避免按钮消失
     const isAdmin = computed(() => props.isAdmin || (localStorage.getItem('user_role') || '') === 'ADMIN');
     const messages = ref([]);

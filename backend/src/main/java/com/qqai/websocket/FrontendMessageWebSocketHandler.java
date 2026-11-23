@@ -39,6 +39,11 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
     private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> groupSubscriptions = new ConcurrentHashMap<>();
     private final Set<String> globalSubscriptions = ConcurrentHashMap.newKeySet();
+    /**
+     * 全局订阅会话的「可推送群」缓存：避免每条消息都对每个会话查一次 DB，
+     * 同时避免在广播热路径上抛异常。subscribe_all / 登录态变化时重建。
+     */
+    private final Map<String, Set<String>> globalAuthorizedGroups = new ConcurrentHashMap<>();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -65,6 +70,7 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
 
         if ("subscribe_all".equals(action)) {
             globalSubscriptions.add(session.getId());
+            globalAuthorizedGroups.put(session.getId(), resolveAuthorizedGroups(session));
             session.sendMessage(new TextMessage("{\"type\":\"subscribed_all\"}"));
         } else if ("subscribe".equals(action)) {
             String groupId = json.has("groupId") ? json.get("groupId").asText() : null;
@@ -76,6 +82,9 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
                     return;
                 }
                 groupSubscriptions.computeIfAbsent(session.getId(), id -> new CopyOnWriteArraySet<>()).add(groupId);
+                // 新授权的群同步进全局缓存，避免 global 会话漏推
+                globalAuthorizedGroups.computeIfAbsent(session.getId(), id -> ConcurrentHashMap.newKeySet())
+                        .add(groupId);
                 session.sendMessage(new TextMessage("{\"type\":\"subscribed\",\"groupId\":\"" + groupId + "\"}"));
             }
         } else if ("unsubscribe".equals(action)) {
@@ -125,18 +134,61 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
 
     public void broadcastToGroup(String groupId, String payload) {
         groupSubscriptions.forEach((sessionId, groups) -> {
-            boolean global = globalSubscriptions.contains(sessionId);
-            if (groups.contains(groupId) || (global && canSubscribe(sessions.get(sessionId), groupId))) {
-                WebSocketSession session = sessions.get(sessionId);
-                if (session != null && session.isOpen()) {
-                    try {
-                        session.sendMessage(new TextMessage(payload));
-                    } catch (IOException e) {
-                        log.warn("发送 WebSocket 消息失败: {}", e.getMessage());
-                    }
+            WebSocketSession session = sessions.get(sessionId);
+            // 会话可能已断开但订阅表尚未清理：直接跳过，避免 null 会话触发 NPE 中断整轮广播
+            if (session == null || !session.isOpen()) {
+                return;
+            }
+            boolean allowed = groups.contains(groupId);
+            if (!allowed && globalSubscriptions.contains(sessionId)) {
+                Set<String> cached = globalAuthorizedGroups.get(sessionId);
+                if (cached == null) {
+                    cached = resolveAuthorizedGroups(session);
+                    globalAuthorizedGroups.put(sessionId, cached);
                 }
+                allowed = cached.contains(groupId);
+            }
+            if (!allowed) {
+                return;
+            }
+            try {
+                session.sendMessage(new TextMessage(payload));
+            } catch (IOException e) {
+                log.warn("发送 WebSocket 消息失败: {}", e.getMessage());
             }
         });
+    }
+
+    /**
+     * 计算会话可接收的群集合：QQ 绑定群 + 官方 openid 绑定群。
+     * 只在 subscribe_all / 缓存未命中时调用，避免广播热路径逐条查库。
+     */
+    private Set<String> resolveAuthorizedGroups(WebSocketSession session) {
+        Set<String> result = ConcurrentHashMap.newKeySet();
+        Long userId = currentUserId(session);
+        if (userId == null) {
+            return result;
+        }
+        try {
+            List<UserQqBinding> bindings = userQqBindingRepository.findByUserIdAndActiveTrue(userId);
+            List<String> qqList = (bindings == null ? List.<UserQqBinding>of() : bindings).stream()
+                    .filter(b -> b != null && b.getQqNumber() != null && !b.getQqNumber().isBlank())
+                    .map(UserQqBinding::getQqNumber)
+                    .toList();
+            if (!qqList.isEmpty()) {
+                // 批量取活跃群，避免 findAll 全表扫描
+                List<com.qqai.entity.Group> groups = groupRepository.findByOwnerQqInAndActiveTrue(qqList);
+                if (groups != null) {
+                    groups.stream()
+                            .filter(g -> g != null && g.getGroupId() != null)
+                            .forEach(g -> result.add(g.getGroupId()));
+                }
+            }
+            result.addAll(officialBindingService.groupIds(userId));
+        } catch (Exception e) {
+            log.warn("解析订阅授权群失败 userId={}: {}", userId, e.getMessage());
+        }
+        return result;
     }
 
     @Override
@@ -144,6 +196,7 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
         sessions.remove(session.getId());
         groupSubscriptions.remove(session.getId());
         globalSubscriptions.remove(session.getId());
+        globalAuthorizedGroups.remove(session.getId());
         log.debug("前端 WebSocket 已断开: {}", session.getId());
     }
 
