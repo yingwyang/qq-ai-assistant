@@ -218,7 +218,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 import PersonaManager from '../components/PersonaManager.vue';
 import { useResponsive } from '../composables/useResponsive';
 import { useTheme } from '../composables/useTheme';
-import { authApi, logout } from '../services/api';
+import { authApi, logout, messageApi } from '../services/api';
 import { useAutoStartAfterLogin } from '../composables/useAutoStartAfterLogin';
 import { useUserCreditsStore } from '../composables/useUserCreditsStore';
 import logger from '../utils/logger';
@@ -356,6 +356,24 @@ export default {
         }
       }
 
+      // localStorage 里的群对象可能是旧结构（例如缺少 official 标记）。
+      // 登录态确认后按 groupId 回查一次群列表，补齐 official / groupName 等字段，
+      // 否则官方群会丢语音按钮、且实时消息按错误的身份被过滤掉。
+      const refreshSelectedGroup = async () => {
+        const gid = selectedGroup.value?.groupId;
+        if (!gid) return;
+        try {
+          const groups = await messageApi.getRecentGroups();
+          const fresh = (Array.isArray(groups) ? groups : []).find(g => g.groupId === gid);
+          if (fresh) {
+            selectedGroup.value = { ...selectedGroup.value, ...fresh };
+            localStorage.setItem('selectedGroup', JSON.stringify(selectedGroup.value));
+          }
+        } catch (err) {
+          logger.warn('刷新选中群信息失败:', err);
+        }
+      };
+
       // 先从localStorage恢复userInfo（包含id），避免刷新时AstrBotChat props瞬间为空
       if (savedUserInfo) {
         try {
@@ -391,6 +409,7 @@ export default {
             if (userData.role) {
               localStorage.setItem('user_role', userData.role);
             }
+            await refreshSelectedGroup();
           } else {
             router.replace('/login');
             return;
