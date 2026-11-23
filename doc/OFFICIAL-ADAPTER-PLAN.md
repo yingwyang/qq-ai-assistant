@@ -1,7 +1,7 @@
 # QQ 官方机器人对接收尾计划
 
-> 基线：2026-11-22，当前提交 `185dc63`
-> 状态：P0/P1/P2/P3 已完成；官方消息归一化已提取为 OfficialMessageNormalizer，并有单测覆盖。
+> 基线：2026-11-23，当前提交 `648c96d`
+> 状态：P0–P3 已完成；2026-11-23 完成一轮缺陷修复（见第 6 节）。
 > 范围：只改官方通道，不回退/不重写 NapCat、SnowLuma、现有网页聊天。
 
 ## 1. 现状
@@ -153,6 +153,28 @@ normalize → dedupe → save → group upsert → optional reply
 - 官方不提供 QQ 号，openid 绑定必须独立于 QQ 绑定
 - 官方富媒体可能只下发扁平摘要；不能伪造不存在的记录
 - 单 active 官方 gateway 仍是当前部署约束；多用户多 bot 不在本计划
+
+## 6. 2026-11-23 缺陷修复批次
+
+**数据完整性**
+- `messages.message_id` 由全局唯一改为 `uk_group_msgid(group_id, message_id)` 复合唯一；`saveMessage` 预检 + 唯一约束冲突按重复幂等处理（`8375adf`）。
+- 引用解析改用 `findByGroupIdAndMessageId`，避免跨群重复 ID 导致多行查询抛异常（`8375adf`）。
+- 官方入站：部分附件下载失败保留远端 URL；带附件的引用不再降级成 REPLY；昵称缺失显示「群成员」；官方回复 ID 加随机后缀避免同源二次回复被去重（`4de1552`）。
+
+**官方 TTS**
+- 新增 `OfficialReplySequencer`：同一 source message 的被动回复 seq 递增（1→5），文本与语音共用，超限 429（`4e3f8b8`）。
+- `replyToId` 必须属于当前群，否则 400；上传路径校验 `startsWith(uploadBaseDir)`（`4e3f8b8`）。
+- 语音副本落到 `/images/voice/<group_openid>/<date>/`，群成员可播放；`MediaAccessFilter` 识别 32 位官方群 ID（`4e3f8b8`）。
+- 接口加限流（`group-send:<userId>` 10/分）、积分预扣与失败退费、`OFFICIAL_TTS_SEND` 审计；错误只回可读文案（`4e3f8b8`）。
+
+**实时与未读**
+- 官方群前端身份用 `official`，WS 实时消息不再被过滤（`648c96d`）。
+- 官方群未读走 `recentGroupStats`，侧边栏红点可显示（`648c96d`）。
+- 侧边栏按后端 `official` 标记分组（`648c96d`）。
+- WS 广播加空会话保护与授权群缓存，避免 NPE 与逐条查库（`648c96d`）。
+
+**已知环境阻塞**
+- 2026-11-23 本机公网出口变为 `182.106.117.56`，官方 gateway 返回 11298/40023002「接口访问源IP不在白名单」，需在 QQ 开放平台重新加白后才能做官方群真机回归。
 
 ## 5. 完成标准
 
