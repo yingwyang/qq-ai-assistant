@@ -2,18 +2,21 @@
 
 QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
 
+> **当前状态（2026-11-24）**：官方 QQ 机器人通道已完成真实联调——文本、@、图片、引用、表情、合并转发、实时消息、未读红点、TTS 语音（两步上传）与网页回复均可用；后端全量测试 **402 项**全绿。
+> 已知短板与演进建议见 [doc/LIMITATIONS.md](doc/LIMITATIONS.md)；答辩/技术细节阅读路径见 [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md)。
+
 ## 技术栈
 
 | 层级 | 技术 |
 |------|------|
 | 前端 | Vue 3.5 · Vue Router 4 · Vite 8 · ECharts 6 |
-| 后端 | Spring Boot 3.2.0 · Java 17 · Spring Data JPA |
+| 后端 | Spring Boot 3.2.0 · Java 21（编译目标 17） · Spring Data JPA |
 | 数据库 | MySQL 8.0 · H2 (开发) |
 | 消息队列 | RabbitMQ 3.12 |
 | 对象存储 | MinIO |
 | 安全 | JWT（HttpOnly Cookie 承载） + Spring Security 权限矩阵 |
 | AI 引擎 | AstrBot（对话/摘要） · GPT-SoVITS（语音合成） |
-| QQ 协议 | NapCat (OneBot 11) |
+| QQ 协议 | NapCat / SnowLuma（OneBot 11）· QQ 官方机器人（OpenAPI + WebSocket） |
 | 插件 | Groovy 脚本引擎 |
 
 > 上表里除了「自研的 Spring Boot 后端 + Vue 前端 + 4 个 Groovy 插件脚本」之外，全部是第三方：
@@ -29,9 +32,11 @@ QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot
 qq-ai-assistant/
 ├── backend/                     # Spring Boot 后端
 │   ├── src/main/java/com/qqai/
-│   │   ├── controller/          # REST API 控制器 (21个)
-│   │   ├── service/             # 业务逻辑层 (29个)
-│   │   ├── entity/              # JPA 实体 (16个表)
+│   │   ├── controller/          # REST API 控制器 (28个)
+│   │   ├── service/             # 业务逻辑层 (48个)
+│   │   ├── im/official/         # 官方机器人通道（Gateway/Ingest/Normalizer/Reply/TTS）
+│   │   ├── adapter/             # 能力适配器（IM / Chat / TTS）
+│   │   ├── entity/              # JPA 实体
 │   │   ├── repository/          # 数据访问层 (16个)
 │   │   ├── config/              # Spring 配置类
 │   │   ├── security/            # JWT 认证模块
@@ -235,6 +240,10 @@ docker-compose up -d
 | 文档 | 说明 |
 |------|------|
 | [doc/README.md](doc/README.md) | 详细技术文档（架构/数据库/API/配置/部署） |
+| [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md) | **答辩与技术细节阅读指南**（架构图/六条关键流程/两周阅读计划/常见问答/关键类索引） |
+| [doc/LIMITATIONS.md](doc/LIMITATIONS.md) | **严重缺点与风险清单**（安全/数据/可靠性/官方能力/工程质量，含证据与演进建议） |
+| [doc/IM-CHANNEL.md](doc/IM-CHANNEL.md) | IM 渠道接入（NapCat / SnowLuma / QQ 官方机器人能力与限制） |
+| [doc/OFFICIAL-ADAPTER-PLAN.md](doc/OFFICIAL-ADAPTER-PLAN.md) | 官方机器人适配批次与验收记录 |
 | [doc/CODE_WIKI.md](doc/CODE_WIKI.md) | 代码百科（包结构/类职责/接口说明） |
 | [doc/DEFENSE_GUIDE.md](doc/DEFENSE_GUIDE.md) | 安全加固说明（密钥管理/权限矩阵/鉴权链路） |
 | [doc/MEDIA_TROUBLESHOOTING.md](doc/MEDIA_TROUBLESHOOTING.md) | **媒体入库排查手册**（图片/语音/视频，含故障复盘与速查表） |

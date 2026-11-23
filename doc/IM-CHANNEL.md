@@ -22,6 +22,30 @@
 
 保存后需要**重启后端**。官方渠道只有在存在 active 官方机器人配置后才允许切换；官方二维码不是“客户登录 QQ”，而是“添加机器人到群/消息列表”。
 
+## 2.1 官方机器人能力与限制（2026-11-24）
+
+**已支持**
+
+- 入站：文本、@（含全量模式 `mentions.is_you`）、纯 @、图片、引用、表情、结构化/扁平合并转发、多附件
+- 出站：文本被动回复、网页回复（`reply` 段转 `msg_id+msg_seq`）、TTS 语音（`files` 上传 + `msg_type=7`）
+- 展示：`@昵称` 替换、引用框、转发卡片、语音消息、官方群未读红点、WebSocket 实时推送
+- 权限：openid 绑定码、owner 自动可见、`/images/<type>/<openid>/` 群 ACL
+
+**限制**
+
+- 单 active 机器人、单 WebSocket；`msg_seq` 计数在进程内（多实例需 Redis/DB）
+- 无 session resume，断线期间事件丢失
+- 网页发图片/文件到官方群未实现（`OfficialImAdapter` 拒绝 image/file 段）
+- 群名不随机器人改名自动更新，使用 `previous_bot_name` 旧名替换
+- 主动消息频控/被动回复窗口未建模
+
+**排障要点**
+
+- `11298/40023002`：服务器出口 IP 不在开放平台白名单
+- `4009`：WebSocket 首帧竞态（已在 `onOpen` 内先绑定 socket）
+- `40054005`：`msg_seq` 重复（已用 `OfficialReplySequencer` 递增）
+- `40034024`：`msg_id` 无效/越权（已校验被回复消息属于本群）
+
 ## 3. 启动行为
 
 - `napcat`：启动 NapCat 组件

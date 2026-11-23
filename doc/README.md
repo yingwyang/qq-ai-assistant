@@ -2,6 +2,9 @@
 
 基于 **Spring Boot 3 + Vue 3 + AstrBot + NapCat + GPT-SoVITS** 的跨端智能聊天辅助系统。
 
+> **2026-11-24 状态**：IM 渠道已扩展为 NapCat / SnowLuma / **QQ 官方机器人**三选一；官方通道文本、@、图片、引用、转发、实时消息、未读、TTS 语音均已真实联调。
+> 架构与流程看 [THESIS-GUIDE.md](THESIS-GUIDE.md)，已知短板看 [LIMITATIONS.md](LIMITATIONS.md)，官方通道细节看 [IM-CHANNEL.md](IM-CHANNEL.md) 与 [OFFICIAL-ADAPTER-PLAN.md](OFFICIAL-ADAPTER-PLAN.md)。
+
 ---
 
 ## 项目简介

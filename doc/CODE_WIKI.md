@@ -1346,6 +1346,80 @@ A:
 
 ---
 
-**文档生成时间**: 2026-08-21
-**更新内容**: 积分系统 + 月卡订阅体系、清理无用文件、统一异常处理
+## 12. QQ 官方机器人通道（2026-11 新增）
+
+> 与 NapCat/SnowLuma 并列的第三种 IM 渠道。代码集中在 `backend/src/main/java/com/qqai/im/official/` 与 `adapter/im/OfficialImAdapter.java`。
+
+### 12.1 类职责
+
+| 类 | 职责 |
+|---|---|
+| `OfficialBotGateway` | access_token（2h 缓存）、`/gateway` 地址（10min 缓存 + 频控冷却）、WebSocket 连接/心跳/Identify/READY、群文本与富媒体发送、群信息与成员列表 |
+| `OfficialMessageIngestService` | 官方事件 → `messages/chat_groups`；附件下载、引用/转发落库、绑定码处理、owner 自动绑定 |
+| `OfficialMessageNormalizer` | 纯函数归一化：`content/msg_elements/mentions/attachments` → 文本、@、引用、转发；`faceType` → CQ 表情 |
+| `OfficialReplyService` | @ 消息 → `ChatProvider` → 被动回复（`msg_id` + `msg_seq`）→ 回复落库 |
+| `OfficialReplySequencer` | 同一 source message 的 `msg_seq` 递增（1..5），文本与语音共用，超限 429 |
+| `OfficialTtsService` | GPT-SoVITS 生成 → 群媒体副本 → `/v2/groups/{openid}/files` 上传 → `msg_type=7` 发送 → 落库 VOICE |
+| `OfficialBotIdentity` | READY 下发的真实昵称，供 @ 显示、回复昵称、群名旧名替换使用 |
+| `OfficialImAdapter` | `ImGateway` 实现：网页文本/@/回复段 → 官方被动消息；图片/文件段暂不支持 |
+| `OfficialBindingService` | openid 绑定（6 位绑定码）、`hasAccess`、owner 自动可见 |
+
+### 12.2 关键流程
+
+**入站**
+```text
+WS 事件（GROUP_AT_MESSAGE_CREATE / GROUP_MESSAGE_CREATE）
+→ Gateway.handlePayload（mentions.is_you 判断是否 @）
+→ IngestService.ingest
+   → Normalizer（文本/@/引用/转发）
+   → MessageService.saveMessage（按 (groupId,messageId) 幂等）
+   → 附件逐个下载（失败保留远端 URL）
+   → GroupService.saveOfficialGroupInfo + ensureActiveOwnerBinding
+   → 广播 new_message
+→ 若 @：ReplyService.replyAsync
+```
+
+**出站（被动回复）**
+```text
+ChatProvider.chat → 文本
+→ Sequencer.next(group, sourceMsgId)
+→ POST /v2/groups/{openid}/messages  {msg_type:0, content, msg_id, msg_seq}
+→ 成功后写 messages(self_qq=official, self_message=true) + 广播
+```
+
+**TTS（两步）**
+```text
+GptSovitsService.generateVoice → /uploads/tts/<owner>/...
+→ 复制到 /images/voice/<openid>/<date>/（走群 ACL）
+→ POST /v2/groups/{openid}/files（file_type=3, file_data=Base64, srv_send_msg=false）→ file_info
+→ POST /v2/groups/{openid}/messages  {msg_type:7, media:{file_info}, msg_id, msg_seq}
+→ 写 messages(VOICE) + 广播
+```
+
+### 12.3 协议字段速查
+
+| 场景 | 官方字段 | 项目映射 |
+|---|---|---|
+| 消息类型 | `message_type` 0/3/101/102/103 | TEXT / APP / — / FORWARD / REPLY |
+| @ | `mentions[].member_openid` + `is_you` | 文本里的 `<@openid>` → `@昵称` |
+| 表情 | `<faceType=N,...>` | `[CQ:face,id=N]` |
+| 引用 | `message_type=103` + `msg_elements` | `replyToNickname/replyToContent` + `messageType=REPLY` |
+| 合并转发 | `message_type=102` + 递归 `msg_elements`，或 `[群聊的聊天记录] === 消息 N ===` 扁平摘要 | `forwardContent` JSON（userNickname/content/messageType） |
+| 附件 | `attachments[].content_type/url/voice_wav_url` | 本地 `/images/<type>/<openid>/`；失败保留远端 URL |
+| 被动回复 | `msg_id` + `msg_seq` | Sequencer 分配，文本/语音共用 |
+
+### 12.4 已知限制
+
+- 单 active 机器人、单 WebSocket；`msg_seq` 计数在进程内，多实例需换 Redis/DB。
+- 无 session resume：重连重新 Identify，断线期间事件丢失。
+- 网页向官方群发图片/文件未实现（`OfficialImAdapter` 显式拒绝 image/file 段）。
+- 群名不会随机器人改名自动更新，使用 `previous_bot_name` 做旧名替换（启发式）。
+- 主动消息频控/被动窗口未建模，依赖官方报错。
+
+详见 `doc/LIMITATIONS.md` 与 `doc/OFFICIAL-ADAPTER-PLAN.md`。
+
+---
+
+**文档生成时间**: 2026-08-21（2026-11-24 增补官方机器人通道）
+**更新内容**: 积分系统 + 月卡订阅体系、清理无用文件、统一异常处理；2026-11-24 增补官方机器人通道与限制
 **项目路径**: `d:\ai\Documents\qq-web`
