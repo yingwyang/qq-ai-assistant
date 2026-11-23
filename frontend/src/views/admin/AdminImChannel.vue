@@ -40,8 +40,9 @@
     <section v-if="form.provider === 'snowluma'" class="im-card">
       <h3>SnowLuma 配置</h3>
       <p class="im-hint">
-        支持两种形态：Windows 本地发行版（`SnowLuma-v2.2.1-win-x64`，在 WebUI 登录）与 Docker/Linux（走 noVNC）。
-        HTTP token 与 WS token 可能不同；组件控制页可直接启动/停止 SnowLuma。
+        支持两种形态：Windows 本地发行版与 Docker/Linux（noVNC）。
+        <b>本地版登录流程</b>：先在本机 QQ 客户端登录（扫码或账号密码）→ 打开 SnowLuma 控制台「进程注入」→ 加载；
+        加载成功后 OneBot 自动上线。控制台带 <code>X-Frame-Options: DENY</code>，只能新窗口打开，不能内嵌 iframe。
       </p>
       <div class="form-grid">
         <label>OneBot HTTP 地址

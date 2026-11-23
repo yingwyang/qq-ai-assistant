@@ -88,7 +88,7 @@
           <div v-if="admission.type === 'vnc'" class="vnc-login">
             <p class="vnc-tip">{{ admission.instructions }}</p>
             <a :href="admission.actionUrl" target="_blank" rel="noopener" class="btn-refresh vnc-btn">
-              {{ admission.loginMode === 'webui' ? '打开 SnowLuma 登录页' : '打开 SnowLuma 远程登录' }}
+              {{ admission.loginMode === 'webui' ? '打开 SnowLuma 控制台（进程注入）' : '打开 SnowLuma 远程登录' }}
             </a>
             <p v-if="admission.loginState === 'online'" class="vnc-online">OneBot 已在线</p>
           </div>

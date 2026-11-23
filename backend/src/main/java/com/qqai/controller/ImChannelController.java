@@ -127,13 +127,16 @@ public class ImChannelController {
                 out.put("loginState", "restricted");
                 return ResponseEntity.ok(ApiResponse.success(out));
             }
+            boolean vnc = channelService.snowLumaVncConfigured();
             out.put("type", "vnc");
-            out.put("title", "SnowLuma 登录");
-            out.put("actionUrl", channelService.snowLumaLoginUrl());
-            out.put("loginMode", channelService.snowLumaVncConfigured() ? "vnc" : "webui");
-            out.put("instructions", channelService.snowLumaVncConfigured()
+            out.put("title", vnc ? "SnowLuma 远程登录" : "SnowLuma 进程注入");
+            // 本地版直接落到「进程注入」页；远程版仍指向 noVNC
+            out.put("actionUrl", vnc ? channelService.snowLumaLoginUrl()
+                    : channelService.snowLumaWebuiUrl().replaceAll("/+$", "") + "/processes");
+            out.put("loginMode", vnc ? "vnc" : "webui");
+            out.put("instructions", vnc
                     ? "打开远程桌面后用手机 QQ 扫码登录；登录完成后 OneBot 会自动上线。"
-                    : "在 SnowLuma WebUI 里登录 QQ；登录完成后 OneBot 的 3000 端口才会开始监听。");
+                    : "① 先在本机 QQ 客户端登录（扫码或账号密码）；② 打开 SnowLuma 控制台 →「进程注入」→ 加载；③ 加载成功后 OneBot 的 3000 端口开始监听。");
             out.put("loginState", loginState());
             out.put("configured", channelService.snowLumaConfigured());
             return ResponseEntity.ok(ApiResponse.success(out));
