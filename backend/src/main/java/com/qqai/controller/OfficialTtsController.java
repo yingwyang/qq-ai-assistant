@@ -62,7 +62,12 @@ public class OfficialTtsController {
         Long replyToId = null;
         Object rawReply = body.get("replyToId");
         if (rawReply != null && !String.valueOf(rawReply).isBlank()) {
-            try { replyToId = Long.valueOf(String.valueOf(rawReply)); } catch (Exception ignored) {}
+            try {
+                replyToId = Long.valueOf(String.valueOf(rawReply));
+            } catch (NumberFormatException e) {
+                // 非法 replyToId 按未传处理（与 /send 的容错口径一致），但要留痕便于排查
+                log.warn("官方语音 replyToId 非法，按未传处理: {}", rawReply);
+            }
         }
 
         // 与 /api/groups/{groupId}/send 共用同一个限流键，避免 TTS 绕过群发频控
