@@ -175,6 +175,63 @@ public class NapCatService {
         }
     }
 
+    /**
+     * 运行时应用 OneBot 覆盖配置（SnowLuma / NapCat 共用）。
+     * 后台保存 SnowLuma 的 HTTP 地址/Token 后立刻生效，不必等重启。
+     */
+    public void applyOneBotConfig(String apiUrl, String token, String webuiUrl) {
+        if (apiUrl != null && !apiUrl.isBlank()) {
+            napcatApiUrl = apiUrl.trim();
+            onebotApiUrl = apiUrl.trim();
+        }
+        if (token != null && !token.isBlank()) {
+            napcatToken = token.trim();
+        }
+        if (webuiUrl != null && !webuiUrl.isBlank()) {
+            napcatWebuiUrl = webuiUrl.trim();
+        }
+        log.info("OneBot 运行时配置已更新 apiUrl={} tokenConfigured={}", onebotApiUrl, !napcatToken.isBlank());
+    }
+
+    /**
+     * 探测 OneBot HTTP 是否可达、是否已登录（SnowLuma/NapCat 通用）。
+     * 3 秒超时，避免后台“测试配置”按钮被不可达地址拖住。
+     */
+    public java.util.Map<String, Object> probeOneBot() {
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        String base = onebotApiUrl != null && !onebotApiUrl.isBlank() ? onebotApiUrl : napcatApiUrl;
+        out.put("apiUrl", base);
+        long start = System.currentTimeMillis();
+        try {
+            com.fasterxml.jackson.databind.JsonNode resp = java.util.concurrent.CompletableFuture
+                    .supplyAsync(() -> {
+                        try {
+                            return postOneBotEmpty("/get_login_info");
+                        } catch (Exception e) {
+                            throw new java.util.concurrent.CompletionException(e);
+                        }
+                    })
+                    .get(3, java.util.concurrent.TimeUnit.SECONDS);
+            out.put("reachable", resp != null);
+            boolean loggedIn = resp != null && "ok".equals(resp.path("status").asText())
+                    && resp.path("data").path("user_id").asLong(0) > 0;
+            out.put("loggedIn", loggedIn);
+            if (loggedIn) {
+                out.put("selfId", resp.path("data").path("user_id").asText(""));
+                out.put("nickname", resp.path("data").path("nickname").asText(""));
+            }
+        } catch (java.util.concurrent.TimeoutException e) {
+            out.put("reachable", false);
+            out.put("error", "Timeout");
+        } catch (Exception e) {
+            out.put("reachable", false);
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            out.put("error", cause.getClass().getSimpleName());
+        }
+        out.put("latencyMs", System.currentTimeMillis() - start);
+        return out;
+    }
+
     /** 当前登录 QQ 的 OneBot data 节点；未登录/不可用返回 null。 */
     public com.fasterxml.jackson.databind.JsonNode getLoginInfo() {
         try {

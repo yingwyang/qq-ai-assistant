@@ -59,6 +59,18 @@
           <input v-model.trim="form.snowlumaWebuiUrl" placeholder="http://127.0.0.1:5099" />
         </label>
       </div>
+      <div class="im-actions">
+        <a :href="form.snowlumaVncUrl || 'http://127.0.0.1:6081'" target="_blank" rel="noopener" class="btn-link">
+          打开 noVNC 扫码登录
+        </a>
+        <a :href="form.snowlumaWebuiUrl || 'http://127.0.0.1:5099'" target="_blank" rel="noopener" class="btn-link">
+          打开 SnowLuma WebUI
+        </a>
+      </div>
+      <p class="im-hint">
+        在 SnowLuma 里把 HTTP 上报地址填成 <code>http://&lt;后端地址&gt;:8081/api/napcat/webhook</code>，
+        Token 与本页「Webhook Token」一致；否则网页收不到消息。
+      </p>
       <p class="im-hint">
         noVNC 仅对管理员开放。部署时请把 6081 绑定在 127.0.0.1 或通过 SSH 隧道访问，不要直接暴露公网。
       </p>
@@ -230,7 +242,12 @@ export default {
     const testConfig = async () => {
       try {
         const data = await adminApi.testImConfig();
-        if (showMsg) showMsg(data?.message || '配置检查完成', 'success');
+        const ob = data?.onebot;
+        let text = data?.message || '配置检查完成';
+        if (ob && ob.reachable) {
+          text += `（延迟 ${ob.latencyMs}ms）`;
+        }
+        if (showMsg) showMsg(text, ob && ob.reachable === false ? 'error' : 'success');
       } catch (e) {
         if (showMsg) showMsg('配置检查失败：' + e.message, 'error');
       }

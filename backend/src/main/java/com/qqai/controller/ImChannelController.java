@@ -31,15 +31,18 @@ public class ImChannelController {
     private final OfficialBotGateway officialGateway;
     private final SecurityHelper securityHelper;
     private final AuditLogService auditLogService;
+    private final com.qqai.service.NapCatService napCatService;
 
     public ImChannelController(ImChannelService channelService, ImGateway imGateway,
                                OfficialBotGateway officialGateway,
-                               SecurityHelper securityHelper, AuditLogService auditLogService) {
+                               SecurityHelper securityHelper, AuditLogService auditLogService,
+                               com.qqai.service.NapCatService napCatService) {
         this.channelService = channelService;
         this.imGateway = imGateway;
         this.officialGateway = officialGateway;
         this.securityHelper = securityHelper;
         this.auditLogService = auditLogService;
+        this.napCatService = napCatService;
     }
 
     @GetMapping("/api/admin/im/config")
@@ -50,6 +53,8 @@ public class ImChannelController {
     @PutMapping("/api/admin/im/config")
     public ResponseEntity<ApiResponse<Map<String, Object>>> updateConfig(@RequestBody Map<String, String> body) {
         channelService.save(body);
+        // OneBot 地址/Token 属于运行时可应用项：保存后立刻生效，减少“保存了但没反应”
+        napCatService.applyOneBotConfig(body.get("onebotApiUrl"), body.get("onebotToken"), body.get("onebotWebuiUrl"));
         auditLogService.log(currentUsername(), "IM_CHANNEL_CONFIG", "im", "SUCCESS",
                 "保存 IM 渠道配置: provider=" + body.get("provider"));
         return ResponseEntity.ok(ApiResponse.success(channelService.adminConfig()));
@@ -58,11 +63,28 @@ public class ImChannelController {
     @PostMapping("/api/admin/im/test")
     public ResponseEntity<ApiResponse<Map<String, Object>>> test() {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("provider", channelService.configuredProvider().key());
+        ImChannelService.Provider provider = channelService.configuredProvider();
+        out.put("provider", provider.key());
         out.put("restartRequired", channelService.restartRequired());
-        out.put("message", channelService.restartRequired()
-                ? "配置已保存，重启后端后生效"
-                : "当前渠道配置已生效");
+
+        // SnowLuma / NapCat 都是 OneBot 11：真正探一次 get_login_info，而不是只回“已保存”
+        if (provider != ImChannelService.Provider.OFFICIAL) {
+            Map<String, Object> probe = napCatService.probeOneBot();
+            out.put("onebot", probe);
+            boolean reachable = Boolean.TRUE.equals(probe.get("reachable"));
+            boolean loggedIn = Boolean.TRUE.equals(probe.get("loggedIn"));
+            if (!reachable) {
+                out.put("message", "OneBot HTTP 不可达（" + probe.get("apiUrl") + "），请检查 SnowLuma 是否启动、端口与 Token");
+            } else if (!loggedIn) {
+                out.put("message", "OneBot 已连通，但尚未登录 QQ；请打开 noVNC 扫码");
+            } else {
+                out.put("message", "OneBot 在线：" + probe.get("nickname") + " (" + probe.get("selfId") + ")");
+            }
+        } else {
+            out.put("message", channelService.restartRequired()
+                    ? "配置已保存，重启后端后生效"
+                    : "官方渠道配置已生效");
+        }
         return ResponseEntity.ok(ApiResponse.success(out));
     }
 
@@ -77,6 +99,10 @@ public class ImChannelController {
         out.put("officialConfigured", channelService.officialConfigured());
         out.put("officialGatewayReady", channelService.officialGatewayReady());
         out.put("officialGatewayOnline", officialGateway.isOnline());
+        // OneBot 渠道（NapCat / SnowLuma）附上实时连通性，前端不用再猜
+        if (channelService.currentProvider() != ImChannelService.Provider.OFFICIAL) {
+            out.put("onebot", napCatService.probeOneBot());
+        }
         return ResponseEntity.ok(ApiResponse.success(out));
     }
 

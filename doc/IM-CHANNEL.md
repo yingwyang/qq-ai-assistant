@@ -46,6 +46,45 @@
 - `40054005`：`msg_seq` 重复（已用 `OfficialReplySequencer` 递增）
 - `40034024`：`msg_id` 无效/越权（已校验被回复消息属于本群）
 
+## 2.2 SnowLuma 部署与联调（外部 OneBot）
+
+SnowLuma 不在本进程内，也不由启动器托管，需要单独跑容器：
+
+```bash
+docker run -d --name snowluma \
+  -p 3000:3000 -p 6081:6081 -p 5099:5099 \
+  -v /opt/snowluma/data:/app/data \
+  <snowluma-image>
+```
+
+端口含义：
+
+| 端口 | 用途 |
+|---|---|
+| 3000 | OneBot 11 HTTP API（后端发消息用） |
+| 6081 | noVNC 远程桌面（扫码登录用） |
+| 5099 | SnowLuma WebUI（配置上报/账号） |
+
+后台填写（系统管理 → IM 接入 → SnowLuma）：
+
+- **OneBot HTTP 地址**：`http://<snowluma-host>:3000`
+- **OneBot Token**：与 SnowLuma 的 HTTP token 一致
+- **Webhook Token**：与 SnowLuma 上报配置里的 token 一致（后端用它校验入站）
+- **noVNC / WebUI**：`http://<snowluma-host>:6081` / `http://<snowluma-host>:5099`
+
+SnowLuma 侧上报地址填：
+
+```text
+http://<后端地址>:8081/api/napcat/webhook
+```
+
+Token 与后台「Webhook Token」一致；否则后端会按 fail-closed 直接 503。
+
+**保存后**：OneBot 地址/Token 会立刻应用到运行时；切换渠道本身仍需重启后端。
+**测试配置**：现在会真的请求 `/get_login_info`（3 秒超时），返回「可达/未登录/在线 + QQ 昵称」；不再只回“已保存”。
+
+**已知边界**：容器生命周期不由本项目管理（启动器只拉起后端/前端）；SnowLuma 的登录态、掉线重连由它自己负责。
+
 ## 3. 启动行为
 
 - `napcat`：启动 NapCat 组件
