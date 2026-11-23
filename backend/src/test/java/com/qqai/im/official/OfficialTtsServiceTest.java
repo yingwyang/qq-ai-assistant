@@ -46,7 +46,8 @@ class OfficialTtsServiceTest {
         when(gateway.sendGroupMedia(anyString(), anyString(), any(), anyInt())).thenReturn(true);
         when(gateway.groupName(anyString())).thenReturn("测试官方群");
 
-        service = new OfficialTtsService(gptSovits, userBots, gateway, provider, new OfficialReplySequencer());
+        service = new OfficialTtsService(gptSovits, userBots, gateway, provider,
+                new OfficialReplySequencer(), new OfficialBotIdentity());
         ReflectionTestUtils.setField(service, "uploadBaseDir", tempDir.toString());
         ReflectionTestUtils.setField(service, "localImagePath", tempDir.resolve("images").toString());
     }

@@ -27,16 +27,19 @@ public class OfficialReplyService {
     private final ObjectProvider<OfficialBotGateway> gatewayProvider;
     private final ObjectProvider<MessageService> messageServiceProvider;
     private final OfficialReplySequencer sequencer;
+    private final OfficialBotIdentity identity;
 
     public OfficialReplyService(ChatProvider chatProvider, UserOfficialBotService userBots,
                                 ObjectProvider<OfficialBotGateway> gatewayProvider,
                                 ObjectProvider<MessageService> messageServiceProvider,
-                                OfficialReplySequencer sequencer) {
+                                OfficialReplySequencer sequencer,
+                                OfficialBotIdentity identity) {
         this.chatProvider = chatProvider;
         this.userBots = userBots;
         this.gatewayProvider = gatewayProvider;
         this.messageServiceProvider = messageServiceProvider;
         this.sequencer = sequencer;
+        this.identity = identity;
     }
 
     public void replyAsync(String groupOpenid, String memberOpenid, String rawText, String sourceMessageId) {
@@ -85,7 +88,8 @@ public class OfficialReplyService {
             msg.setGroupId(groupOpenid);
             msg.setGroupName(groupName(groupOpenid));
             msg.setUserQq("official-bot");
-            msg.setUserNickname("爱莉希雅");
+            // 用 QQ 平台真实昵称，避免改名后网页仍显示旧名字
+            msg.setUserNickname(identity.displayName("官方机器人"));
             msg.setMessageType(Message.MessageType.TEXT);
             msg.setContent(text);
             msg.setSelfMessage(true);

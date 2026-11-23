@@ -28,6 +28,7 @@ public class OfficialTtsService {
     private final OfficialBotGateway gateway;
     private final ObjectProvider<MessageService> messageServiceProvider;
     private final OfficialReplySequencer sequencer;
+    private final OfficialBotIdentity identity;
 
     @Value("${file.upload.base-dir:uploads}")
     private String uploadBaseDir;
@@ -38,12 +39,13 @@ public class OfficialTtsService {
 
     public OfficialTtsService(GptSovitsService gptSovitsService, UserOfficialBotService userBots,
                               OfficialBotGateway gateway, ObjectProvider<MessageService> messageServiceProvider,
-                              OfficialReplySequencer sequencer) {
+                              OfficialReplySequencer sequencer, OfficialBotIdentity identity) {
         this.gptSovitsService = gptSovitsService;
         this.userBots = userBots;
         this.gateway = gateway;
         this.messageServiceProvider = messageServiceProvider;
         this.sequencer = sequencer;
+        this.identity = identity;
     }
 
     /**
@@ -125,7 +127,7 @@ public class OfficialTtsService {
             msg.setGroupId(groupOpenid);
             msg.setGroupName(gateway.groupName(groupOpenid));
             msg.setUserQq("official-bot");
-            msg.setUserNickname("爱莉希雅");
+            msg.setUserNickname(identity.displayName("官方机器人"));
             msg.setMessageType(Message.MessageType.VOICE);
             msg.setContent(voiceUrl);
             msg.setSelfMessage(true);

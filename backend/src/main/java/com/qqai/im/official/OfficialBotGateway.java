@@ -38,6 +38,9 @@ public class OfficialBotGateway {
     private final ImChannelService channelService;
     private final UserOfficialBotService userBots;
     private final OfficialMessageIngestService ingestService;
+    private final OfficialBotIdentity identity;
+    private final com.qqai.service.OfficialBindingService bindingService;
+    private final org.springframework.beans.factory.ObjectProvider<com.qqai.service.GroupService> groupServiceProvider;
     private final ObjectMapper mapper = new ObjectMapper();
 
     private final HttpClient http = HttpClient.newBuilder()
@@ -66,10 +69,15 @@ public class OfficialBotGateway {
     private CompletableFuture<Void> worker;
 
     public OfficialBotGateway(ImChannelService channelService, UserOfficialBotService userBots,
-                              OfficialMessageIngestService ingestService) {
+                              OfficialMessageIngestService ingestService, OfficialBotIdentity identity,
+                              com.qqai.service.OfficialBindingService bindingService,
+                              org.springframework.beans.factory.ObjectProvider<com.qqai.service.GroupService> groupServiceProvider) {
         this.channelService = channelService;
         this.userBots = userBots;
         this.ingestService = ingestService;
+        this.identity = identity;
+        this.bindingService = bindingService;
+        this.groupServiceProvider = groupServiceProvider;
     }
 
     @PostConstruct
@@ -105,7 +113,9 @@ public class OfficialBotGateway {
 
     public boolean isOnline() { return online; }
     public String botId() { return botId; }
-    public String botName() { return configuredBotName; }
+
+    /** 优先返回 QQ 平台上的真实昵称（READY 下发），否则回退到用户配置的名字。 */
+    public String botName() { return identity.displayName(configuredBotName); }
 
     private void connectLoop() {
         long backoff = 3000;
@@ -309,7 +319,19 @@ public class OfficialBotGateway {
         if ("READY".equals(type)) {
             online = true;
             botId = d.path("user").path("id").asText("");
-            log.info("官方机器人 READY botId={} name={}", botId, d.path("user").path("username").asText(""));
+            String actualName = d.path("user").path("username").asText("");
+            identity.setActualName(actualName);
+            try {
+                Long ownerId = userBots.active().map(b -> b.getUserId()).orElse(null);
+                userBots.syncActualBotName(ownerId, actualName);
+            } catch (Exception e) {
+                log.debug("同步机器人昵称失败: {}", e.getMessage());
+            }
+            // 改名后群名缓存会过期，清掉让下一条消息拿到新群名
+            groupNameCache.clear();
+            groupNameCacheAt.clear();
+            log.info("官方机器人 READY botId={} name={}", botId, actualName);
+            refreshKnownGroupNamesAsync();
             return;
         }
         if ("RESUMED".equals(type)) {
@@ -435,6 +457,35 @@ public class OfficialBotGateway {
         } catch (Exception e) {
             log.warn("官方群媒体发送异常: {}", e.getMessage());
             return false;
+        }
+    }
+
+    /**
+     * READY 后异步刷新已知官方群的群名（改名/群改名的场景）。
+     * 失败只记日志，不阻塞网关。
+     */
+    private void refreshKnownGroupNamesAsync() {
+        try {
+            Long owner = userBots.active().map(b -> b.getUserId()).orElse(null);
+            if (owner == null) return;
+            java.util.List<String> groupIds = bindingService.groupIds(owner);
+            if (groupIds == null || groupIds.isEmpty()) return;
+            String ownerQq = channelService.officialAppId();
+            CompletableFuture.runAsync(() -> {
+                for (String gid : groupIds) {
+                    try {
+                        String name = groupName(gid);
+                        if (name != null && !name.isBlank()) {
+                            groupServiceProvider.getObject().saveOfficialGroupInfo(ownerQq, gid, name);
+                            log.info("官方群名已刷新 group={} name={}", shortId(gid), name);
+                        }
+                    } catch (Exception e) {
+                        log.debug("刷新官方群名失败 group={}: {}", shortId(gid), e.getMessage());
+                    }
+                }
+            });
+        } catch (Exception e) {
+            log.debug("刷新官方群名任务启动失败: {}", e.getMessage());
         }
     }
 

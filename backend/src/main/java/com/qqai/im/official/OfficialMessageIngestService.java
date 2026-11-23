@@ -35,19 +35,22 @@ public class OfficialMessageIngestService {
     private final OfficialReplyService replyService;
     private final MediaDownloadService mediaDownloadService;
     private final com.qqai.service.OfficialBindingService bindingService;
+    private final OfficialBotIdentity identity;
 
     public OfficialMessageIngestService(ObjectProvider<MessageService> messageServiceProvider,
                                         ObjectProvider<GroupService> groupServiceProvider,
                                         ImChannelService channelService,
                                         OfficialReplyService replyService,
                                         MediaDownloadService mediaDownloadService,
-                                        com.qqai.service.OfficialBindingService bindingService) {
+                                        com.qqai.service.OfficialBindingService bindingService,
+                                        OfficialBotIdentity identity) {
         this.messageServiceProvider = messageServiceProvider;
         this.groupServiceProvider = groupServiceProvider;
         this.channelService = channelService;
         this.replyService = replyService;
         this.mediaDownloadService = mediaDownloadService;
         this.bindingService = bindingService;
+        this.identity = identity;
     }
 
     public void ingest(JsonNode d) { ingest(d, false); }
@@ -72,8 +75,10 @@ public class OfficialMessageIngestService {
             return;
         }
 
+        // 展示名优先用 QQ 平台真实昵称（READY 下发），否则改名后网页仍显示旧名字
+        String botDisplayName = identity.displayName(channelService.officialBotName());
         String text = OfficialMessageNormalizer.normalizeFaces(
-                OfficialMessageNormalizer.extractText(d, channelService.officialBotName()).trim());
+                OfficialMessageNormalizer.extractText(d, botDisplayName).trim());
         JsonNode quote = OfficialMessageNormalizer.extractQuote(d);
         java.util.regex.Matcher bindMatcher = java.util.regex.Pattern
                 .compile("(?i)(?:绑定|bind)\\s*(\\d{6})").matcher(text);

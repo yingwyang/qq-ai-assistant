@@ -60,6 +60,22 @@ public class UserOfficialBotService {
         return out;
     }
 
+    /**
+     * 用 QQ 平台下发的真实昵称同步配置里的展示名（READY 时调用）。
+     * 平台改名后 DB 不会自动更新，不同步会导致网页一直显示旧名字。
+     */
+    @Transactional
+    public void syncActualBotName(Long userId, String actualName) {
+        if (userId == null || actualName == null || actualName.isBlank()) return;
+        repository.findByUserId(userId).ifPresent(cfg -> {
+            if (!actualName.trim().equals(cfg.getBotName())) {
+                cfg.setBotName(actualName.trim());
+                repository.save(cfg);
+                log.info("已同步官方机器人真实昵称 userId={} name={}", userId, actualName.trim());
+            }
+        });
+    }
+
     @Transactional
     public Map<String, Object> save(Long userId, Map<String, String> body) {
         if (userId == null) throw new BizException(401, "未登录");
