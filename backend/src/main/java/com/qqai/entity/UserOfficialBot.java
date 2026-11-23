@@ -30,6 +30,10 @@ public class UserOfficialBot {
     @Column(length = 100)
     private String botName;
 
+    /** 上一次的机器人昵称：平台改名后用于把群名里的旧名替换成新名。 */
+    @Column(length = 100)
+    private String previousBotName;
+
     @Column(length = 500)
     private String addQrUrl;
 
@@ -64,6 +68,8 @@ public class UserOfficialBot {
     public void setAppSecret(String appSecret) { this.appSecret = appSecret; }
     public String getBotName() { return botName; }
     public void setBotName(String botName) { this.botName = botName; }
+    public String getPreviousBotName() { return previousBotName; }
+    public void setPreviousBotName(String previousBotName) { this.previousBotName = previousBotName; }
     public String getAddQrUrl() { return addQrUrl; }
     public void setAddQrUrl(String addQrUrl) { this.addQrUrl = addQrUrl; }
     public boolean isActive() { return active; }

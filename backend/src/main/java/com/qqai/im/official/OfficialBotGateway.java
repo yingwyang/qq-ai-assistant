@@ -320,7 +320,20 @@ public class OfficialBotGateway {
             online = true;
             botId = d.path("user").path("id").asText("");
             String actualName = d.path("user").path("username").asText("");
+            String previousName = configuredBotName;
             identity.setActualName(actualName);
+            try {
+                String persistedPrevious = userBots.previousBotName();
+                if (persistedPrevious != null && !persistedPrevious.isBlank()
+                        && !persistedPrevious.equals(actualName)) {
+                    previousName = persistedPrevious;
+                }
+            } catch (Exception ignoredByDesign) {
+                log.debug("读取历史机器人昵称失败，沿用内存值");
+            }
+            if (actualName != null && !actualName.isBlank()) {
+                configuredBotName = actualName;
+            }
             try {
                 Long ownerId = userBots.active().map(b -> b.getUserId()).orElse(null);
                 userBots.syncActualBotName(ownerId, actualName);
@@ -330,8 +343,8 @@ public class OfficialBotGateway {
             // 改名后群名缓存会过期，清掉让下一条消息拿到新群名
             groupNameCache.clear();
             groupNameCacheAt.clear();
-            log.info("官方机器人 READY botId={} name={}", botId, actualName);
-            refreshKnownGroupNamesAsync();
+            log.info("官方机器人 READY botId={} name={} previous={}", botId, actualName, previousName);
+            refreshKnownGroupNamesAsync(previousName, actualName);
             return;
         }
         if ("RESUMED".equals(type)) {
@@ -464,7 +477,7 @@ public class OfficialBotGateway {
      * READY 后异步刷新已知官方群的群名（改名/群改名的场景）。
      * 失败只记日志，不阻塞网关。
      */
-    private void refreshKnownGroupNamesAsync() {
+    private void refreshKnownGroupNamesAsync(String previousBotName, String currentBotName) {
         try {
             Long owner = userBots.active().map(b -> b.getUserId()).orElse(null);
             if (owner == null) return;
@@ -475,10 +488,17 @@ public class OfficialBotGateway {
                 for (String gid : groupIds) {
                     try {
                         String name = groupName(gid);
-                        if (name != null && !name.isBlank()) {
-                            groupServiceProvider.getObject().saveOfficialGroupInfo(ownerQq, gid, name);
-                            log.info("官方群名已刷新 group={} name={}", shortId(gid), name);
+                        if (name == null || name.isBlank()) continue;
+                        // 官方接口的群名可能还带着旧机器人名（平台改名后群名不会自动跟着改），
+                        // 这里按“旧名 -> 新名”做一次替换，避免网页一直显示旧名字。
+                        if (previousBotName != null && !previousBotName.isBlank()
+                                && currentBotName != null && !currentBotName.isBlank()
+                                && !previousBotName.equals(currentBotName)
+                                && name.contains(previousBotName)) {
+                            name = name.replace(previousBotName, currentBotName);
                         }
+                        groupServiceProvider.getObject().saveOfficialGroupInfo(ownerQq, gid, name);
+                        log.info("官方群名已刷新 group={} name={}", shortId(gid), name);
                     } catch (Exception e) {
                         log.debug("刷新官方群名失败 group={}: {}", shortId(gid), e.getMessage());
                     }

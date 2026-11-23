@@ -45,6 +45,11 @@ public class UserOfficialBotService {
     public String appId() { return active().map(UserOfficialBot::getAppId).orElse(""); }
     public String appSecret() { return active().map(UserOfficialBot::getAppSecret).orElse(""); }
     public String botName() { return active().map(UserOfficialBot::getBotName).filter(s -> !s.isBlank()).orElse("QQ 官方机器人"); }
+
+    /** 上一次的昵称（改名后保留），用于群名旧名替换；没有则返回空串。 */
+    public String previousBotName() {
+        return active().map(UserOfficialBot::getPreviousBotName).filter(s -> s != null && !s.isBlank()).orElse("");
+    }
     public String addQrUrl() { return active().map(UserOfficialBot::getAddQrUrl).orElse(""); }
 
     public Map<String, Object> currentView(Long userId) {
@@ -69,6 +74,10 @@ public class UserOfficialBotService {
         if (userId == null || actualName == null || actualName.isBlank()) return;
         repository.findByUserId(userId).ifPresent(cfg -> {
             if (!actualName.trim().equals(cfg.getBotName())) {
+                // 记住旧名，便于把官方群名里的旧机器人名替换成新名
+                if (cfg.getBotName() != null && !cfg.getBotName().isBlank()) {
+                    cfg.setPreviousBotName(cfg.getBotName());
+                }
                 cfg.setBotName(actualName.trim());
                 repository.save(cfg);
                 log.info("已同步官方机器人真实昵称 userId={} name={}", userId, actualName.trim());
