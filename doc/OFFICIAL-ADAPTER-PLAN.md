@@ -173,6 +173,14 @@ normalize → dedupe → save → group upsert → optional reply
 - 侧边栏按后端 `official` 标记分组（`648c96d`）。
 - WS 广播加空会话保护与授权群缓存，避免 NPE 与逐条查库（`648c96d`）。
 
+**网页发送/回复**
+- `OfficialImAdapter` 支持 `reply` 段：转成官方被动消息（`msg_id` + 递增 `msg_seq`），网页回复不再报「不支持消息段」（`31ed82a`）。
+- 群发失败文案按渠道区分：官方通道不再提示「NapCat 未登录」（`59e546f`）。
+- `OfficialTtsController` 非法 `replyToId` 记录日志，不再静默吞异常（`45da161`）。
+
+**回归基线**
+- 全量 `mvn test`：402 项（2026-11-23，较 377 基线新增 25 项）；首轮仅 `ErrorLeakGuardTest` 命中静默 catch，修复后该用例 4/4 通过。
+
 **已知环境阻塞**
 - 2026-11-23 本机公网出口变为 `182.106.117.56`，官方 gateway 返回 11298/40023002「接口访问源IP不在白名单」，需在 QQ 开放平台重新加白后才能做官方群真机回归。
 
