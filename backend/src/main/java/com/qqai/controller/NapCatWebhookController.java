@@ -21,9 +21,10 @@ public class NapCatWebhookController {
     public ResponseEntity<?> receiveMessageRoot(
             @RequestBody String payload,
             @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "X-Signature", required = false) String signature,
             @RequestHeader(value = "X-Self-ID", required = false) String selfId) {
         // 转发到 RootWebhookController 处理，以支持媒体下载和转换
-        return rootWebhookController.receiveMessageRoot(payload, authHeader, null, null, selfId, null);
+        return rootWebhookController.receiveMessageRoot(payload, authHeader, null, null, selfId, signature, null);
     }
 
     /**
@@ -33,8 +34,9 @@ public class NapCatWebhookController {
     public ResponseEntity<?> receiveMessage(
             @RequestBody String payload,
             @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "X-Signature", required = false) String signature,
             @RequestHeader(value = "X-Self-ID", required = false) String selfId) {
         // 转发到 RootWebhookController 处理，以支持媒体下载和转换
-        return rootWebhookController.receiveMessageRoot(payload, authHeader, null, null, selfId, null);
+        return rootWebhookController.receiveMessageRoot(payload, authHeader, null, null, selfId, signature, null);
     }
 }

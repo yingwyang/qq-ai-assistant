@@ -94,6 +94,10 @@ http://<后端地址>:8081/api/napcat/webhook
 
 Token 与后台「Webhook Token」一致；否则后端会按 fail-closed 直接 503。
 
+> SnowLuma 推送时**不发 Authorization**，而是用 accessToken 对请求体做 HMAC-SHA1，
+> 放在 `X-Signature: sha1=<hex>`。后端两种都认（Bearer token / X-Signature），
+> 所以这里填的 token 同时是「Bearer 校验值」和「签名密钥」。
+
 **保存后**：OneBot 地址/Token 会立刻应用到运行时；切换渠道本身仍需重启后端。
 **测试配置**：现在会真的请求 `/get_login_info`（3 秒超时），返回「可达/未登录/在线 + QQ 昵称」；不再只回“已保存”。
 

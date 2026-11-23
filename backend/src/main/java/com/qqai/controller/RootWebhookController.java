@@ -86,6 +86,7 @@ public class RootWebhookController {
             @RequestHeader(value = "X-Token", required = false) String xToken,
             @RequestHeader(value = "X-OneBot-Token", required = false) String xOneBotToken,
             @RequestHeader(value = "X-Self-ID", required = false) String selfId,
+            @RequestHeader(value = "X-Signature", required = false) String signature,
             @RequestParam(value = "access_token", required = false) String accessToken) {
 
         // 日志脱敏:不打印原始消息内容与认证头,仅记录长度
@@ -115,6 +116,13 @@ public class RootWebhookController {
         }
         if (!valid && xOneBotToken != null) {
             valid = xOneBotToken.equals(webhookToken);
+        }
+        if (!valid && signature != null) {
+            // SnowLuma 等实现用 HMAC-SHA1 签请求体，而不是 Bearer token
+            valid = com.qqai.common.OneBotSignature.verify(webhookToken, payload, signature);
+            if (valid) {
+                log.debug("Webhook 通过 X-Signature 校验");
+            }
         }
         if (!valid && accessToken != null) {
             valid = accessToken.equals(webhookToken);
