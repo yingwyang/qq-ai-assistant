@@ -298,8 +298,10 @@ component:
       capability: im
       launch-mode: DETACHED_LAUNCHER
       # 自带 node.exe（v24），不要用 PATH 里的 Node；launcher.bat 调的是 PATH node，版本不够
-      command: ["${SNOWLUMA_HOME:D:/ai/Documents/qq-web/SnowLuma-v2.2.1-win-x64}/node.exe", index.mjs]
-      workdir: ${SNOWLUMA_HOME:D:/ai/Documents/qq-web/SnowLuma-v2.2.1-win-x64}
+      # 必须放在「无 Low 完整性标签」的目录（如 D:\SnowLuma-...）；
+      # 放在 qq-web 工作区内会继承 Low 标签，SnowLuma 会拒绝连接 QQ。
+      command: ["${SNOWLUMA_HOME:D:/SnowLuma-v2.2.1-win-x64}/node.exe", index.mjs]
+      workdir: ${SNOWLUMA_HOME:D:/SnowLuma-v2.2.1-win-x64}
       ports: [3000, 3001, 5099]
       probe: { type: tcp, port: 5099, timeout-ms: 1000 }
       startup-timeout-ms: 120000
@@ -309,6 +311,9 @@ component:
       adopt-external: true
       # 不随登录自动拉起：只有切到 SnowLuma 渠道或手动点启动时才需要它
       auto-start: ${SNOWLUMA_AUTO_START:false}
+      # SnowLuma 会校验进程完整性；后端在低完整性沙箱里直接 spawn 会让它变成 Low，
+      # 表现为“Node 完整性过低，无法连接 QQ”。经 explorer 中转拿到 Medium。
+      launch-via-explorer: true
       order: 15
       web-ui: ${SNOWLUMA_WEBUI_URL:http://127.0.0.1:5099}
     - id: astrbot

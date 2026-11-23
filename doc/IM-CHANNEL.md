@@ -50,7 +50,11 @@
 
 **形态一：Windows 本地发行版（推荐，当前机器就是这种）**
 
-目录：`D:\ai\Documents\qq-web\SnowLuma-v2.2.1-win-x64`
+目录：`D:\SnowLuma-v2.2.1-win-x64`（**不要**放在 `D:\ai\Documents\qq-web` 下）
+
+> **完整性标签坑**：qq-web 工作区目录带 Low 完整性标签，SnowLuma 的 `node.exe` 会继承 Low，
+> 启动后弹「Node 完整性过低，当前进程可能无法连接 QQ」。把发行版放到 D 盘根目录（无标签 = Medium）
+> 即可；组件控制已配置为经 explorer 中转启动，保证父进程是 Medium。
 
 - 自带 `node.exe`（v24.22.1），**不要**用 PATH 里的 Node（版本不够，`launcher.bat` 会卡在版本检查）
 - 「组件控制」页已注册 `SnowLuma` 组件：启动 = `<home>/node.exe index.mjs`，探测 5099，停止按端口 3000/3001/5099 结束（不按进程名杀，避免误伤 Vite/dsh）

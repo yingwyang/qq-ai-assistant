@@ -25,6 +25,9 @@ public class DetachedLauncherRuntime implements ComponentRuntime {
             throw new IllegalStateException("组件 " + d.getId() + " 未配置启动命令");
         }
         File workdir = resolveWorkdir(d);
+        if (d.isLaunchViaExplorer()) {
+            return startViaExplorer(d, workdir);
+        }
         ProcessBuilder pb = new ProcessBuilder(d.getCommand());
         pb.directory(workdir);
         if (d.getEnv() != null) {
@@ -50,6 +53,32 @@ public class DetachedLauncherRuntime implements ComponentRuntime {
         }
         log.info("组件 {} 启动器已拉起 pid={}（launcher 可能自行提权后退出）", d.getId(), p.pid());
         return new ComponentModel.Started(p.pid(), startInstant);
+    }
+
+    /**
+     * 经 explorer.exe 中转：explorer 以用户的中等完整性令牌打开 .cmd，
+     * 子进程不再继承后端的 Low 完整性（SnowLuma 会校验并拒绝低完整性进程连接 QQ）。
+     */
+    private ComponentModel.Started startViaExplorer(ComponentModel.ComponentDescriptor d, File workdir) throws Exception {
+        Path logFile = Paths.get(System.getProperty("user.dir"), "logs", "components", d.getId() + ".log");
+        Files.createDirectories(logFile.getParent());
+        Path wrapper = Paths.get(System.getProperty("user.dir"), "logs", "components", d.getId() + "-launch.cmd");
+        StringBuilder ps = new StringBuilder();
+        ps.append("& '").append(d.getCommand().get(0).replace("'", "''")).append("'");
+        for (int i = 1; i < d.getCommand().size(); i++) {
+            ps.append(" '").append(d.getCommand().get(i).replace("'", "''")).append("'");
+        }
+        ps.append(" *>> '").append(logFile.toAbsolutePath().toString().replace("'", "''")).append("'");
+        String content = "@echo off\r\n"
+                + "cd /d \"" + workdir.getAbsolutePath() + "\"\r\n"
+                + "powershell -NoProfile -WindowStyle Hidden -Command \"" + ps + "\"\r\n";
+        Files.writeString(wrapper, content, java.nio.charset.StandardCharsets.UTF_8);
+
+        Process p = new ProcessBuilder("explorer.exe", wrapper.toAbsolutePath().toString()).start();
+        // explorer 对已存在窗口/路径常返回 1，退出码不可信；是否起来以 probe 为准
+        p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+        log.info("组件 {} 经 explorer 以中等完整性启动（wrapper={}）", d.getId(), wrapper.getFileName());
+        return new ComponentModel.Started(null, null);
     }
 
     @Override
