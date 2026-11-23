@@ -255,10 +255,10 @@ public class ComponentOrchestrator {
         return start(id, true);
     }
 
-    /** 登录后自动拉起：按 order 顺序，只启动未运行且已启用的组件。 */
+    /** 登录后自动拉起：按 order 顺序，只启动未运行、已启用且允许自动启动的组件。 */
     public void startAllIfNotRunning() {
         for (ComponentModel.ComponentDescriptor d : registry.ordered()) {
-            if (!isEnabled(d.getId())) {
+            if (!isEnabled(d.getId()) || !d.isAutoStart()) {
                 continue;
             }
             try {

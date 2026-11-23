@@ -307,6 +307,8 @@ component:
       stop-strategy: PROCESS_NAMES
       process-names: []
       adopt-external: true
+      # 不随登录自动拉起：只有切到 SnowLuma 渠道或手动点启动时才需要它
+      auto-start: ${SNOWLUMA_AUTO_START:false}
       order: 15
       web-ui: ${SNOWLUMA_WEBUI_URL:http://127.0.0.1:5099}
     - id: astrbot

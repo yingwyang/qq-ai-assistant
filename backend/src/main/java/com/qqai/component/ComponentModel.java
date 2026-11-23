@@ -71,6 +71,8 @@ public final class ComponentModel {
         private long stopTimeoutMs = 30000;
         private int order;
         private boolean enabled = true;
+        /** 登录后是否随「一键启动」自动拉起；SnowLuma 这类可选手动启动的组件置 false */
+        private boolean autoStart = true;
         private String webUi;
         /** 外部启动（owned=false）时是否允许停止；保留既有 UI 行为时置 true */
         private boolean adoptExternal = false;
@@ -109,6 +111,8 @@ public final class ComponentModel {
         public void setOrder(int order) { this.order = order; }
         public boolean isEnabled() { return enabled; }
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public boolean isAutoStart() { return autoStart; }
+        public void setAutoStart(boolean autoStart) { this.autoStart = autoStart; }
         public String getWebUi() { return webUi; }
         public void setWebUi(String webUi) { this.webUi = webUi; }
         public boolean isAdoptExternal() { return adoptExternal; }

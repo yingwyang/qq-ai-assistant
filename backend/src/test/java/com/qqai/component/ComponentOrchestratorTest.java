@@ -45,6 +45,19 @@ class ComponentOrchestratorTest {
     }
 
     @Test
+    @DisplayName("auto-start=false 的组件不会被登录后的一键启动拉起（SnowLuma 手动启动）")
+    void autoStartFalseIsSkippedByStartAll() {
+        properties.getComponents().get(0).setAutoStart(false);
+        ComponentRegistry localRegistry = new ComponentRegistry(properties);
+        ComponentOrchestrator local = new ComponentOrchestrator(localRegistry, store, new FakeFactory(runtime));
+
+        local.startAllIfNotRunning();
+
+        assertEquals(0, runtime.starts.get());
+        assertEquals("STOPPED", store.get("astrbot").state);
+    }
+
+    @Test
     @DisplayName("启动成功：进入 RUNNING，记录 pid，只拉起一次")
     void startSucceeds() {
         ComponentModel.ComponentView view = orchestrator.start("astrbot", false);
