@@ -122,7 +122,7 @@ Token 与后台「Webhook Token」一致；否则后端会按 fail-closed 直接
 | activePush | ✅ | ✅ | ✅ | |
 | groupInfo / groupMemberList | ✅ | ✅ | ✅ | |
 | recall | ✅ | ✅ | ❌ | OneBot `notice.group_recall` → 标记 recalled + WS 广播；官方无撤回事件 |
-| privateMessage | ✅ | ✅ | ❌ | OneBot 已接线 |
+| privateMessage | ✅ | ✅ | ❌ | 会话 id `private_<对方QQ>`；网页可直接发文本，收到即入侧边栏 |
 | fileSend | ✅ | ✅ | ❌ | OneBot `upload_group_file` |
 | forwardSend | ❌ | ❌ | ❌ | 只收不发 |
 | reaction | ❌ | ❌ | ❌ | 表情回应未实现 |

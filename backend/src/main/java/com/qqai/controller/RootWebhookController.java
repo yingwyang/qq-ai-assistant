@@ -176,6 +176,12 @@ public class RootWebhookController {
 
             String messageType = json.has("message_type") ? json.get("message_type").asText() : null;
 
+            // 私聊：仍然入库，用 private_<对方QQ> 作为会话 id
+            if ("private".equals(messageType)) {
+                handlePrivateMessage(json, postType);
+                return okResponse();
+            }
+
             // 只处理群聊消息
             if (!"group".equals(messageType)) {
                 return okResponse();
@@ -273,6 +279,84 @@ public class RootWebhookController {
             log.error("处理消息时出错, 耗时: {}ms, 错误: {}", System.currentTimeMillis() - webhookStartMs, e.getMessage(), e);
             return ResponseEntity.internalServerError().body("Error: " + e.getMessage());
         }
+    }
+
+    /**
+     * 私聊消息入库：会话 id = {@code private_<对方QQ>}，群名存对方昵称。
+     * 入站/自己发送都走这里（SnowLuma 的 message_sent 会回传）。
+     * 媒体暂只保留文本占位，图片/语音下载与群聊一致留待后续。
+     */
+    private void handlePrivateMessage(ObjectNode json, String postType) {
+        String peer = json.path("user_id").asText("");
+        String selfQq = json.path("self_id").asText("");
+        if (peer.isBlank() || selfQq.isBlank()) {
+            log.debug("私聊消息缺少 user_id/self_id，已忽略");
+            return;
+        }
+        String gid = "private_" + peer;
+        String nickname = json.path("sender").path("nickname").asText("");
+        if (nickname.isBlank()) nickname = peer;
+        boolean isSelf = "message_sent".equals(postType);
+
+        String content = privateContent(json);
+        if (content.isBlank()) content = "[空消息]";
+
+        Message m = new Message();
+        String mid = json.path("message_id").asText("");
+        m.setMessageId(mid.isBlank() ? String.valueOf(System.currentTimeMillis()) : mid);
+        m.setGroupId(gid);
+        m.setGroupName(nickname);
+        m.setUserQq(isSelf ? selfQq : peer);
+        m.setUserNickname(isSelf ? "我" : nickname);
+        m.setSelfQq(selfQq);
+        m.setSelfMessage(isSelf);
+        m.setContent(content);
+        m.setMessageType(Message.MessageType.TEXT);
+        long ts = json.path("time").asLong(0);
+        if (ts > 0) {
+            m.setRawMsgTime(ts);
+            m.setSendTime(java.time.LocalDateTime.ofEpochSecond(ts, 0, java.time.ZoneOffset.ofHours(8)));
+        }
+        m.setServerRecvMs(System.currentTimeMillis());
+        try {
+            messageService.saveMessage(m);
+        } catch (DataIntegrityViolationException e) {
+            return;
+        }
+        try {
+            groupService.saveGroupInfo(selfQq, gid, nickname);
+            groupService.findByGroupIdAndOwnerQq(gid, selfQq).ifPresent(g -> {
+                g.setAvatar("https://q.qlogo.cn/headimg_dl?dst_uin=" + peer + "&spec=100");
+                groupService.save(g);
+            });
+        } catch (Exception e) {
+            log.debug("保存私聊会话信息失败: {}", e.getMessage());
+        }
+    }
+
+    /** 把 OneBot 私聊消息转成项目既有 CQ 文本（图片/语音先给占位）。 */
+    private String privateContent(ObjectNode json) {
+        String raw = json.path("raw_message").asText("");
+        if (!raw.isBlank()) return raw.trim();
+        com.fasterxml.jackson.databind.JsonNode msg = json.path("message");
+        if (msg.isTextual()) return msg.asText().trim();
+        if (!msg.isArray()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (com.fasterxml.jackson.databind.JsonNode seg : msg) {
+            String type = seg.path("type").asText("");
+            com.fasterxml.jackson.databind.JsonNode data = seg.path("data");
+            switch (type) {
+                case "text" -> sb.append(data.path("text").asText(""));
+                case "face" -> sb.append("[CQ:face,id=").append(data.path("id").asText("0")).append("]");
+                case "at" -> sb.append("@").append(data.path("qq").asText(""));
+                case "image" -> sb.append("[图片]");
+                case "record" -> sb.append("[语音]");
+                case "video" -> sb.append("[视频]");
+                case "file" -> sb.append("[文件]");
+                default -> { }
+            }
+        }
+        return sb.toString().trim();
     }
 
     private String resolveSelfQq(Long selfIdLong, String selfIdHeader) {

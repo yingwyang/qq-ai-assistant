@@ -449,6 +449,34 @@ public class GroupController {
                     .body(ApiResponse.error(400, "消息过长，最多 " + MAX_GROUP_SEND_LENGTH + " 字"));
         }
 
+        // 私聊会话（private_<对方QQ>）：走 sendPrivateMessage，不拼 reply/at 段
+        if (groupId.startsWith("private_")) {
+            String peer = groupId.substring("private_".length());
+            if (peer.isBlank() || !peer.chars().allMatch(Character::isDigit)) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(ApiResponse.error(400, "私聊对象 QQ 不合法"));
+            }
+            Long uid = securityHelper.getCurrentUserId();
+            if (!rateLimiterService.isAllowed("group-send:" + uid, 10, 1)) {
+                auditLogService.log(username, "GROUP_SEND", "private:" + peer, "FAIL", "发送被限流（每分钟最多 10 条）");
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                        .body(ApiResponse.error(429, "发送过于频繁，请稍后再试（每分钟最多 10 条）"));
+            }
+            boolean privateSent = imGateway.sendPrivateMessage(peer, text);
+            if (!privateSent) {
+                log.warn("网页发送私聊失败 peer={}: 网关返回失败", peer);
+                auditLogService.log(username, "GROUP_SEND", "private:" + peer, "FAIL", "发送失败：网关返回失败");
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                        .body(ApiResponse.error(503, sendUnavailableMessage()));
+            }
+            Map<String, Object> privateData = new LinkedHashMap<>();
+            privateData.put("sent", true);
+            privateData.put("groupId", groupId);
+            privateData.put("private", true);
+            auditLogService.log(username, "GROUP_SEND", "private:" + peer, "SUCCESS", "发送私聊成功");
+            return ResponseEntity.ok(ApiResponse.success(privateData));
+        }
+
         // 段组装（reply → at×N → text）：replyToId 非法时 400；message_id 为空则忽略 reply 段
         String replyMessageId;
         ArrayNode segments;
@@ -591,13 +619,20 @@ public class GroupController {
      */
     private String sendUnavailableMessage() {
         try {
-            if (imChannelService.currentProvider() == com.qqai.service.ImChannelService.Provider.OFFICIAL) {
+            com.qqai.service.ImChannelService.Provider provider = imChannelService.currentProvider();
+            if (provider == com.qqai.service.ImChannelService.Provider.OFFICIAL) {
                 return "官方机器人发送失败（未连接、频控或消息已过期），请稍后重试";
+            }
+            if (provider == com.qqai.service.ImChannelService.Provider.SNOWLUMA) {
+                return "SnowLuma 未连接或发送失败，请检查 QQ 是否已注入";
+            }
+            if (provider == com.qqai.service.ImChannelService.Provider.NAPCAT) {
+                return "NapCat 未登录或不可用，发送失败";
             }
         } catch (Exception ignored) {
             // 渠道判断失败时按默认文案处理
         }
-        return "NapCat 未登录或不可用，发送失败";
+        return "消息发送失败，请稍后重试";
     }
 
     /**
