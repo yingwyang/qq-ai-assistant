@@ -59,6 +59,31 @@ public class RootWebhookController {
     @Autowired
     private com.qqai.service.ConfigService configService;
 
+    @Autowired
+    private com.qqai.websocket.FrontendMessageWebSocketHandler frontendWebSocketHandler;
+
+    /**
+     * 处理 notice 事件。目前只接 `group_recall`（撤回）。
+     * 官方机器人没有撤回事件，走不到这里；NapCat / SnowLuma 共用 OneBot 形状。
+     */
+    private void handleNotice(ObjectNode json) {
+        String noticeType = json.path("notice_type").asText("");
+        if (!"group_recall".equals(noticeType)) {
+            return;
+        }
+        String groupId = json.path("group_id").asText("");
+        String messageId = json.path("message_id").asText("");
+        if (groupId.isBlank() || messageId.isBlank()) {
+            log.debug("group_recall 缺少 group_id/message_id，已忽略");
+            return;
+        }
+        messageService.markRecalled(groupId, messageId).ifPresent(m -> {
+            String payload = "{\"type\":\"message_recalled\",\"groupId\":\"" + groupId
+                    + "\",\"messageId\":\"" + messageId.replace("\"", "") + "\"}";
+            frontendWebSocketHandler.broadcastToGroup(groupId, payload);
+        });
+    }
+
     @PostConstruct
     void applyWebhookOverride() {
         String token = configService.getEffectiveValue("im.onebot.webhook-token");
@@ -136,6 +161,12 @@ public class RootWebhookController {
         try {
             ObjectNode json = (ObjectNode) objectMapper.readTree(payload);
             String postType = json.has("post_type") ? json.get("post_type").asText() : null;
+
+            // 撤回等通知事件
+            if ("notice".equals(postType)) {
+                handleNotice(json);
+                return okResponse();
+            }
 
             // 处理消息事件和发送的消息事件
             boolean isSentMessage = "message_sent".equals(postType);

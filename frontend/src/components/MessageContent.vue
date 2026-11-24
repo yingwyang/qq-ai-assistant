@@ -1,7 +1,12 @@
 <template>
   <div class="message-content">
+    <!-- 已撤回消息：优先于其它渲染，避免继续加载媒体 -->
+    <div v-if="message.recalled" class="media-placeholder">
+      <span class="placeholder-label">该消息已被撤回</span>
+    </div>
+
     <!-- 已删除消息：统一显示占位，不再尝试加载任何媒体 -->
-    <div v-if="message.deleted" class="media-placeholder">
+    <div v-else-if="message.deleted" class="media-placeholder">
       <svg viewBox="0 0 64 64" width="48" height="48" stroke="#999" fill="none" stroke-width="2">
         <rect x="8" y="8" width="48" height="48" rx="4"/>
         <line x1="18" y1="18" x2="46" y2="46" stroke-linecap="round"/>

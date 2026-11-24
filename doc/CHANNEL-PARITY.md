@@ -20,7 +20,7 @@
 | 引用消息 | ✅ | ✅ | ✅ | 官方 `msg_elements` 递归 |
 | 合并转发接收 | ✅ | ✅ **2026-11-24 实测**（FORWARD + forwardContent 两个节点） | ✅ | OneBot `get_forward_msg`；官方扁平摘要回退 |
 | 合并转发发送 | ❌ | ❌ | ❌ | 无入口 |
-| 撤回同步 | ❌ | ❌ | ❌ | 未处理 `notice.group_recall` |
+| 撤回同步 | ✅ **2026-11-24 实测** | ✅ **2026-11-24 实测** | ❌ | `notice.group_recall` → `messages.recalled` + WS `message_recalled` |
 | 私聊消息 | ❌ | ❌ | ❌ | `RootWebhookController` 对非 group 直接 return |
 | 群成员列表 | ✅ 本地库 + OneBot | ✅ 同左 | ✅ openid 绑定 | |
 | 群信息 / 头像 | ✅ | ✅ | ✅ | 头像用 qlogo |

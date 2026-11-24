@@ -121,7 +121,7 @@ Token 与后台「Webhook Token」一致；否则后端会按 fail-closed 直接
 | historyBackfill | ❌ | ❌ | ❌ | 均未实现 |
 | activePush | ✅ | ✅ | ✅ | |
 | groupInfo / groupMemberList | ✅ | ✅ | ✅ | |
-| recall | ❌ | ❌ | ❌ | 撤回同步未实现 |
+| recall | ✅ | ✅ | ❌ | OneBot `notice.group_recall` → 标记 recalled + WS 广播；官方无撤回事件 |
 | privateMessage | ✅ | ✅ | ❌ | OneBot 已接线 |
 | fileSend | ✅ | ✅ | ❌ | OneBot `upload_group_file` |
 | forwardSend | ❌ | ❌ | ❌ | 只收不发 |

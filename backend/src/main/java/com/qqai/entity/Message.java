@@ -105,6 +105,11 @@ public class Message {
 
     private Long deletedBy;  // 删除者用户ID（users.id）
 
+    /** 群消息是否已被发送者撤回（OneBot notice.group_recall）。 */
+    private boolean recalled = false;
+
+    private java.time.LocalDateTime recalledAt;  // 撤回时间
+
     private boolean processed = false;  // 是否已处理
 
     private boolean mediaPending = false;  // 媒体是否待异步下载/转码（true=前端应显示加载占位符）
@@ -249,6 +254,12 @@ public class Message {
 
     public Long getDeletedBy() { return deletedBy; }
     public void setDeletedBy(Long deletedBy) { this.deletedBy = deletedBy; }
+
+    public boolean isRecalled() { return recalled; }
+    public void setRecalled(boolean recalled) { this.recalled = recalled; }
+
+    public java.time.LocalDateTime getRecalledAt() { return recalledAt; }
+    public void setRecalledAt(java.time.LocalDateTime recalledAt) { this.recalledAt = recalledAt; }
     
     public boolean isProcessed() { return processed; }
     public void setProcessed(boolean processed) { this.processed = processed; }

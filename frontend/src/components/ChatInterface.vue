@@ -1371,7 +1371,18 @@ export default {
       }
     };
 
+    const markMessageRecalled = (messageId) => {
+      if (!messageId) return;
+      const target = messages.value.find(m => String(m.messageId) === String(messageId));
+      if (target) target.recalled = true;
+    };
+
     const handleWebSocketMessage = (data) => {
+      // 撤回事件没有 message 载荷，且不受“当前选中 QQ”过滤
+      if (data?.type === 'message_recalled') {
+        if (data.groupId === groupId.value) markMessageRecalled(data.messageId);
+        return;
+      }
       if (!data?.message || data.groupId !== groupId.value) return;
       // 如果当前选中了特定 QQ，只接收该 QQ 的消息
       if (selfQq.value && data.message?.selfQq !== selfQq.value) return;

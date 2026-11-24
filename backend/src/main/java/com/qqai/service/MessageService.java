@@ -477,6 +477,24 @@ public class MessageService {
         return allGroups;
     }
 
+    /**
+     * 标记群消息已被撤回（OneBot notice.group_recall）。
+     * 不物理删除：保留原文用于审计/回溯，前端按 recalled 显示占位。
+     */
+    @Transactional
+    public java.util.Optional<Message> markRecalled(String groupId, String messageId) {
+        if (groupId == null || messageId == null) return java.util.Optional.empty();
+        java.util.Optional<Message> found = messageRepository.findFirstByGroupIdAndMessageId(groupId, messageId);
+        found.ifPresent(m -> {
+            if (m.isRecalled()) return;
+            m.setRecalled(true);
+            m.setRecalledAt(LocalDateTime.now());
+            messageRepository.save(m);
+            log.info("消息已标记撤回 groupId={} messageId={}", groupId, messageId);
+        });
+        return found;
+    }
+
     /** 按 (groupId, ownerQq) 去重，保留同一群在不同绑定 QQ 下的多份视图。 */
     static List<Group> dedupeByGroupAndOwner(List<Group> groups) {
         Map<String, Group> unique = new LinkedHashMap<>();

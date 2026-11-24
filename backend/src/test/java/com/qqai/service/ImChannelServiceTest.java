@@ -125,7 +125,7 @@ class ImChannelServiceTest {
         ImChannelService.Capabilities c = service.capabilities();
         assertTrue(c.privateMessage());
         assertTrue(c.fileSend());
-        assertFalse(c.recall());
+        assertTrue(c.recall());
         assertFalse(c.forwardSend());
         assertFalse(c.reaction());
     }
@@ -152,6 +152,7 @@ class ImChannelServiceTest {
         assertFalse(c.loginQr());
         assertTrue(c.privateMessage());
         assertTrue(c.fileSend());
+        assertTrue(c.recall());
         assertFalse(c.forwardSend());
     }
 
