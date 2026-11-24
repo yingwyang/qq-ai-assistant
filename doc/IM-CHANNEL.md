@@ -106,6 +106,27 @@ Token 与后台「Webhook Token」一致；否则后端会按 fail-closed 直接
 
 **已知边界**：容器生命周期不由本项目管理（启动器只拉起后端/前端）；SnowLuma 的登录态、掉线重连由它自己负责。
 
+## 2.3 能力位（capabilities）
+
+`GET /api/system/im/status` 与 `/api/admin/im/config` 都会返回 `capabilities`，供前端决定按钮显隐。
+
+**语义**：`true` = 当前代码已接线且该渠道支持；协议支持但业务未实现的保持 `false`，避免假支持。
+
+| 字段 | NapCat | SnowLuma | 官方 | 说明 |
+|---|---|---|---|---|
+| loginQr | ✅ | ❌ | ❌ | |
+| vncLogin | ❌ | ✅ | ❌ | 本地版实际用 WebUI |
+| addBotQr | ❌ | ❌ | ✅ | |
+| qqNumberIdentity | ✅ | ✅ | ❌ | 官方是 openid |
+| historyBackfill | ❌ | ❌ | ❌ | 均未实现 |
+| activePush | ✅ | ✅ | ✅ | |
+| groupInfo / groupMemberList | ✅ | ✅ | ✅ | |
+| recall | ❌ | ❌ | ❌ | 撤回同步未实现 |
+| privateMessage | ✅ | ✅ | ❌ | OneBot 已接线 |
+| fileSend | ✅ | ✅ | ❌ | OneBot `upload_group_file` |
+| forwardSend | ❌ | ❌ | ❌ | 只收不发 |
+| reaction | ❌ | ❌ | ❌ | 表情回应未实现 |
+
 ## 3. 启动行为
 
 - `napcat`：启动 NapCat 组件

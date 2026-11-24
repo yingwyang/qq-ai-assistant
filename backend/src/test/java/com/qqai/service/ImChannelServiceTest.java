@@ -119,6 +119,43 @@ class ImChannelServiceTest {
     }
 
     @Test
+    @DisplayName("NapCat：私聊/群文件已接线，撤回/转发发送/表情回应未实现 → false")
+    void napcatCapabilitiesReflectImplementedFeatures() {
+        ImChannelService service = serviceWith("napcat", Map.of());
+        ImChannelService.Capabilities c = service.capabilities();
+        assertTrue(c.privateMessage());
+        assertTrue(c.fileSend());
+        assertFalse(c.recall());
+        assertFalse(c.forwardSend());
+        assertFalse(c.reaction());
+    }
+
+    @Test
+    @DisplayName("官方渠道：私聊/群文件/撤回/转发发送全部 false，不能假支持")
+    void officialCapabilitiesDoNotPromiseUnsupported() {
+        ImChannelService service = serviceWith("official", Map.of());
+        ImChannelService.Capabilities c = service.capabilities();
+        assertFalse(c.privateMessage());
+        assertFalse(c.fileSend());
+        assertFalse(c.recall());
+        assertFalse(c.forwardSend());
+        assertFalse(c.reaction());
+        assertEquals("openid", c.identityType());
+    }
+
+    @Test
+    @DisplayName("SnowLuma：登录走 WebUI/VNC，私聊与群文件沿用 OneBot 能力")
+    void snowLumaCapabilities() {
+        ImChannelService service = serviceWith("snowluma", Map.of());
+        ImChannelService.Capabilities c = service.capabilities();
+        assertTrue(c.vncLogin());
+        assertFalse(c.loginQr());
+        assertTrue(c.privateMessage());
+        assertTrue(c.fileSend());
+        assertFalse(c.forwardSend());
+    }
+
+    @Test
     @DisplayName("SnowLuma 登录入口：未配 noVNC 时用 WebUI，配了才用 noVNC")
     void snowLumaLoginUrlFallsBackToWebUi() {
         ImChannelService local = serviceWith("snowluma", Map.of(

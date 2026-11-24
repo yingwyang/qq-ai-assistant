@@ -266,11 +266,23 @@ public class ImChannelService {
         configService.updateConfig(updates);
     }
 
+    /**
+     * 渠道能力位。
+     *
+     * <p><b>语义</b>：true = 「当前代码已接线，且该渠道支持」；协议支持但业务还没实现的，
+     * 一律保持 false，避免前端出现“按钮在、点了报错”的假支持。</p>
+     */
     public Capabilities capabilities() {
         return switch (currentProvider()) {
-            case NAPCAT -> new Capabilities(true, false, false, true, false, true, true, true, "qq");
-            case SNOWLUMA -> new Capabilities(false, true, false, true, false, true, true, true, "qq");
-            case OFFICIAL -> new Capabilities(false, false, true, false, false, true, true, true, "openid");
+            // NapCat：出站私聊/群文件已接线；撤回/合并转发发送/表情回应尚未实现
+            case NAPCAT -> new Capabilities(true, false, false, true, false, true, true, true,
+                    false, true, true, false, false, "qq");
+            // SnowLuma：OneBot 同路径，私聊/群文件沿用 NapCatService；其余同上
+            case SNOWLUMA -> new Capabilities(false, true, false, true, false, true, true, true,
+                    false, true, true, false, false, "qq");
+            // 官方：无撤回事件、无私聊、无群文件发送、无合并转发发送
+            case OFFICIAL -> new Capabilities(false, false, true, false, false, true, true, true,
+                    false, false, false, false, false, "openid");
         };
     }
 
@@ -283,6 +295,16 @@ public class ImChannelService {
             boolean activePush,
             boolean groupInfo,
             boolean groupMemberList,
+            /** 能接收撤回事件并同步删除本地消息（尚未实现，全渠道 false） */
+            boolean recall,
+            /** 能主动发私聊消息（OneBot 渠道已接线） */
+            boolean privateMessage,
+            /** 能发群文件（OneBot upload_group_file 已接线） */
+            boolean fileSend,
+            /** 能发合并转发（尚未接线，全渠道 false） */
+            boolean forwardSend,
+            /** 表情回应 / 戳一戳（尚未实现，全渠道 false） */
+            boolean reaction,
             String identityType) {
         public Map<String, Object> toMap() {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -294,6 +316,11 @@ public class ImChannelService {
             m.put("activePush", activePush);
             m.put("groupInfo", groupInfo);
             m.put("groupMemberList", groupMemberList);
+            m.put("recall", recall);
+            m.put("privateMessage", privateMessage);
+            m.put("fileSend", fileSend);
+            m.put("forwardSend", forwardSend);
+            m.put("reaction", reaction);
             m.put("identityType", identityType);
             return m;
         }
