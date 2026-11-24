@@ -6,6 +6,7 @@ import com.qqai.constant.GroupType;
 import com.qqai.dto.common.ApiResponse;
 import com.qqai.dto.webhook.GroupDigestPayload;
 import com.qqai.entity.Group;
+import com.qqai.entity.Message;
 import com.qqai.entity.GroupDigest;
 import com.qqai.exception.BizException;
 import com.qqai.repository.GroupRepository;
@@ -49,6 +50,9 @@ public class GroupController {
     /** 网页发送群消息的长度上限（字符） */
     private static final int MAX_GROUP_SEND_LENGTH = 2000;
 
+    /** 合并转发一次最多包含的消息条数 */
+    private static final int MAX_FORWARD_MESSAGES = 20;
+
     @Autowired
     private GroupRepository groupRepository;
 
@@ -85,6 +89,10 @@ public class GroupController {
     /** 网页发送媒体的落盘与消息段编排（replyToId → OneBot message_id 的解析也在这里） */
     @Autowired
     private OutboundMediaService outboundMediaService;
+
+    /** 合并转发：按选中消息的数据库 id 取原文 */
+    @Autowired
+    private com.qqai.service.MessageService messageService;
 
     /**
      * 查询群类型 + 推荐分析类型
@@ -521,6 +529,109 @@ public class GroupController {
                 "发送 " + text.length() + " 字：[" + preview + "]" + buildSegmentDetail(segmentTypes, atQqs.size())
                         + ", napcatMessageId=" + sendResult.messageId());
         return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    /**
+     * 把选中的消息合并转发到该群：{@code POST /api/groups/{groupId}/send-forward}。
+     *
+     * <p>body：{@code {"messageIds":[123,124]}}（数据库自增 id，最多 20 条）。
+     * 全部必须属于该群，且未删除/未撤回；文本按原样，媒体按占位（[图片]/[语音]/[合并转发]）。</p>
+     */
+    @PostMapping("/{groupId}/send-forward")
+    public ResponseEntity<ApiResponse<?>> sendGroupForward(
+            @PathVariable String groupId,
+            @RequestBody(required = false) Map<String, Object> body) {
+
+        ResponseEntity<ApiResponse<?>> denied = checkGroupAccess(groupId);
+        if (denied != null) return denied;
+        if (groupId.startsWith("private_")) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(400, "私聊暂不支持合并转发"));
+        }
+
+        Object rawIds = body == null ? null : body.get("messageIds");
+        if (!(rawIds instanceof List<?> idList) || idList.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(400, "请选择要转发的消息"));
+        }
+        if (idList.size() > MAX_FORWARD_MESSAGES) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(400, "一次最多转发 " + MAX_FORWARD_MESSAGES + " 条消息"));
+        }
+        List<Long> ids = new java.util.ArrayList<>();
+        for (Object o : idList) {
+            try {
+                ids.add(Long.valueOf(String.valueOf(o)));
+            } catch (NumberFormatException e) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(400, "消息 id 不合法"));
+            }
+        }
+
+        List<Message> found = messageService.getMessagesByIds(ids);
+        if (found == null || found.size() != ids.size()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(400, "部分消息不存在"));
+        }
+        java.util.Map<Long, Message> byId = new java.util.HashMap<>();
+        for (Message m : found) byId.put(m.getId(), m);
+        ArrayNode nodes = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+        for (Long id : ids) {
+            Message m = byId.get(id);
+            if (!groupId.equals(m.getGroupId())) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(ApiResponse.error(400, "被转发的消息不属于该群"));
+            }
+            if (m.isDeleted() || m.isRecalled()) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(ApiResponse.error(400, "包含已删除或已撤回的消息"));
+            }
+            nodes.add(com.qqai.controller.GroupController.forwardNode(m));
+        }
+
+        String username = securityHelper.getCurrentUsername();
+        Long uid = securityHelper.getCurrentUserId();
+        if (!rateLimiterService.isAllowed("group-send:" + uid, 10, 1)) {
+            auditLogService.log(username, "GROUP_SEND", "group:" + groupId, "FAIL", "合并转发被限流");
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(ApiResponse.error(429, "发送过于频繁，请稍后再试（每分钟最多 10 条）"));
+        }
+        com.qqai.capability.im.ImSendResult result = imGateway.sendGroupForward(groupId, nodes);
+        if (result == null || !result.success()) {
+            String detail = (result == null || result.errorMessage() == null) ? "未知原因" : result.errorMessage();
+            log.warn("网页合并转发失败 groupId={}: {}", groupId, detail);
+            auditLogService.log(username, "GROUP_SEND", "group:" + groupId, "FAIL", "合并转发失败：" + detail);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(ApiResponse.error(503, "当前渠道不支持合并转发或发送失败"));
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("sent", true);
+        data.put("groupId", groupId);
+        data.put("count", ids.size());
+        data.put("messageId", result.messageId());
+        auditLogService.log(username, "GROUP_SEND", "group:" + groupId, "SUCCESS",
+                "合并转发成功 count=" + ids.size());
+        return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    /** 单条消息 → 合并转发的 node 段（媒体用占位文本，避免把本地路径当正文）。 */
+    static com.fasterxml.jackson.databind.node.ObjectNode forwardNode(Message m) {
+        var node = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        node.put("type", "node");
+        String name = m.getUserNickname() == null || m.getUserNickname().isBlank()
+                ? String.valueOf(m.getUserQq()) : m.getUserNickname();
+        String text = switch (m.getMessageType() == null ? Message.MessageType.TEXT : m.getMessageType()) {
+            case IMAGE -> "[图片]";
+            case VOICE -> "[语音]";
+            case VIDEO -> "[视频]";
+            case FILE -> "[文件]";
+            case FORWARD -> "[合并转发]";
+            default -> m.getContent() == null ? "" : m.getContent();
+        };
+        var data = node.putObject("data");
+        data.put("name", name);
+        data.put("uin", m.getUserQq() == null ? "" : m.getUserQq());
+        var content = data.putArray("content");
+        content.addObject().put("type", "text").putObject("data").put("text", text);
+        return node;
     }
 
     /**

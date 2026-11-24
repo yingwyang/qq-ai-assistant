@@ -101,6 +101,11 @@ public class OfficialImAdapter implements ImGateway {
     }
 
     @Override
+    public ImSendResult sendGroupForward(String groupId, com.fasterxml.jackson.databind.node.ArrayNode nodes) {
+        return new ImSendResult(false, null, "官方通道不支持合并转发");
+    }
+
+    @Override
     public ImUploadResult uploadGroupFile(String groupId, String filePath, String fileName) {
         return new ImUploadResult(false, null, "官方通道文件上传尚未接入");
     }

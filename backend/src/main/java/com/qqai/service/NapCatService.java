@@ -1283,6 +1283,44 @@ public class NapCatService {
      * @return 发送结果；成功时 {@link SendGroupMessageResult#getMessageId()} 为 NapCat 返回的
      *         {@code message_id}（NapCat 未返回时为 null）
      */
+    /**
+     * 发送合并转发（OneBot 11 {@code send_group_forward_msg}）。
+     *
+     * @param groupId 目标群
+     * @param nodes   node 段数组，形如 {@code [{type:"node",data:{name,uin,content:[...]}}]}
+     */
+    public SendGroupMessageResult sendGroupForward(String groupId, ArrayNode nodes) {
+        if (groupId == null || groupId.isBlank() || nodes == null || nodes.isEmpty()) {
+            return new SendGroupMessageResult(false, null, "群号或转发内容为空");
+        }
+        String baseUrl = onebotApiUrl != null && !onebotApiUrl.isBlank() ? onebotApiUrl : napcatApiUrl;
+        HttpPost httpPost = new HttpPost(baseUrl + "/send_group_forward_msg");
+        httpPost.setHeader("Content-Type", "application/json");
+        httpPost.setHeader("Authorization", "Bearer " + napcatToken);
+        httpPost.setHeader("token", napcatToken);
+        ObjectNode body = objectMapper.createObjectNode();
+        try {
+            body.put("group_id", Long.parseLong(groupId));
+            body.set("messages", nodes);
+            httpPost.setEntity(new StringEntity(objectMapper.writeValueAsString(body),
+                    java.nio.charset.StandardCharsets.UTF_8));
+            try (CloseableHttpResponse response = httpClient.execute(httpPost)) {
+                String respBody = new String(response.getEntity().getContent().readAllBytes(),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                JsonNode json = objectMapper.readTree(respBody);
+                if (json.path("retcode").asInt(-1) == 0) {
+                    String mid = json.path("data").path("message_id").asText(null);
+                    return new SendGroupMessageResult(true, mid, null);
+                }
+                return new SendGroupMessageResult(false, null,
+                        "OneBot 返回 retcode=" + json.path("retcode").asInt(-1));
+            }
+        } catch (Exception e) {
+            log.warn("发送合并转发失败 groupId={}: {}", groupId, e.getMessage());
+            return new SendGroupMessageResult(false, null, e.getClass().getSimpleName());
+        }
+    }
+
     public SendGroupMessageResult sendGroupMessage(String groupId, String message) {
         if (message == null || message.isEmpty()) {
             log.warn("发送群消息参数为空: groupId={}, messageLength=0", groupId);

@@ -62,6 +62,11 @@ public class RoutingImGateway implements ImGateway {
     }
 
     @Override
+    public ImSendResult sendGroupForward(String groupId, ArrayNode nodes) {
+        return delegate().sendGroupForward(groupId, nodes);
+    }
+
+    @Override
     public ImUploadResult uploadGroupFile(String groupId, String filePath, String fileName) {
         return delegate().uploadGroupFile(groupId, filePath, fileName);
     }

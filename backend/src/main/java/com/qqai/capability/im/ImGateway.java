@@ -28,6 +28,9 @@ public interface ImGateway {
 
     ImSendResult sendGroupSegments(String groupId, ArrayNode segments);
 
+    /** 发送合并转发（OneBot send_group_forward_msg）；不支持该能力的渠道返回 success=false。 */
+    ImSendResult sendGroupForward(String groupId, ArrayNode nodes);
+
     ImUploadResult uploadGroupFile(String groupId, String filePath, String fileName);
 
     ArrayNode getGroupMemberList(String groupId, boolean noCache) throws Exception;

@@ -54,6 +54,14 @@
           <Icon name="close" :size="13" /> 清空
         </button>
         <button
+          v-if="capabilities.forwardSend"
+          @click="forwardSelected"
+          :disabled="selectedMessages.length === 0"
+          class="toolbar-btn"
+        >
+          <Icon name="send" :size="13" /> 合并转发
+        </button>
+        <button
           @click="deleteSelected"
           :disabled="selectedMessages.length === 0"
           class="toolbar-btn toolbar-btn-danger"
@@ -1586,6 +1594,29 @@ export default {
     const clearSelection = () => {
       selectedMessageIds.value.clear();
     };
+
+    /** 把选中消息合并转发到当前群（按数据库 id，最多 20 条） */
+    const forwardSelected = async () => {
+      if (selectedMessages.value.length === 0) return;
+      if (!capabilities.value.forwardSend) {
+        showToast('当前渠道不支持合并转发', 'warning');
+        return;
+      }
+      const ok = await showConfirm({
+        title: '合并转发',
+        message: `将把选中的 ${selectedMessages.value.length} 条消息合并转发到本群，发送后不可撤回。`,
+        confirmText: '转发',
+        type: 'warning',
+      });
+      if (!ok) return;
+      try {
+        const res = await messageApi.sendGroupForward(groupId.value, selectedMessages.value);
+        showToast(`已合并转发 ${res?.count || selectedMessages.value.length} 条消息`, 'success');
+        clearSelection();
+      } catch (e) {
+        showToast(e?.message || '合并转发失败', 'error');
+      }
+    };
     
     // 快速选择最近n条消息
     const selectRecentMessages = () => {
@@ -1827,6 +1858,7 @@ export default {
       isSelectionMode,
       isMultiSelect,
       selectedMessages,
+      forwardSelected,
       selectedMessagesData,
       quickSelectCount,
       toggleSelectionMode,

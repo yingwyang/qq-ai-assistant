@@ -399,6 +399,13 @@ export const messageApi = {
     if (Array.isArray(params.atQqs) && params.atQqs.length) formData.append('atQqs', params.atQqs.join(','));
     return uploadRequest(`/groups/${encodeURIComponent(groupId)}/send-media`, formData);
   },
+  // 合并转发：传数据库自增 id 数组（最多 20 条）
+  sendGroupForward: (groupId, messageIds) => {
+    return request(`/groups/${encodeURIComponent(groupId)}/send-forward`, {
+      method: 'POST',
+      body: JSON.stringify({ messageIds })
+    });
+  },
   setGroupType: (groupId, groupType) =>
     request(`/groups/${encodeURIComponent(groupId)}/type`, {
       method: 'PUT',

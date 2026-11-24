@@ -126,7 +126,7 @@ class ImChannelServiceTest {
         assertTrue(c.privateMessage());
         assertTrue(c.fileSend());
         assertTrue(c.recall());
-        assertFalse(c.forwardSend());
+        assertTrue(c.forwardSend());
         assertFalse(c.reaction());
     }
 
@@ -153,7 +153,7 @@ class ImChannelServiceTest {
         assertTrue(c.privateMessage());
         assertTrue(c.fileSend());
         assertTrue(c.recall());
-        assertFalse(c.forwardSend());
+        assertTrue(c.forwardSend());
     }
 
     @Test

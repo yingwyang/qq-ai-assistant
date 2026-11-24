@@ -67,6 +67,12 @@ public class NapCatImAdapter implements ImGateway {
     }
 
     @Override
+    public ImSendResult sendGroupForward(String groupId, ArrayNode nodes) {
+        NapCatService.SendGroupMessageResult result = napCatService.sendGroupForward(groupId, nodes);
+        return toResult(result);
+    }
+
+    @Override
     public ImUploadResult uploadGroupFile(String groupId, String filePath, String fileName) {
         NapCatService.UploadGroupFileResult result = napCatService.uploadGroupFile(groupId, filePath, fileName);
         if (result == null) return null;
