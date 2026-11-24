@@ -524,7 +524,7 @@ export default {
 
     // ===== 左侧信息区：能力清单 =====
     const featureList = [
-      { icon: 'message-square', title: '实时群消息接入', desc: 'NapCat 协议转发，图片 / 视频 / 语音 / CQ 码全量入库' },
+      { icon: 'message-square', title: '实时群消息接入', desc: 'OneBot 协议转发（NapCat / SnowLuma），图片 / 视频 / 语音 / CQ 码全量入库' },
       { icon: 'sparkles', title: 'AI 结构化摘要', desc: '按群类型定制提示词，输出标签、摘要与情感倾向' },
       { icon: 'image', title: '媒体自动归档', desc: '图片视频落盘、SILK 语音转 MP3，失效自动占位' },
       { icon: 'headphones', title: 'TTS 语音合成', desc: '集成 GPT-SoVITS，AI 回复可一键转语音' },
@@ -543,11 +543,11 @@ export default {
         const res = await fetch('/api/system/component-status', { credentials: 'same-origin' });
         const json = await res.json();
         const d = json?.data || {};
-        items.push({ name: 'NapCat（QQ 协议）', ok: !!d.napcat?.running });
+        items.push({ name: 'QQ 渠道（NapCat / SnowLuma）', ok: !!d.napcat?.running });
         items.push({ name: 'AstrBot（AI 分析）', ok: !!d.astrbot?.running });
         items.push({ name: 'GPT-SoVITS（语音）', ok: !!d.gptsovits?.running });
       } catch (e) {
-        items.push({ name: 'NapCat（QQ 协议）', ok: false });
+        items.push({ name: 'QQ 渠道（NapCat / SnowLuma）', ok: false });
         items.push({ name: 'AstrBot（AI 分析）', ok: false });
         items.push({ name: 'GPT-SoVITS（语音）', ok: false });
       }

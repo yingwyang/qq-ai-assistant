@@ -1411,15 +1411,60 @@ GptSovitsService.generateVoice → /uploads/tts/<owner>/...
 ### 12.4 已知限制
 
 - 单 active 机器人、单 WebSocket；`msg_seq` 计数在进程内，多实例需换 Redis/DB。
-- 无 session resume：重连重新 Identify，断线期间事件丢失。
+- session resume 已实现（op=6 + 6 秒回退 Identify，op=9 清 session）；断线期间事件仍可能丢失。
 - 网页向官方群发图片/文件未实现（`OfficialImAdapter` 显式拒绝 image/file 段）。
 - 群名不会随机器人改名自动更新，使用 `previous_bot_name` 做旧名替换（启发式）。
 - 主动消息频控/被动窗口未建模，依赖官方报错。
 
 详见 `doc/LIMITATIONS.md` 与 `doc/OFFICIAL-ADAPTER-PLAN.md`。
 
+## 13. 多渠道能力对齐（2026-11-25）
+
+### 13.1 能力位（`ImChannelService.Capabilities`，15 位）
+
+语义：`true` = 代码已接线且该渠道支持；协议支持但未实现的保持 `false`，避免前端假支持。
+
+| 位 | NapCat | SnowLuma | 官方 | 说明 |
+|---|---|---|---|---|
+| loginQr / vncLogin / addBotQr | ✅ / ❌ / ❌ | ❌ / ✅ / ❌ | ❌ / ❌ / ✅ | 登录形态 |
+| qqNumberIdentity | ✅ | ✅ | ❌ | 官方用 openid |
+| historyBackfill | ❌ | ❌ | ❌ | 均未实现 |
+| activePush / groupInfo / groupMemberList | ✅ | ✅ | ✅ | |
+| recall | ✅ | ✅ | ❌ | 撤回同步 |
+| privateMessage | ✅ | ✅ | ❌ | 私聊（含媒体/文件） |
+| fileSend | ✅ | ✅ | ❌ | 群文件 + 私聊文件 |
+| forwardSend | ✅ | ✅ | ❌ | 合并转发发送 |
+| reaction | ✅ | ✅ | ❌ | 表情回应 |
+| poke | ✅ | ✅ | ❌ | 戳一戳 |
+
+### 13.2 事件与出站映射
+
+| 功能 | 入站 | 出站 | 落库/推送 |
+|---|---|---|---|
+| 撤回 | `notice.group_recall` | — | `messages.recalled/recalled_at` → WS `message_recalled` |
+| 表情回应 | `notice.group_msg_emoji_like` | `set_msg_emoji_like` | `message_reactions`（按 emoji 聚合）→ WS `message_reaction` |
+| 戳一戳 | `notice.notify[poke]` | `send_group_poke`（SnowLuma 回退 `group_poke`） | 不落库 → WS `message_poke` |
+| 私聊 | `message_type=private` | `send_private_msg` / `upload_private_file` | 会话 id `private_<QQ>`，复用 messages/chat_groups |
+| 合并转发 | `get_forward_msg` | `send_group_forward_msg` | `forward_content` JSON |
+
+### 13.3 关键类
+
+- 契约：`capability/im/ImGateway`、`ImChannelService`
+- 适配：`adapter/im/NapCatImAdapter`、`OfficialImAdapter`、`RoutingImGateway`
+- 业务：`RootWebhookController`（入站分派）、`GroupController`（发送/转发/表情/戳）、`OutboundMediaService`（群/私聊媒体与文件）
+- 数据：`MessageService.markRecalled`、`MessageReactionService`
+
+### 13.4 已知限制
+
+- 表情只存聚合计数，不记录「谁贴的」（通知不带用户身份）。
+- 私聊会话需先收到对方消息才会出现在侧边栏，没有「新建私聊」入口。
+- 私聊媒体同步下载（群聊走 RabbitMQ 异步）。
+- 官方渠道不支持撤回/私聊/文件/合并转发/表情/戳一戳，前端按能力位隐藏。
+
+详见 `doc/CHANNEL-PARITY.md` 与 `doc/IM-CHANNEL.md`。
+
 ---
 
-**文档生成时间**: 2026-08-21（2026-11-24 增补官方机器人通道）
-**更新内容**: 积分系统 + 月卡订阅体系、清理无用文件、统一异常处理；2026-11-24 增补官方机器人通道与限制
+**文档生成时间**: 2026-08-21（2026-11-25 增补多渠道能力对齐）
+**更新内容**: 积分系统 + 月卡订阅体系、清理无用文件、统一异常处理；2026-11-24 增补官方机器人通道与限制；2026-11-25 增补多渠道能力位与撤回/私聊/文件/转发/表情/戳一戳
 **项目路径**: `d:\ai\Documents\qq-web`

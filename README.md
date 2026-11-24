@@ -2,7 +2,7 @@
 
 QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
 
-> **当前状态（2026-11-24）**：官方 QQ 机器人通道已完成真实联调——文本、@、图片、引用、表情、合并转发、实时消息、未读红点、TTS 语音（两步上传）与网页回复均可用；后端全量测试 **402 项**全绿。
+> **当前状态（2026-11-25）**：三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
 > 已知短板与演进建议见 [doc/LIMITATIONS.md](doc/LIMITATIONS.md)；答辩/技术细节阅读路径见 [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md)。
 
 ## 技术栈
@@ -242,7 +242,8 @@ docker-compose up -d
 | [doc/README.md](doc/README.md) | 详细技术文档（架构/数据库/API/配置/部署） |
 | [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md) | **答辩与技术细节阅读指南**（架构图/六条关键流程/两周阅读计划/常见问答/关键类索引） |
 | [doc/LIMITATIONS.md](doc/LIMITATIONS.md) | **严重缺点与风险清单**（安全/数据/可靠性/官方能力/工程质量，含证据与演进建议） |
-| [doc/IM-CHANNEL.md](doc/IM-CHANNEL.md) | IM 渠道接入（NapCat / SnowLuma / QQ 官方机器人能力与限制） |
+| [doc/IM-CHANNEL.md](doc/IM-CHANNEL.md) | IM 渠道接入（NapCat / SnowLuma / QQ 官方机器人能力与限制、15 项能力位） |
+| [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md) | **三渠道能力对照与实测记录**（含撤回/私聊/文件/转发/表情/戳一戳的真机结论） |
 | [doc/OFFICIAL-ADAPTER-PLAN.md](doc/OFFICIAL-ADAPTER-PLAN.md) | 官方机器人适配批次与验收记录 |
 | [doc/CODE_WIKI.md](doc/CODE_WIKI.md) | 代码百科（包结构/类职责/接口说明） |
 | [doc/DEFENSE_GUIDE.md](doc/DEFENSE_GUIDE.md) | 安全加固说明（密钥管理/权限矩阵/鉴权链路） |

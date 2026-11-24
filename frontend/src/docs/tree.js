@@ -46,11 +46,11 @@ export const categories = [
     description: '遇到问题时先查这里：现象、原因、处理步骤、验证方法。',
     pages: [
       { slug: 'login-account', title: '登录与账号', filePath: '/docs/faq/login-account.md', description: '忘记密码、账号被禁用、登录被限流' },
-      { slug: 'messages-not-arriving', title: '收不到 QQ 消息', filePath: '/docs/faq/messages-not-arriving.md', description: 'NapCat 掉线是最常见原因' },
+      { slug: 'messages-not-arriving', title: '收不到 QQ 消息', filePath: '/docs/faq/messages-not-arriving.md', description: 'IM 渠道掉线（NapCat / SnowLuma）是最常见原因' },
       { slug: 'media-fail', title: '媒体存不下来', filePath: '/docs/faq/media-fail.md', description: '图片/视频/语音下载失败与过期占位' },
       { slug: 'ai-summary-issues', title: 'AI 摘要为空', filePath: '/docs/faq/ai-summary-issues.md', description: '摘要按需生成、AstrBot 未运行等' },
       { slug: 'credits-issues', title: '积分与扣费疑问', filePath: '/docs/faq/credits-issues.md', description: '积分去向、签到加成、积分不足与调账' },
-      { slug: 'components', title: '组件启动失败', filePath: '/docs/faq/components.md', description: 'NapCat / AstrBot / GPT-SoVITS / MQ 自检' },
+      { slug: 'components', title: '组件启动失败', filePath: '/docs/faq/components.md', description: 'IM 渠道 / AstrBot / GPT-SoVITS / MQ 自检' },
       { slug: 'admin-orders', title: '订单与后台疑问', filePath: '/docs/faq/admin-orders.md', description: '订单状态、补单退款、筛选残留等问题' }
     ]
   },

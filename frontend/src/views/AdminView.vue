@@ -13,7 +13,7 @@
         <button
           class="health-pill"
           :class="'health-' + healthLevel"
-          :title="`AstrBot ${health.astrbot ? '在线' : '离线'} · NapCat ${health.napcat ? '在线' : '离线'} · GPT-SoVITS ${health.gptsovits ? '在线' : '离线'}`"
+          :title="`AstrBot ${health.astrbot ? '在线' : '离线'} · IM 渠道 ${health.napcat ? '在线' : '离线'} · GPT-SoVITS ${health.gptsovits ? '在线' : '离线'}`"
           @click="setActiveTab('components')"
         >
           <span class="health-dot"></span>

@@ -15,7 +15,11 @@ updated: 2026-09-16
 | 消息队列 | Spring AMQP + RabbitMQ 3.12 | `config/RabbitMQConfig.java` |
 | 安全 / 实时推送 | Spring Security + JJWT 0.12.3（HttpOnly Cookie）· Spring WebSocket | `config/SecurityConfig.java`、`websocket/` |
 | 前端 | Vue 3.5 · Vue Router 4 · Vite 8 · ECharts 6 | `frontend/package.json` |
-| 外部组件 | NapCat(OneBot 11) 6100/6099 · AstrBot 6185 · GPT-SoVITS 8000 · MinIO 可选 | `application.yml` |
+| 外部组件 | NapCat(OneBot 11) 6100/6099 · SnowLuma(OneBot 11) 3000/3001/5099 · 官方 Bot OpenAPI · AstrBot 6185 · GPT-SoVITS 8000 · MinIO 可选 | `application.yml` |
+
+## 渠道能力位与前端显隐
+
+后端 `/api/system/im/status` 返回 15 位 `capabilities`；前端按位决定附件、表情、戳一戳、合并转发等入口是否显示，避免「按钮在、点了报错」。语义：`true` = 当前代码已接线且该渠道支持，协议支持但未实现的保持 `false`。
 
 ## 整体拓扑
 

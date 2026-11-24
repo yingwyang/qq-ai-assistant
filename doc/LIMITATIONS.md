@@ -1,9 +1,26 @@
-# 严重缺点与风险清单（2026-11-24）
+# 严重缺点与风险清单（2026-11-25）
 
 > 面向答辩与后续迭代：只列**已核实**的问题，每条给出代码位置、影响、缓解建议与「答辩口径」。
 > 规模基线：后端 229 个 Java 文件 / 约 4.1 万行；前端 45 个 Vue + 35 个 JS；后端测试 402 项全绿（2026-11-23）。
 
-## 〇、2026-11-24 已修复
+## 〇、2026-11-24 / 11-25 已修复
+
+**渠道能力补齐（11-25）**
+
+- **撤回同步**：`notice.group_recall` → `messages.recalled/recalled_at` 软标记 → WS `message_recalled`，前端显示「该消息已被撤回」；NapCat / SnowLuma 实测，官方无此事件。
+- **私聊**：会话 id `private_<对方QQ>`，文本/图片/语音/文件全部支持；图片存 `/images/image/private_<QQ>/`，语音转 mp3；官方渠道无 QQ 号，不支持。
+- **群文件发送 / 私聊发文件**：`send-media` → `upload_group_file` / `upload_private_file`；官方不支持，附件按钮按能力位隐藏。
+- **合并转发发送**：多选 ≤20 条 → `send_group_forward_msg`；媒体转占位文本。
+- **表情回应**：`set_msg_emoji_like` 出站 + `group_msg_emoji_like` 入站；只存按 emoji 的聚合计数。
+- **戳一戳**：`send_group_poke`（SnowLuma 回退 `group_poke`）出站；入站 notify/poke 走 WS 提示。
+- **能力位语义收紧**：`Capabilities` 15 位，true 必须等于「代码已接线且渠道支持」，未实现一律 false，前端据此显隐按钮。
+
+**渠道侧剩余限制（11-25）**
+
+- 表情回应只存聚合计数，无法展示「谁贴的」（notice 不带用户身份）。
+- 私聊会话需先收到对方消息才会出现在侧边栏，没有「新建私聊」入口。
+- 私聊媒体为同步下载（群聊走 RabbitMQ 异步），私聊量大时需改造。
+- 官方渠道不支持撤回/私聊/文件/合并转发/表情/戳一戳，前端已按能力位隐藏而非报错。
 
 - **AppSecret 静态加密**：新增 `security/SecretCipher`（AES-GCM，密文前缀 `enc:v1:`），保存即加密、读取即解密，启动时 `OfficialSecretMigration` 把历史明文就地加密（实测加密 1 条，接口掩码仍为明文前后 4 位）。
 - **JWT 黑名单持久化**：新增 `token_blacklist` 表，登出写库，启动时载入内存；实测「登出 401 → 重启后仍 401」，日志 `JWT 黑名单已从数据库恢复 1 条`。

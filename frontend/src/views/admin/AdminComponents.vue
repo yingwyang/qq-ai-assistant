@@ -1,6 +1,6 @@
 <template>
   <div class="tab-panel admin-components">
-    <AdminPageHeader title="组件控制" subtitle="AstrBot / NapCat / GPT-SoVITS 的启停与状态">
+    <AdminPageHeader title="组件控制" subtitle="AstrBot / QQ 渠道（NapCat / SnowLuma）/ GPT-SoVITS 的启停与状态">
       <template #meta>
         <span class="page-header-meta">状态更新于 {{ lastStatusAt || '—' }}</span>
       </template>
