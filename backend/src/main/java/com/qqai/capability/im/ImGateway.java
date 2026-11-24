@@ -34,6 +34,9 @@ public interface ImGateway {
     /** 给消息贴/取消表情回应（OneBot set_msg_emoji_like）；官方渠道返回 false。 */
     boolean setMessageReaction(String messageId, String emojiId, boolean set);
 
+    /** 群内戳一戳（OneBot send_group_poke / group_poke）；官方渠道返回 false。 */
+    boolean sendGroupPoke(String groupId, String userId);
+
     ImUploadResult uploadGroupFile(String groupId, String filePath, String fileName);
 
     /** 私聊发文件（OneBot upload_private_file）；官方渠道返回失败。 */

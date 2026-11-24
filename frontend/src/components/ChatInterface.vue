@@ -280,6 +280,9 @@
                 <button v-if="capabilities.reaction" class="msg-action-btn" title="贴一个 QQ 表情" @click="openReactionPicker(message)">
                   <Icon name="star" :size="12" /> 表情
                 </button>
+                <button v-if="capabilities.poke" class="msg-action-btn" title="戳一戳这个成员" @click="pokeUser(message)">
+                  <Icon name="user" :size="12" /> 戳一戳
+                </button>
                 <button class="msg-action-btn" title="回复这条消息（发送身份：机器人）" @click="startReply(message)">
                   <Icon name="back" :size="12" /> 回复
                 </button>
@@ -344,6 +347,9 @@
               <div class="msg-actions" @click.stop>
                 <button v-if="capabilities.reaction" class="msg-action-btn" title="贴一个 QQ 表情" @click="openReactionPicker(message)">
                   <Icon name="star" :size="12" /> 表情
+                </button>
+                <button v-if="capabilities.poke" class="msg-action-btn" title="戳一戳这个成员" @click="pokeUser(message)">
+                  <Icon name="user" :size="12" /> 戳一戳
                 </button>
                 <button class="msg-action-btn" title="回复这条消息（发送身份：机器人）" @click="startReply(message)">
                   <Icon name="back" :size="12" /> 回复
@@ -955,6 +961,18 @@ export default {
       if (target) toggleReaction(target, emojiId, true);
     };
 
+    /** 群内戳一戳 */
+    const pokeUser = async (message) => {
+      const target = message?.userQq;
+      if (!target) return;
+      try {
+        await messageApi.sendPoke(groupId.value, String(target));
+        showToast('已戳一戳', 'success');
+      } catch (e) {
+        showToast(e?.message || '戳一戳失败', 'error');
+      }
+    };
+
     // 渠道能力：fileSend=false（如官方机器人）时不显示附件入口，避免“按钮在、点了报错”
     const capabilities = ref({});
     const canSendFile = computed(() => capabilities.value?.fileSend === true);
@@ -1474,6 +1492,15 @@ export default {
     };
 
     const handleWebSocketMessage = (data) => {
+      // 戳一戳通知：只提示，不落库
+      if (data?.type === 'message_poke') {
+        if (data.groupId === groupId.value) {
+          const from = qqNicknameMap.value?.[data.fromQq] || data.fromQq || '有人';
+          const to = qqNicknameMap.value?.[data.targetQq] || data.targetQq || '某人';
+          showToast(`${from} 拍了拍 ${to}`, 'info');
+        }
+        return;
+      }
       // 表情回应事件：只带 db id 与汇总，不受“当前选中 QQ”过滤
       if (data?.type === 'message_reaction') {
         if (data.groupId === groupId.value) {
@@ -1941,6 +1968,7 @@ export default {
       reactionChar,
       openReactionPicker,
       pickReaction,
+      pokeUser,
       toggleReaction,
       selectedMessagesData,
       quickSelectCount,

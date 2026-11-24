@@ -1448,6 +1448,51 @@ public class NapCatService {
      * @param localFilePath 本地绝对路径
      * @param fileName      群文件里展示的文件名（通常为原始文件名）
      */
+    /**
+     * 群内戳一戳。NapCat 用 {@code send_group_poke}；SnowLuma 只实现了 {@code group_poke}，
+     * 所以先试标准动作，遇到 unknown action 再回退。
+     */
+    public boolean sendGroupPoke(String groupId, String userId) {
+        if (groupId == null || groupId.isBlank() || userId == null || userId.isBlank()) return false;
+        String baseUrl = onebotApiUrl != null && !onebotApiUrl.isBlank() ? onebotApiUrl : napcatApiUrl;
+        for (String action : new String[]{"send_group_poke", "group_poke"}) {
+            HttpPost httpPost = new HttpPost(baseUrl + "/" + action);
+            httpPost.setHeader("Content-Type", "application/json");
+            httpPost.setHeader("Authorization", "Bearer " + napcatToken);
+            httpPost.setHeader("token", napcatToken);
+            ObjectNode body = objectMapper.createObjectNode();
+            try {
+                body.put("group_id", Long.parseLong(groupId));
+            } catch (NumberFormatException e) {
+                body.put("group_id", groupId);
+            }
+            body.put("user_id", userId);
+            try {
+                httpPost.setEntity(new StringEntity(body.toString(), java.nio.charset.StandardCharsets.UTF_8));
+                try (CloseableHttpResponse response = httpClient.execute(httpPost)) {
+                    String respBody = new String(response.getEntity().getContent().readAllBytes(),
+                            java.nio.charset.StandardCharsets.UTF_8);
+                    JsonNode json = objectMapper.readTree(respBody);
+                    int retcode = json.path("retcode").asInt(-1);
+                    String wording = json.path("wording").asText("");
+                    if (retcode == 0) {
+                        return true;
+                    }
+                    boolean unknownAction = retcode == 1404 || wording.contains("unknown action");
+                    if (!unknownAction) {
+                        log.warn("戳一戳失败 groupId={} userId={} action={} retcode={} wording={}",
+                                groupId, userId, action, retcode, wording);
+                        return false;
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("戳一戳异常 action={}: {}", action, e.getMessage());
+                return false;
+            }
+        }
+        return false;
+    }
+
     /** 私聊发文件（OneBot {@code upload_private_file}）。 */
     public UploadGroupFileResult uploadPrivateFile(String qq, String localFilePath, String fileName) {
         if (qq == null || qq.isBlank() || localFilePath == null || localFilePath.isBlank()) {

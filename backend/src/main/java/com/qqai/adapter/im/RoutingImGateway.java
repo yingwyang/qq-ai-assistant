@@ -62,6 +62,11 @@ public class RoutingImGateway implements ImGateway {
     }
 
     @Override
+    public boolean sendGroupPoke(String groupId, String userId) {
+        return delegate().sendGroupPoke(groupId, userId);
+    }
+
+    @Override
     public boolean setMessageReaction(String messageId, String emojiId, boolean set) {
         return delegate().setMessageReaction(messageId, emojiId, set);
     }

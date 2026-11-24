@@ -128,6 +128,7 @@ class ImChannelServiceTest {
         assertTrue(c.recall());
         assertTrue(c.forwardSend());
         assertTrue(c.reaction());
+        assertTrue(c.poke());
     }
 
     @Test
@@ -140,6 +141,7 @@ class ImChannelServiceTest {
         assertFalse(c.recall());
         assertFalse(c.forwardSend());
         assertFalse(c.reaction());
+        assertFalse(c.poke());
         assertEquals("openid", c.identityType());
     }
 

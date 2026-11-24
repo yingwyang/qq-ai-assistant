@@ -542,6 +542,40 @@ public class GroupController {
     }
 
     /**
+     * 群内戳一戳：{@code POST /api/groups/{groupId}/poke}，body {@code {"userQq":"123"}}。
+     * 与发送共用 10 次/分限流；官方渠道直接 503。
+     */
+    @PostMapping("/{groupId}/poke")
+    public ResponseEntity<ApiResponse<?>> pokeMember(
+            @PathVariable String groupId,
+            @RequestBody(required = false) Map<String, Object> body) {
+
+        ResponseEntity<ApiResponse<?>> denied = checkGroupAccess(groupId);
+        if (denied != null) return denied;
+        String userQq = body == null ? "" : String.valueOf(body.getOrDefault("userQq", "")).trim();
+        if (userQq.isBlank() || !userQq.chars().allMatch(Character::isDigit)) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(400, "被戳的 QQ 不合法"));
+        }
+        Long uid = securityHelper.getCurrentUserId();
+        if (!rateLimiterService.isAllowed("poke:" + uid, 10, 1)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(ApiResponse.error(429, "操作过于频繁，请稍后再试（每分钟最多 10 次）"));
+        }
+        boolean ok = imGateway.sendGroupPoke(groupId, userQq);
+        auditLogService.log(securityHelper.getCurrentUsername(), "GROUP_POKE", "group:" + groupId,
+                ok ? "SUCCESS" : "FAIL", "戳一戳 target=" + userQq);
+        if (!ok) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(ApiResponse.error(503, "当前渠道不支持戳一戳或操作失败"));
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("poked", true);
+        data.put("groupId", groupId);
+        data.put("userQq", userQq);
+        return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    /**
      * 给某条消息贴/取消 QQ 表情：{@code POST /api/groups/{groupId}/messages/{messageDbId}/reaction}。
      *
      * <p>body：{@code {"emojiId":"128077","set":true}}。先调 OneBot {@code set_msg_emoji_like}，

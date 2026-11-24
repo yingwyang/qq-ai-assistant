@@ -74,6 +74,22 @@ public class RootWebhookController {
      */
     private void handleNotice(ObjectNode json) {
         String noticeType = json.path("notice_type").asText("");
+        if ("notify".equals(noticeType) && "poke".equals(json.path("sub_type").asText(""))) {
+            String groupId = json.path("group_id").asText("");
+            if (!groupId.isBlank()) {
+                try {
+                    java.util.Map<String, Object> event = new java.util.LinkedHashMap<>();
+                    event.put("type", "message_poke");
+                    event.put("groupId", groupId);
+                    event.put("fromQq", json.path("user_id").asText(""));
+                    event.put("targetQq", json.path("target_id").asText(""));
+                    frontendWebSocketHandler.broadcastToGroup(groupId, objectMapper.writeValueAsString(event));
+                } catch (Exception e) {
+                    log.warn("广播戳一戳失败: {}", e.getMessage());
+                }
+            }
+            return;
+        }
         if ("group_msg_emoji_like".equals(noticeType)) {
             handleEmojiLikeNotice(json);
             return;

@@ -126,6 +126,7 @@ Token 与后台「Webhook Token」一致；否则后端会按 fail-closed 直接
 | fileSend | ✅ | ✅ | ❌ | 群聊 `upload_group_file`，私聊 `upload_private_file`；附件按钮按能力位显隐 |
 | forwardSend | ✅ | ✅ | ❌ | 多选消息 → `send_group_forward_msg`，最多 20 条 |
 | reaction | ✅ | ✅ | ❌ | OneBot `set_msg_emoji_like`；文字气泡 hover「表情」；只存聚合计数 |
+| poke | ✅ | ✅ | ❌ | 出站 `send_group_poke`（SnowLuma 回退 `group_poke`）；入站 notify/poke → WS 提示 |
 
 ## 3. 启动行为
 

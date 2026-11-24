@@ -101,6 +101,11 @@ public class OfficialImAdapter implements ImGateway {
     }
 
     @Override
+    public boolean sendGroupPoke(String groupId, String userId) {
+        return false;  // 官方 OpenAPI 无戳一戳
+    }
+
+    @Override
     public boolean setMessageReaction(String messageId, String emojiId, boolean set) {
         return false;  // 官方 OpenAPI 无表情回应接口
     }

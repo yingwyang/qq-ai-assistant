@@ -399,6 +399,12 @@ export const messageApi = {
     if (Array.isArray(params.atQqs) && params.atQqs.length) formData.append('atQqs', params.atQqs.join(','));
     return uploadRequest(`/groups/${encodeURIComponent(groupId)}/send-media`, formData);
   },
+  // 群内戳一戳
+  sendPoke: (groupId, userQq) =>
+    request(`/groups/${encodeURIComponent(groupId)}/poke`, {
+      method: 'POST',
+      body: JSON.stringify({ userQq })
+    }),
   // 表情回应：set=true 贴，false 取消
   setMessageReaction: (groupId, messageDbId, emojiId, set) =>
     request(`/groups/${encodeURIComponent(groupId)}/messages/${messageDbId}/reaction`, {
