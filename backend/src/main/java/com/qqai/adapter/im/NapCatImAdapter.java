@@ -67,6 +67,11 @@ public class NapCatImAdapter implements ImGateway {
     }
 
     @Override
+    public boolean setMessageReaction(String messageId, String emojiId, boolean set) {
+        return napCatService.setMessageEmojiLike(messageId, emojiId, set);
+    }
+
+    @Override
     public ImSendResult sendGroupForward(String groupId, ArrayNode nodes) {
         NapCatService.SendGroupMessageResult result = napCatService.sendGroupForward(groupId, nodes);
         return toResult(result);

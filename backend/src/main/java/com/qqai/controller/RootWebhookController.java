@@ -65,12 +65,19 @@ public class RootWebhookController {
     @Autowired
     private com.qqai.service.MediaDownloadService mediaDownloadService;
 
+    @Autowired
+    private com.qqai.service.MessageReactionService reactionService;
+
     /**
      * 处理 notice 事件。目前只接 `group_recall`（撤回）。
      * 官方机器人没有撤回事件，走不到这里；NapCat / SnowLuma 共用 OneBot 形状。
      */
     private void handleNotice(ObjectNode json) {
         String noticeType = json.path("notice_type").asText("");
+        if ("group_msg_emoji_like".equals(noticeType)) {
+            handleEmojiLikeNotice(json);
+            return;
+        }
         if (!"group_recall".equals(noticeType)) {
             return;
         }
@@ -357,6 +364,49 @@ public class RootWebhookController {
             });
         } catch (Exception e) {
             log.debug("保存私聊会话信息失败: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 入站表情回应：OneBot 扩展 notice `group_msg_emoji_like`。
+     * 只给聚合数量（不知道具体是谁），所以按 emoji 覆盖计数。
+     */
+    private void handleEmojiLikeNotice(ObjectNode json) {
+        String groupId = json.path("group_id").asText("");
+        String messageId = json.path("message_id").asText("");
+        if (groupId.isBlank() || messageId.isBlank()) return;
+        java.util.Optional<Message> found = messageService.findByGroupIdAndMessageId(groupId, messageId);
+        if (found.isEmpty()) {
+            log.debug("表情回应指向未知消息 groupId={} messageId={}", groupId, messageId);
+            return;
+        }
+        Message m = found.get();
+        boolean touched = false;
+        com.fasterxml.jackson.databind.JsonNode likes = json.path("likes");
+        if (likes.isArray()) {
+            for (com.fasterxml.jackson.databind.JsonNode like : likes) {
+                String emojiId = like.path("emoji_id").asText(like.path("emojiId").asText(""));
+                int count = like.path("count").asInt(1);
+                if (!emojiId.isBlank()) {
+                    reactionService.applyInboundCount(m.getId(), emojiId, count);
+                    touched = true;
+                }
+            }
+        } else if (!json.path("emoji_id").asText("").isBlank()) {
+            reactionService.applyInboundCount(m.getId(), json.path("emoji_id").asText(""),
+                    json.path("count").asInt(1));
+            touched = true;
+        }
+        if (!touched) return;
+        try {
+            java.util.Map<String, Object> event = new java.util.LinkedHashMap<>();
+            event.put("type", "message_reaction");
+            event.put("groupId", groupId);
+            event.put("messageDbId", m.getId());
+            event.put("reactions", reactionService.summary(m.getId()));
+            frontendWebSocketHandler.broadcastToGroup(groupId, objectMapper.writeValueAsString(event));
+        } catch (Exception e) {
+            log.warn("广播入站表情回应失败: {}", e.getMessage());
         }
     }
 

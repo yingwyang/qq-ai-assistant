@@ -276,10 +276,10 @@ public class ImChannelService {
         return switch (currentProvider()) {
             // NapCat：出站私聊/群文件已接线；撤回/合并转发发送/表情回应尚未实现
             case NAPCAT -> new Capabilities(true, false, false, true, false, true, true, true,
-                    true, true, true, true, false, "qq");
-            // SnowLuma：OneBot 同路径，私聊/群文件/撤回/合并转发沿用 NapCatService
+                    true, true, true, true, true, "qq");
+            // SnowLuma：OneBot 同路径，私聊/群文件/撤回/合并转发/表情回应沿用 NapCatService
             case SNOWLUMA -> new Capabilities(false, true, false, true, false, true, true, true,
-                    true, true, true, true, false, "qq");
+                    true, true, true, true, true, "qq");
             // 官方：无撤回事件、无私聊、无群文件发送、无合并转发发送
             case OFFICIAL -> new Capabilities(false, false, true, false, false, true, true, true,
                     false, false, false, false, false, "openid");

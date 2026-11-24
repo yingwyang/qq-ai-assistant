@@ -101,6 +101,11 @@ public class OfficialImAdapter implements ImGateway {
     }
 
     @Override
+    public boolean setMessageReaction(String messageId, String emojiId, boolean set) {
+        return false;  // 官方 OpenAPI 无表情回应接口
+    }
+
+    @Override
     public ImSendResult sendGroupForward(String groupId, com.fasterxml.jackson.databind.node.ArrayNode nodes) {
         return new ImSendResult(false, null, "官方通道不支持合并转发");
     }

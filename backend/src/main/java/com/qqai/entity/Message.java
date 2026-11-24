@@ -110,6 +110,10 @@ public class Message {
 
     private java.time.LocalDateTime recalledAt;  // 撤回时间
 
+    /** 表情回应汇总（不落库，列表接口按需批量回填）：[{emojiId,count}]。 */
+    @jakarta.persistence.Transient
+    private java.util.List<java.util.Map<String, Object>> reactions;
+
     private boolean processed = false;  // 是否已处理
 
     private boolean mediaPending = false;  // 媒体是否待异步下载/转码（true=前端应显示加载占位符）
@@ -260,6 +264,9 @@ public class Message {
 
     public java.time.LocalDateTime getRecalledAt() { return recalledAt; }
     public void setRecalledAt(java.time.LocalDateTime recalledAt) { this.recalledAt = recalledAt; }
+
+    public java.util.List<java.util.Map<String, Object>> getReactions() { return reactions; }
+    public void setReactions(java.util.List<java.util.Map<String, Object>> reactions) { this.reactions = reactions; }
     
     public boolean isProcessed() { return processed; }
     public void setProcessed(boolean processed) { this.processed = processed; }

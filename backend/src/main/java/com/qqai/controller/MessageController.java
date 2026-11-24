@@ -57,6 +57,9 @@ public class MessageController {
     private SecurityHelper securityHelper;
 
     @Autowired
+    private com.qqai.service.MessageReactionService reactionService;
+
+    @Autowired
     private AuditLogService auditLogService;
 
     @Autowired
@@ -258,7 +261,18 @@ public class MessageController {
         } else {
             messages = messageService.getRecentMessages(groupId, userQqList, fetch);
         }
+        enrichReactions(messages);
         return ResponseEntity.ok(ApiResponse.success(messages));
+    }
+
+    /** 给一页消息批量回填表情回应（一条 SQL，避免 N+1）。 */
+    private void enrichReactions(List<Message> messages) {
+        if (messages == null || messages.isEmpty()) return;
+        List<Long> ids = messages.stream().map(Message::getId).filter(java.util.Objects::nonNull).toList();
+        Map<Long, List<Map<String, Object>>> map = reactionService.summaryFor(ids);
+        for (Message m : messages) {
+            m.setReactions(map.getOrDefault(m.getId(), List.of()));
+        }
     }
 
     @GetMapping("/group/{groupId}/paged")
@@ -301,6 +315,8 @@ public class MessageController {
             total = messageService.countMessagesByGroupIdAndUserQqList(groupId, userQqList);
         }
 
+        enrichReactions(messages);
+
         Map<String, Object> response = new HashMap<>();
         response.put("messages", messages);
         response.put("total", total);
@@ -342,6 +358,7 @@ public class MessageController {
         } else {
             messages = messageService.getMessagesSinceId(groupId, userQqList, afterId);
         }
+        enrichReactions(messages);
         return ResponseEntity.ok(ApiResponse.success(messages));
     }
 

@@ -31,6 +31,9 @@ public interface ImGateway {
     /** 发送合并转发（OneBot send_group_forward_msg）；不支持该能力的渠道返回 success=false。 */
     ImSendResult sendGroupForward(String groupId, ArrayNode nodes);
 
+    /** 给消息贴/取消表情回应（OneBot set_msg_emoji_like）；官方渠道返回 false。 */
+    boolean setMessageReaction(String messageId, String emojiId, boolean set);
+
     ImUploadResult uploadGroupFile(String groupId, String filePath, String fileName);
 
     ArrayNode getGroupMemberList(String groupId, boolean noCache) throws Exception;

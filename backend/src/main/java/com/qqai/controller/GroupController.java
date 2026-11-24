@@ -94,6 +94,16 @@ public class GroupController {
     @Autowired
     private com.qqai.service.MessageService messageService;
 
+    /** 表情回应汇总 */
+    @Autowired
+    private com.qqai.service.MessageReactionService reactionService;
+
+    @Autowired
+    private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+
+    @Autowired
+    private com.qqai.websocket.FrontendMessageWebSocketHandler frontendWebSocketHandler;
+
     /**
      * 查询群类型 + 推荐分析类型
      */
@@ -528,6 +538,73 @@ public class GroupController {
         auditLogService.log(username, "GROUP_SEND", "group:" + groupId, "SUCCESS",
                 "发送 " + text.length() + " 字：[" + preview + "]" + buildSegmentDetail(segmentTypes, atQqs.size())
                         + ", napcatMessageId=" + sendResult.messageId());
+        return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    /**
+     * 给某条消息贴/取消 QQ 表情：{@code POST /api/groups/{groupId}/messages/{messageDbId}/reaction}。
+     *
+     * <p>body：{@code {"emojiId":"128077","set":true}}。先调 OneBot {@code set_msg_emoji_like}，
+     * 成功后再落库并广播 {@code message_reaction}；官方渠道直接 503。</p>
+     */
+    @PostMapping("/{groupId}/messages/{messageDbId}/reaction")
+    public ResponseEntity<ApiResponse<?>> reactToMessage(
+            @PathVariable String groupId,
+            @PathVariable Long messageDbId,
+            @RequestBody(required = false) Map<String, Object> body) {
+
+        ResponseEntity<ApiResponse<?>> denied = checkGroupAccess(groupId);
+        if (denied != null) return denied;
+
+        String emojiId = body == null ? "" : String.valueOf(body.getOrDefault("emojiId", "")).trim();
+        if (emojiId.isBlank() || emojiId.length() > 32 || !emojiId.chars().allMatch(Character::isDigit)) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(400, "表情 id 不合法"));
+        }
+        boolean set = !(body != null && Boolean.FALSE.equals(body.get("set")));
+
+        java.util.Optional<Message> opt = messageService.getMessageById(messageDbId);
+        if (opt.isEmpty() || !groupId.equals(opt.get().getGroupId())) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(400, "消息不存在或不属于该群"));
+        }
+        Message m = opt.get();
+        if (m.isDeleted() || m.isRecalled()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(400, "不能回应已删除或已撤回的消息"));
+        }
+        if (m.getMessageId() == null || m.getMessageId().isBlank()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(400, "该消息缺少 OneBot 消息 id"));
+        }
+
+        String username = securityHelper.getCurrentUsername();
+        Long uid = securityHelper.getCurrentUserId();
+        if (!rateLimiterService.isAllowed("reaction:" + uid, 20, 1)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(ApiResponse.error(429, "操作过于频繁，请稍后再试（每分钟最多 20 次）"));
+        }
+
+        if (!imGateway.setMessageReaction(m.getMessageId(), emojiId, set)) {
+            auditLogService.log(username, "MESSAGE_REACTION", "group:" + groupId, "FAIL", "表情回应失败");
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(ApiResponse.error(503, "当前渠道不支持表情回应或操作失败"));
+        }
+
+        reactionService.toggleSelf(messageDbId, emojiId, m.getSelfQq(), set);
+        java.util.List<java.util.Map<String, Object>> summary = reactionService.summary(messageDbId);
+        try {
+            Map<String, Object> event = new LinkedHashMap<>();
+            event.put("type", "message_reaction");
+            event.put("groupId", groupId);
+            event.put("messageDbId", messageDbId);
+            event.put("reactions", summary);
+            frontendWebSocketHandler.broadcastToGroup(groupId, objectMapper.writeValueAsString(event));
+        } catch (Exception e) {
+            log.warn("广播表情回应失败: {}", e.getMessage());
+        }
+        auditLogService.log(username, "MESSAGE_REACTION", "group:" + groupId, "SUCCESS",
+                (set ? "贴表情 " : "取消表情 ") + emojiId);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("messageDbId", messageDbId);
+        data.put("reactions", summary);
         return ResponseEntity.ok(ApiResponse.success(data));
     }
 

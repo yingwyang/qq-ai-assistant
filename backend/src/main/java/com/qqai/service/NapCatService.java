@@ -1284,6 +1284,41 @@ public class NapCatService {
      *         {@code message_id}（NapCat 未返回时为 null）
      */
     /**
+     * 给消息贴/取消 QQ 表情（OneBot 11 {@code set_msg_emoji_like}）。
+     *
+     * @return true = retcode 0；失败只记日志并返回 false，由调用方决定 HTTP 码
+     */
+    public boolean setMessageEmojiLike(String messageId, String emojiId, boolean set) {
+        if (messageId == null || messageId.isBlank() || emojiId == null || emojiId.isBlank()) return false;
+        String baseUrl = onebotApiUrl != null && !onebotApiUrl.isBlank() ? onebotApiUrl : napcatApiUrl;
+        HttpPost httpPost = new HttpPost(baseUrl + "/set_msg_emoji_like");
+        httpPost.setHeader("Content-Type", "application/json");
+        httpPost.setHeader("Authorization", "Bearer " + napcatToken);
+        httpPost.setHeader("token", napcatToken);
+        ObjectNode body = objectMapper.createObjectNode();
+        try {
+            body.put("message_id", Long.parseLong(messageId));
+            body.put("emoji_id", emojiId);
+            body.put("set", set);
+            httpPost.setEntity(new StringEntity(objectMapper.writeValueAsString(body),
+                    java.nio.charset.StandardCharsets.UTF_8));
+            try (CloseableHttpResponse response = httpClient.execute(httpPost)) {
+                String respBody = new String(response.getEntity().getContent().readAllBytes(),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                JsonNode json = objectMapper.readTree(respBody);
+                int retcode = json.path("retcode").asInt(-1);
+                if (retcode != 0) {
+                    log.warn("set_msg_emoji_like 失败 messageId={} emoji={} retcode={}", messageId, emojiId, retcode);
+                }
+                return retcode == 0;
+            }
+        } catch (Exception e) {
+            log.warn("set_msg_emoji_like 异常 messageId={}: {}", messageId, e.getMessage());
+            return false;
+        }
+    }
+
+    /**
      * 发送合并转发（OneBot 11 {@code send_group_forward_msg}）。
      *
      * @param groupId 目标群

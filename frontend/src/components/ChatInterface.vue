@@ -266,8 +266,20 @@
               </div>
               <!-- 消息内容 -->
               <MessageContent :message="message" :qq-nickname-map="qqNicknameMap" :gallery="chatImageGallery" @navigate-to-message="handleNavigateToMessage" />
+              <div v-if="message.reactions && message.reactions.length" class="msg-reactions">
+                <button
+                  v-for="r in message.reactions"
+                  :key="r.emojiId"
+                  class="msg-reaction-chip"
+                  :title="'取消 ' + reactionChar(r.emojiId)"
+                  @click.stop="toggleReaction(message, r.emojiId, false)"
+                >{{ reactionChar(r.emojiId) }} {{ r.count }}</button>
+              </div>
               <!-- 按需摘要按钮（悬停显示） -->
               <div class="msg-actions" @click.stop>
+                <button v-if="capabilities.reaction" class="msg-action-btn" title="贴一个 QQ 表情" @click="openReactionPicker(message)">
+                  <Icon name="star" :size="12" /> 表情
+                </button>
                 <button class="msg-action-btn" title="回复这条消息（发送身份：机器人）" @click="startReply(message)">
                   <Icon name="back" :size="12" /> 回复
                 </button>
@@ -319,8 +331,20 @@
               </div>
               <!-- 消息内容 -->
               <MessageContent :message="message" :qq-nickname-map="qqNicknameMap" :gallery="chatImageGallery" @navigate-to-message="handleNavigateToMessage" />
+              <div v-if="message.reactions && message.reactions.length" class="msg-reactions">
+                <button
+                  v-for="r in message.reactions"
+                  :key="r.emojiId"
+                  class="msg-reaction-chip"
+                  :title="'取消 ' + reactionChar(r.emojiId)"
+                  @click.stop="toggleReaction(message, r.emojiId, false)"
+                >{{ reactionChar(r.emojiId) }} {{ r.count }}</button>
+              </div>
               <!-- 按需摘要按钮（悬停显示） -->
               <div class="msg-actions" @click.stop>
+                <button v-if="capabilities.reaction" class="msg-action-btn" title="贴一个 QQ 表情" @click="openReactionPicker(message)">
+                  <Icon name="star" :size="12" /> 表情
+                </button>
                 <button class="msg-action-btn" title="回复这条消息（发送身份：机器人）" @click="startReply(message)">
                   <Icon name="back" :size="12" /> 回复
                 </button>
@@ -342,6 +366,19 @@
     </div>
 
     <!-- 推送日报确认弹窗（手动触发，发送前展示原文） -->
+    <!-- 表情回应选择器 -->
+    <div v-if="reactionTarget" class="reaction-mask" @click.self="reactionTarget = null">
+      <div class="reaction-panel">
+        <div class="reaction-title">贴一个 QQ 表情</div>
+        <div class="reaction-grid">
+          <button v-for="e in REACTION_EMOJIS" :key="e.id" class="reaction-item" @click="pickReaction(e.id)">
+            {{ e.char }}
+          </button>
+        </div>
+        <button class="reaction-cancel" @click="reactionTarget = null">取消</button>
+      </div>
+    </div>
+
     <div v-if="pushConfirmOpen" class="push-confirm-mask" @click.self="pushConfirmOpen = false">
       <div class="push-confirm">
         <div class="push-confirm-title">推送到 QQ 群</div>
@@ -883,6 +920,41 @@ export default {
       }
     };
 
+    // ===== 表情回应 =====
+    // QQ 表情 id（set_msg_emoji_like 用），先用一小张固定表，实测能显示再扩
+    const REACTION_EMOJIS = [
+      { id: '128077', char: '👍' },
+      { id: '128514', char: '😂' },
+      { id: '128536', char: '😍' },
+      { id: '128561', char: '😱' },
+      { id: '128557', char: '😭' },
+      { id: '128545', char: '😡' },
+      { id: '128527', char: '😏' },
+      { id: '128591', char: '🙏' },
+    ];
+    const reactionTarget = ref(null);
+    const reactionChar = (id) => (REACTION_EMOJIS.find(e => e.id === String(id))?.char || '🙂');
+    const openReactionPicker = (message) => {
+      if (!capabilities.value.reaction) {
+        showToast('当前渠道不支持表情回应', 'warning');
+        return;
+      }
+      reactionTarget.value = message;
+    };
+    const toggleReaction = async (message, emojiId, set) => {
+      try {
+        const res = await messageApi.setMessageReaction(groupId.value, message.id, emojiId, set);
+        message.reactions = res?.reactions || [];
+      } catch (e) {
+        showToast(e?.message || '表情回应失败', 'error');
+      }
+    };
+    const pickReaction = (emojiId) => {
+      const target = reactionTarget.value;
+      reactionTarget.value = null;
+      if (target) toggleReaction(target, emojiId, true);
+    };
+
     // 渠道能力：fileSend=false（如官方机器人）时不显示附件入口，避免“按钮在、点了报错”
     const capabilities = ref({});
     const canSendFile = computed(() => {
@@ -1405,6 +1477,14 @@ export default {
     };
 
     const handleWebSocketMessage = (data) => {
+      // 表情回应事件：只带 db id 与汇总，不受“当前选中 QQ”过滤
+      if (data?.type === 'message_reaction') {
+        if (data.groupId === groupId.value) {
+          const target = messages.value.find(m => m.id === data.messageDbId);
+          if (target) target.reactions = data.reactions || [];
+        }
+        return;
+      }
       // 撤回事件没有 message 载荷，且不受“当前选中 QQ”过滤
       if (data?.type === 'message_recalled') {
         if (data.groupId === groupId.value) markMessageRecalled(data.messageId);
@@ -1859,6 +1939,12 @@ export default {
       isMultiSelect,
       selectedMessages,
       forwardSelected,
+      REACTION_EMOJIS,
+      reactionTarget,
+      reactionChar,
+      openReactionPicker,
+      pickReaction,
+      toggleReaction,
       selectedMessagesData,
       quickSelectCount,
       toggleSelectionMode,
@@ -3059,4 +3145,14 @@ export default {
 .analysis-picker-input::placeholder {
   color: #bbb;
 }
+
+.msg-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.msg-reaction-chip { border: 1px solid var(--border-color, #e5e5e5); background: var(--bg-secondary, #f7f7f7); border-radius: 10px; padding: 1px 7px; font-size: 12px; cursor: pointer; }
+.reaction-mask { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; z-index: 1200; }
+.reaction-panel { background: var(--bg-primary, #fff); border-radius: 12px; padding: 16px; width: 300px; box-shadow: 0 12px 32px rgba(0,0,0,.2); }
+.reaction-title { font-size: 14px; margin-bottom: 10px; color: var(--text-primary, #333); }
+.reaction-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.reaction-item { font-size: 22px; padding: 6px 0; border: 1px solid var(--border-color, #eee); border-radius: 8px; background: transparent; cursor: pointer; }
+.reaction-item:hover { background: var(--bg-secondary, #f2f2f2); }
+.reaction-cancel { margin-top: 12px; width: 100%; padding: 6px; border-radius: 8px; border: 1px solid var(--border-color, #eee); background: transparent; cursor: pointer; }
 </style>
