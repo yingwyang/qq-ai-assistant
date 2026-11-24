@@ -62,6 +62,9 @@ public class RootWebhookController {
     @Autowired
     private com.qqai.websocket.FrontendMessageWebSocketHandler frontendWebSocketHandler;
 
+    @Autowired
+    private com.qqai.service.MediaDownloadService mediaDownloadService;
+
     /**
      * 处理 notice 事件。目前只接 `group_recall`（撤回）。
      * 官方机器人没有撤回事件，走不到这里；NapCat / SnowLuma 共用 OneBot 形状。
@@ -299,6 +302,29 @@ public class RootWebhookController {
         boolean isSelf = "message_sent".equals(postType);
 
         String content = privateContent(json);
+        Message.MessageType msgType = Message.MessageType.TEXT;
+
+        // 私聊媒体：与群聊共用同一个下载/转码服务（同步下载，失败退回占位）
+        String imageUrl = privateMediaUrl(json, "image");
+        String voiceUrl = privateMediaUrl(json, "record");
+        if (imageUrl != null) {
+            String local = mediaDownloadService.downloadDirectUrlToLocal(imageUrl, gid, "image", "jpg");
+            if (local != null) {
+                content = local;
+                msgType = Message.MessageType.IMAGE;
+            } else {
+                content = "[图片]";
+            }
+        } else if (voiceUrl != null) {
+            String local = mediaDownloadService.downloadDirectUrlToLocal(voiceUrl, gid, "voice", "amr");
+            String mp3 = local == null ? null : mediaDownloadService.convertVoiceToMp3OnDemand(local);
+            if (mp3 != null) {
+                content = mp3;
+                msgType = Message.MessageType.VOICE;
+            } else {
+                content = "[语音]";
+            }
+        }
         if (content.isBlank()) content = "[空消息]";
 
         Message m = new Message();
@@ -311,7 +337,7 @@ public class RootWebhookController {
         m.setSelfQq(selfQq);
         m.setSelfMessage(isSelf);
         m.setContent(content);
-        m.setMessageType(Message.MessageType.TEXT);
+        m.setMessageType(msgType);
         long ts = json.path("time").asLong(0);
         if (ts > 0) {
             m.setRawMsgTime(ts);
@@ -334,7 +360,23 @@ public class RootWebhookController {
         }
     }
 
-    /** 把 OneBot 私聊消息转成项目既有 CQ 文本（图片/语音先给占位）。 */
+    /** 取私聊消息里第一张图片 / 第一条语音的 URL（优先 url，其次 file）。 */
+    private String privateMediaUrl(ObjectNode json, String segType) {
+        com.fasterxml.jackson.databind.JsonNode msg = json.path("message");
+        if (!msg.isArray()) return null;
+        for (com.fasterxml.jackson.databind.JsonNode seg : msg) {
+            if (!segType.equals(seg.path("type").asText(""))) continue;
+            com.fasterxml.jackson.databind.JsonNode data = seg.path("data");
+            String url = data.path("url").asText("");
+            if (url.isBlank()) url = data.path("file").asText("");
+            if (!url.isBlank() && (url.startsWith("http://") || url.startsWith("https://"))) {
+                return url;
+            }
+        }
+        return null;
+    }
+
+    /** 把 OneBot 私聊消息转成项目既有 CQ 文本（媒体由调用方另行下载）。 */
     private String privateContent(ObjectNode json) {
         String raw = json.path("raw_message").asText("");
         if (!raw.isBlank()) return raw.trim();
