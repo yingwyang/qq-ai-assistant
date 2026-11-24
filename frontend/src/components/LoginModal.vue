@@ -183,8 +183,12 @@ export default {
       } catch (error) {
         logger.error('获取接入入口失败:', error);
         qrCodeError.value = true;
-        // 回退 NapCat 旧入口，避免后端升级期间完全不可用
-        qrCode.value = `http://localhost:8081/api/system/napcat/qrcode-image?timestamp=${Date.now()}`;
+        // 只有 NapCat 渠道才回退旧二维码入口；SnowLuma/官方渠道没有这个接口
+        if (admission.value?.provider === 'napcat' || !admission.value?.provider) {
+          qrCode.value = `http://localhost:8081/api/system/napcat/qrcode-image?timestamp=${Date.now()}`;
+        } else {
+          qrCode.value = '';
+        }
       }
     };
 

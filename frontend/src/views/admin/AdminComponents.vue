@@ -86,7 +86,8 @@
       </div>
     </div>
 
-    <div class="section-card">
+    <!-- 渠道感知：NapCat 显示二维码，SnowLuma 显示控制台入口，官方显示添加机器人 -->
+    <div v-if="admission.type === 'qr' && admission.provider !== 'official'" class="section-card">
       <div class="section-card-header">
         <h4>NapCat 登录</h4>
         <span class="page-header-meta">WebUI：{{ napCatWebUiUrl || 'http://127.0.0.1:6099/webui' }}</span>
@@ -101,6 +102,31 @@
         <div v-else class="loading-box"><p>获取登录二维码中...</p></div>
       </div>
     </div>
+
+    <div v-else-if="admission.type === 'vnc'" class="section-card">
+      <div class="section-card-header">
+        <h4>{{ admission.title || 'SnowLuma 登录' }}</h4>
+        <span class="page-header-meta">{{ admission.loginState === 'online' ? 'OneBot 在线' : '等待登录' }}</span>
+      </div>
+      <div class="login-area">
+        <p class="channel-hint">{{ admission.instructions }}</p>
+        <a :href="admission.actionUrl" target="_blank" rel="noopener" class="btn-refresh">
+          {{ admission.loginMode === 'webui' ? '打开 SnowLuma 控制台（进程注入）' : '打开 SnowLuma 远程登录' }}
+        </a>
+      </div>
+    </div>
+
+    <div v-else-if="admission.type === 'qr' && admission.provider === 'official'" class="section-card">
+      <div class="section-card-header">
+        <h4>{{ admission.title || '添加官方机器人' }}</h4>
+        <span class="page-header-meta">{{ admission.loginState === 'online' ? '网关在线' : '网关离线' }}</span>
+      </div>
+      <div class="login-area">
+        <p class="channel-hint">{{ admission.instructions }}</p>
+        <img v-if="admission.imageUrl" :src="admission.imageUrl" alt="官方机器人二维码" class="channel-qr" />
+        <a v-if="admission.imageUrl" :href="admission.imageUrl" target="_blank" rel="noopener" class="btn-refresh">打开二维码</a>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -108,7 +134,7 @@
 import { computed, inject, onMounted, ref } from 'vue';
 import Icon from '../../components/Icon.vue';
 import AdminPageHeader from '../../components/admin/AdminPageHeader.vue';
-import { adminApi, astrBotApi } from '../../services/api';
+import { adminApi, astrBotApi, systemApi } from '../../services/api';
 
 export default {
   name: 'AdminComponents',
@@ -175,9 +201,20 @@ export default {
       }
     };
 
+    // 登录卡片要按当前渠道渲染：NapCat=二维码，SnowLuma=控制台/进程注入，官方=添加机器人
+    const admission = ref({});
+    const loadAdmission = async () => {
+      try {
+        admission.value = (await systemApi.getImAdmission()) || {};
+      } catch (e) {
+        admission.value = {};
+      }
+    };
+
     onMounted(() => {
       loadSummaryConfig();
       loadPersonas();
+      loadAdmission();
     });
 
     /** NapCat 的 WebUI 地址是运行时探测出来的，需要走 composable 打开而不是固定 href */
@@ -204,6 +241,8 @@ export default {
       autoLogin: ctrl.autoLogin,
       refreshQrCode: ctrl.refreshQrCode,
       onAutoLoginChange: ctrl.onAutoLoginChange,
+      admission,
+      loadAdmission,
       summaryConfig,
       summaryLoading,
       personas,
@@ -259,5 +298,8 @@ button:disabled { background: #ddd; color: var(--text-muted, #999); cursor: not-
 .persona-note { margin: 4px 0 0 0; font-size: 11.5px; color: var(--text-muted, #999); line-height: 1.5; }
 .restart-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; background: rgba(52, 152, 219, 0.14); color: #2980b9; border-radius: 3px; font-size: 10px; }
 .theme-dark .restart-badge { background: rgba(52, 152, 219, 0.22); color: #64b5f6; }
+.channel-hint { margin: 0 0 12px 0; font-size: 13px; line-height: 1.7; color: var(--text-muted, #888); }
+.channel-qr { display: block; width: 180px; height: 180px; margin: 8px auto 12px; border-radius: 8px; background: #fff; }
+.login-area .btn-refresh { display: inline-block; text-decoration: none; text-align: center; }
 @media (max-width: 1100px) { .component-grid, .component-grid.two-col { grid-template-columns: 1fr; } }
 </style>
