@@ -12,13 +12,13 @@
 | 发送群文本 | ✅ | ✅ | ✅ 被动回复 | |
 | 发送 @ | ✅ | ✅ | ✅ openid | |
 | 图片接收 | ✅ | ✅ | ✅ | SnowLuma 走 `get_file`/URL |
-| 图片发送 | ✅ | ✅（复用 OneBot 段） | ❌ 未实现 | 官方 adapter 拒绝 image 段 |
+| 图片发送 | ✅ | ✅ **2026-11-24 实测**（file:// 段 → 入库本地图片） | ❌ 未实现 | 官方 adapter 拒绝 image 段 |
 | 语音接收 | ✅ | ✅ | ✅ | amr/silk 都会转 mp3（ffmpeg + pysilk） |
-| 语音发送 | ✅ | ✅（复用 OneBot `record`） | ✅ 两步上传 | 官方：files 上传 + msg_type=7 |
+| 语音发送 | ✅ | ✅ **2026-11-24 实测**（wav → amr/silk → 转 mp3 入库） | ✅ 两步上传 | 官方：files 上传 + msg_type=7 |
 | 文件接收 | ✅ | ✅ | ✅ | 落 `/images/file/` |
 | 文件发送 | ⚠️ 仅网页上传媒体 | ⚠️ 同左 | ❌ | 代码无「发任意文件」入口 |
 | 引用消息 | ✅ | ✅ | ✅ | 官方 `msg_elements` 递归 |
-| 合并转发接收 | ✅ | ✅ | ✅ | OneBot `get_forward_msg`；官方扁平摘要回退 |
+| 合并转发接收 | ✅ | ✅ **2026-11-24 实测**（FORWARD + forwardContent 两个节点） | ✅ | OneBot `get_forward_msg`；官方扁平摘要回退 |
 | 合并转发发送 | ❌ | ❌ | ❌ | 无入口 |
 | 撤回同步 | ❌ | ❌ | ❌ | 未处理 `notice.group_recall` |
 | 私聊消息 | ❌ | ❌ | ❌ | `RootWebhookController` 对非 group 直接 return |
@@ -48,6 +48,16 @@
 - **撤回**：没有订阅 `notice` 事件，群里撤回后网页不会同步。
 - **合并转发发送**：只支持接收，没有「把网页消息打包转发」的入口。
 - **历史回捞**：`capabilities.historyBackfill` 对三个渠道都是 false。
+
+## 3.1 2026-11-24 真机验证（SnowLuma）
+
+| 场景 | 做法 | 结果 |
+|---|---|---|
+| 图片发送 | OneBot `send_group_msg` + `image.file=file:///...png` | 成功，入库 `/images/images/<群>/...jpg`，文件落盘 |
+| 语音发送 | `record.file=file:///...wav` | 成功，转码为 `/images/voice/<群>/...mp3` |
+| 合并转发接收 | `send_group_forward_msg` 两个节点（走自己消息回传） | `message_type=FORWARD`，`forwardContent` 含两个节点 |
+
+测试消息均已撤回；SnowLuma 需 `runtime.json` 的 `hookAutoLoad=true` 才能在启动时自动注入已运行的 QQ。
 
 ## 4. 排查提示
 
