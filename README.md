@@ -245,6 +245,7 @@ docker-compose up -d
 | [doc/IM-CHANNEL.md](doc/IM-CHANNEL.md) | IM 渠道接入（NapCat / SnowLuma / QQ 官方机器人能力与限制、15 项能力位） |
 | [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md) | **三渠道能力对照与实测记录**（含撤回/私聊/文件/转发/表情/戳一戳的真机结论） |
 | [doc/OFFICIAL-ADAPTER-PLAN.md](doc/OFFICIAL-ADAPTER-PLAN.md) | 官方机器人适配批次与验收记录 |
+| [doc/DIAGRAMS.md](doc/DIAGRAMS.md) | **架构与数据流图**（系统上下文/DFD/时序/状态机/ER，Mermaid） |
 | [doc/CODE_WIKI.md](doc/CODE_WIKI.md) | 代码百科（包结构/类职责/接口说明） |
 | [doc/DEFENSE_GUIDE.md](doc/DEFENSE_GUIDE.md) | 安全加固说明（密钥管理/权限矩阵/鉴权链路） |
 | [doc/MEDIA_TROUBLESHOOTING.md](doc/MEDIA_TROUBLESHOOTING.md) | **媒体入库排查手册**（图片/语音/视频，含故障复盘与速查表） |

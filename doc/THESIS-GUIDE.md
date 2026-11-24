@@ -107,7 +107,7 @@ QQ 客户端
 ## 7. 两周阅读计划
 
 **第 1 周：跑通 + 主链路**
-- D1：`README` + 启动前后端 + 登录后台，画一张自己的架构图。
+- D1：`README` + 启动前后端 + 登录后台，对照 `doc/DIAGRAMS.md` 的图 1/图 2 画一张自己的架构图。
 - D2：`MessageService` / `MessageRepository` / `Message` 实体，理解分页、未读、去重。
 - D3：`NapCatWebSocketHandler` → `MessageParserService` → `MessageService`，跟一条消息走完。
 - D4：`AstrBotChatAdapter` + `AstrBotController`，跟一次 AI 对话（含 session/计费）。
@@ -119,6 +119,10 @@ QQ 客户端
 - D8：`OfficialReplyService` + `OfficialReplySequencer` + `OfficialTtsService`（msg_id/msg_seq/两步上传）。
 - D9：`SecurityHelper` / `MediaAccessFilter` / `FrontendMessageWebSocketHandler`（两条 ACL + 实时推送）。
 - D10：`doc/LIMITATIONS.md` 逐条自问自答，准备答辩。
+
+## 7.1 图集
+
+架构图、DFD（Level 0/1）、入站/出站/官方时序、官方网关与组件状态机、核心 ER 图都在 [DIAGRAMS.md](DIAGRAMS.md)；讲解顺序见该文件末尾「使用建议」。
 
 ## 8. 可演示清单（现场 5 分钟）
 
