@@ -36,6 +36,9 @@ public interface ImGateway {
 
     ImUploadResult uploadGroupFile(String groupId, String filePath, String fileName);
 
+    /** 私聊发文件（OneBot upload_private_file）；官方渠道返回失败。 */
+    ImUploadResult uploadPrivateFile(String qq, String filePath, String fileName);
+
     ArrayNode getGroupMemberList(String groupId, boolean noCache) throws Exception;
 
     String getStrangerNickname(String qqNumber);

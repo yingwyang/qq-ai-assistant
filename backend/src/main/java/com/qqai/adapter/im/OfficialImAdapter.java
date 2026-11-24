@@ -111,6 +111,11 @@ public class OfficialImAdapter implements ImGateway {
     }
 
     @Override
+    public ImUploadResult uploadPrivateFile(String qq, String filePath, String fileName) {
+        return new ImUploadResult(false, null, "官方通道不支持私聊发文件");
+    }
+
+    @Override
     public ImUploadResult uploadGroupFile(String groupId, String filePath, String fileName) {
         return new ImUploadResult(false, null, "官方通道文件上传尚未接入");
     }

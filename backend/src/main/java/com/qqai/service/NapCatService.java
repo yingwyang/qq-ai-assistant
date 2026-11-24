@@ -1448,6 +1448,54 @@ public class NapCatService {
      * @param localFilePath 本地绝对路径
      * @param fileName      群文件里展示的文件名（通常为原始文件名）
      */
+    /** 私聊发文件（OneBot {@code upload_private_file}）。 */
+    public UploadGroupFileResult uploadPrivateFile(String qq, String localFilePath, String fileName) {
+        if (qq == null || qq.isBlank() || localFilePath == null || localFilePath.isBlank()) {
+            return new UploadGroupFileResult(false, null, null, -1, "QQ 号或文件路径为空");
+        }
+        File file = new File(localFilePath);
+        if (!file.isFile()) {
+            return new UploadGroupFileResult(false, null, null, -1, "本地文件不存在");
+        }
+        String displayName = (fileName == null || fileName.isBlank()) ? file.getName() : fileName;
+        String baseUrl = onebotApiUrl != null && !onebotApiUrl.isBlank() ? onebotApiUrl : napcatApiUrl;
+        HttpPost httpPost = new HttpPost(baseUrl + "/upload_private_file");
+        httpPost.setHeader("Content-Type", "application/json");
+        httpPost.setHeader("Authorization", "Bearer " + napcatToken);
+        httpPost.setHeader("token", napcatToken);
+        ObjectNode body = objectMapper.createObjectNode();
+        try {
+            body.put("user_id", Long.parseLong(qq));
+        } catch (NumberFormatException e) {
+            body.put("user_id", qq);
+        }
+        body.put("file", file.getAbsolutePath());
+        body.put("name", displayName);
+        try {
+            httpPost.setEntity(new StringEntity(body.toString(), java.nio.charset.StandardCharsets.UTF_8));
+            try (CloseableHttpResponse response = httpClient.execute(httpPost)) {
+                int statusCode = response.getCode();
+                String responseStr = new String(response.getEntity().getContent().readAllBytes(),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                JsonNode json = objectMapper.readTree(responseStr);
+                boolean success = "ok".equals(json.path("status").asText());
+                String messageId = extractMessageId(json);
+                if (success) {
+                    log.info("私聊文件上传成功 qq={}, name={}, size={}", qq, displayName, file.length());
+                    return new UploadGroupFileResult(true, messageId, displayName, statusCode, null);
+                }
+                String detail = describeSendFailure(json);
+                if (detail == null) detail = "HTTP " + statusCode;
+                log.warn("私聊文件上传失败 qq={}, name={}, detail={}", qq, displayName, detail);
+                return new UploadGroupFileResult(false, messageId, displayName, statusCode, detail);
+            }
+        } catch (Exception e) {
+            log.error("私聊文件上传异常 qq={}: {}", qq, e.getMessage());
+            return new UploadGroupFileResult(false, null, displayName, 0,
+                    e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+    }
+
     public UploadGroupFileResult uploadGroupFile(String groupId, String localFilePath, String fileName) {
         if (groupId == null || groupId.isBlank() || localFilePath == null || localFilePath.isBlank()) {
             log.warn("上传群文件参数为空: groupId={}, localFilePath={}", groupId, localFilePath);

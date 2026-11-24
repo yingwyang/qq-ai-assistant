@@ -72,6 +72,11 @@ public class RoutingImGateway implements ImGateway {
     }
 
     @Override
+    public ImUploadResult uploadPrivateFile(String qq, String filePath, String fileName) {
+        return delegate().uploadPrivateFile(qq, filePath, fileName);
+    }
+
+    @Override
     public ImUploadResult uploadGroupFile(String groupId, String filePath, String fileName) {
         return delegate().uploadGroupFile(groupId, filePath, fileName);
     }

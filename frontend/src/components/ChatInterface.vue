@@ -957,10 +957,7 @@ export default {
 
     // 渠道能力：fileSend=false（如官方机器人）时不显示附件入口，避免“按钮在、点了报错”
     const capabilities = ref({});
-    const canSendFile = computed(() => {
-      if (groupId.value?.startsWith?.('private_')) return false;
-      return capabilities.value?.fileSend === true;
-    });
+    const canSendFile = computed(() => capabilities.value?.fileSend === true);
     const loadCapabilities = async () => {
       try {
         const st = await systemApi.getImStatus();

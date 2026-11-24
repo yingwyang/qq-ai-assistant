@@ -78,6 +78,13 @@ public class NapCatImAdapter implements ImGateway {
     }
 
     @Override
+    public ImUploadResult uploadPrivateFile(String qq, String filePath, String fileName) {
+        NapCatService.UploadGroupFileResult result = napCatService.uploadPrivateFile(qq, filePath, fileName);
+        if (result == null) return null;
+        return new ImUploadResult(result.isSuccess(), result.getMessageId(), result.getErrorMessage());
+    }
+
+    @Override
     public ImUploadResult uploadGroupFile(String groupId, String filePath, String fileName) {
         NapCatService.UploadGroupFileResult result = napCatService.uploadGroupFile(groupId, filePath, fileName);
         if (result == null) return null;

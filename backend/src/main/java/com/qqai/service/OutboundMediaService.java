@@ -137,6 +137,33 @@ public class OutboundMediaService {
         String storedName = UUID.randomUUID().toString().replace("-", "") + ext;
         File stored = storeToDisk(file, groupId, storedName);
 
+        // 私聊会话（private_<QQ>）：OneBot upload_private_file，不拼 reply/at 段
+        if (groupId.startsWith("private_")) {
+            String peer = groupId.substring("private_".length());
+            if (!peer.matches("\\d+")) {
+                throw new BizException(400, "私聊对象 QQ 不合法");
+            }
+            if (text != null && !text.isBlank()) {
+                imGateway.sendPrivateMessage(peer, text.trim());
+            }
+            com.qqai.capability.im.ImUploadResult uploaded =
+                    imGateway.uploadPrivateFile(peer, stored.getAbsolutePath(), originalName);
+            if (uploaded == null || !uploaded.success()) {
+                String detail = (uploaded == null || uploaded.errorMessage() == null)
+                        ? "文件上传失败" : uploaded.errorMessage();
+                throw new BizException(503, detail);
+            }
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("sent", true);
+            data.put("groupId", groupId);
+            data.put("kind", "file");
+            data.put("fileName", originalName);
+            data.put("size", file.getSize());
+            data.put("napcatMessageId", uploaded.messageId());
+            data.put("segmentTypes", List.of("text", "file"));
+            return data;
+        }
+
         String replyMessageId = resolveReplyMessageId(groupId, replyToId);
         List<String> mentionIds = normalizeAtQqs(atQqs);
 
