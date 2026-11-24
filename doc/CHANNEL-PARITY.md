@@ -16,7 +16,7 @@
 | 语音接收 | ✅ | ✅ | ✅ | amr/silk 都会转 mp3（ffmpeg + pysilk） |
 | 语音发送 | ✅ | ✅ **2026-11-24 实测**（wav → amr/silk → 转 mp3 入库） | ✅ 两步上传 | 官方：files 上传 + msg_type=7 |
 | 文件接收 | ✅ | ✅ | ✅ | 落 `/images/file/` |
-| 文件发送 | ⚠️ 仅网页上传媒体 | ⚠️ 同左 | ❌ | 代码无「发任意文件」入口 |
+| 文件发送 | ✅ 网页附件 | ✅ **2026-11-25 实测**（`send-media` → `upload_group_file`） | ❌ 附件按钮已隐藏 | 私聊暂不支持发文件 |
 | 引用消息 | ✅ | ✅ | ✅ | 官方 `msg_elements` 递归 |
 | 合并转发接收 | ✅ | ✅ **2026-11-24 实测**（FORWARD + forwardContent 两个节点） | ✅ | OneBot `get_forward_msg`；官方扁平摘要回退 |
 | 合并转发发送 | ❌ | ❌ | ❌ | 无入口 |

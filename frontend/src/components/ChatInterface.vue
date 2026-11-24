@@ -432,7 +432,7 @@
         <button class="composer-icon-btn" :class="{ active: showAtPicker }" title="提及群成员" @click="toggleAtPicker">
           <Icon name="person" :size="15" />
         </button>
-        <button class="composer-icon-btn" :disabled="attachUploading" title="发送图片或文件（≤20MB）" @click="triggerAttach">
+        <button v-if="canSendFile" class="composer-icon-btn" :disabled="attachUploading" title="发送图片或文件（≤20MB）" @click="triggerAttach">
           <span v-if="attachUploading" class="msg-action-spinner"></span>
           <Icon v-else name="image" :size="15" />
         </button>
@@ -476,7 +476,7 @@
 <script>
 import { ref, nextTick, watch, onMounted, onUnmounted, computed } from 'vue';
 import Icon from './Icon.vue';
-import { messageApi } from '../services/api';
+import { messageApi, systemApi } from '../services/api';
 import MessageContent from './MessageContent.vue';
 import { showToast } from './Toast.vue';
 import { showConfirm } from './ConfirmDialog.vue';
@@ -846,6 +846,10 @@ export default {
     /** 上传并发送一个文件/图片（选文件与拖放共用） */
     const sendAttachFile = async (file) => {
       if (!file || !groupId.value) return;
+      if (!canSendFile.value) {
+        showToast('当前渠道不支持发送文件', 'warning');
+        return;
+      }
       if (file.size > MAX_UPLOAD_BYTES) {
         showToast(`文件过大（${(file.size / 1024 / 1024).toFixed(1)}MB），最大 20MB`, 'warning');
         return;
@@ -868,6 +872,21 @@ export default {
         showToast(err?.message || '发送失败', 'error');
       } finally {
         attachUploading.value = false;
+      }
+    };
+
+    // 渠道能力：fileSend=false（如官方机器人）时不显示附件入口，避免“按钮在、点了报错”
+    const capabilities = ref({});
+    const canSendFile = computed(() => {
+      if (groupId.value?.startsWith?.('private_')) return false;
+      return capabilities.value?.fileSend === true;
+    });
+    const loadCapabilities = async () => {
+      try {
+        const st = await systemApi.getImStatus();
+        capabilities.value = st?.capabilities || {};
+      } catch (e) {
+        capabilities.value = {};
       }
     };
 
@@ -1516,6 +1535,7 @@ export default {
       if (props.group?.groupId) {
         loadMessages();
       }
+      loadCapabilities();
       startFallbackPoll();
     });
     
