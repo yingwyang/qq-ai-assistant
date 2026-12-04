@@ -293,6 +293,9 @@ public class MediaDownloadService {
     /**
      * 本地文件落盘后的收尾:语音转 mp3(可选),返回前端可访问的相对路径。
      */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.qqai.repository.MediaObjectRepository mediaObjectRepository;
+
     private String finishLocalFile(Path localPath, String groupId, String mediaType,
                                    String dateFolder, String fileName) {
         if ("voice".equals(mediaType)) {
@@ -305,10 +308,68 @@ public class MediaDownloadService {
                     // 清理旧转码产物失败不影响本次返回，记调试日志
                     log.debug("删除旧音频文件失败: file={}, err={}", localPath, e.toString());
                 }
-                return "/images/" + mediaType + "/" + groupId + "/" + dateFolder + "/" + mp3FileName;
+                return dedupeMedia("/images/" + mediaType + "/" + groupId + "/" + dateFolder + "/" + mp3FileName,
+                        groupId, mediaType);
             }
         }
-        return "/images/" + mediaType + "/" + groupId + "/" + dateFolder + "/" + fileName;
+        return dedupeMedia("/images/" + mediaType + "/" + groupId + "/" + dateFolder + "/" + fileName,
+                groupId, mediaType);
+    }
+
+    /**
+     * 同群 + 同类型 + 同内容哈希去重：命中已有文件则删掉新文件并复用旧路径。
+     * 只做「同群」范围，避免跨群复用导致媒体 ACL 越权。
+     */
+    private String dedupeMedia(String relativePath, String groupId, String mediaType) {
+        if (mediaObjectRepository == null) return relativePath;
+        Path file = resolveLocalMediaPath(relativePath);
+        if (file == null || !Files.isRegularFile(file)) return relativePath;
+        try {
+            String hash = sha256Hex(file);
+            java.util.Optional<com.qqai.entity.MediaObject> existing =
+                    mediaObjectRepository.findFirstByGroupIdAndMediaTypeAndContentHash(groupId, mediaType, hash);
+            if (existing.isPresent()) {
+                Path old = resolveLocalMediaPath(existing.get().getPath());
+                if (old != null && Files.isRegularFile(old)) {
+                    Files.deleteIfExists(file);
+                    log.info("媒体去重命中: group={} type={} hash={}", groupId, mediaType, hash.substring(0, 12));
+                    return existing.get().getPath();
+                }
+            }
+            com.qqai.entity.MediaObject row = new com.qqai.entity.MediaObject();
+            row.setGroupId(groupId);
+            row.setMediaType(mediaType);
+            row.setContentHash(hash);
+            row.setPath(relativePath);
+            row.setFileSize(Files.size(file));
+            mediaObjectRepository.save(row);
+            return relativePath;
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            return relativePath;
+        } catch (Exception e) {
+            log.debug("媒体去重失败(保留原文件): {}", e.toString());
+            return relativePath;
+        }
+    }
+
+    private Path resolveLocalMediaPath(String relativePath) {
+        if (relativePath == null || !relativePath.startsWith("/images/")) return null;
+        String sub = relativePath.substring("/images/".length());
+        Path base = Paths.get(localImagePath).toAbsolutePath().normalize();
+        Path target = base.resolve(sub).normalize();
+        return target.startsWith(base) ? target : null;
+    }
+
+    static String sha256Hex(Path file) throws java.security.NoSuchAlgorithmException, IOException {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        try (java.io.InputStream in = Files.newInputStream(file)) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) md.update(buf, 0, n);
+        }
+        StringBuilder sb = new StringBuilder(64);
+        for (byte b : md.digest()) sb.append(String.format("%02x", b));
+        return sb.toString();
     }
 
     /** 媒体下载最多跟随的重定向跳数（每一跳都要重新过 SSRF 校验） */

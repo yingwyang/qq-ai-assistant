@@ -280,7 +280,8 @@ public class MessageController {
             @PathVariable String groupId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
-            @RequestParam(required = false) String selfQq) {
+            @RequestParam(required = false) String selfQq,
+            @RequestParam(defaultValue = "false") boolean withTotal) {
         Long userId = securityHelper.getCurrentUserId();
         if (userId == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -301,27 +302,35 @@ public class MessageController {
                     .body(ApiResponse.error(403, "无权访问该群聊"));
         }
 
-        Pageable pageable = PageRequest.of(page, Math.min(size, 200));
+        int fetch = Math.min(Math.max(size, 1), 200);
+        // 默认不跑 COUNT：多取 1 条判断 hasMore，大表翻页不再线性扫描计数
+        Pageable pageable = PageRequest.of(page, withTotal ? fetch : fetch + 1);
         List<Message> messages;
-        Long total;
+        Long total = null;
         if (officialAccess) {
             messages = messageService.getMessagesByGroupIdPagedAndUser(groupId, "official", pageable);
-            total = messageService.countMessagesByGroupIdAndUser(groupId, "official");
+            if (withTotal) total = messageService.countMessagesByGroupIdAndUser(groupId, "official");
         } else if (selfQq != null && !selfQq.isBlank() && userQqList.contains(selfQq)) {
             messages = messageService.getMessagesByGroupIdPagedAndUser(groupId, selfQq, pageable);
-            total = messageService.countMessagesByGroupIdAndUser(groupId, selfQq);
+            if (withTotal) total = messageService.countMessagesByGroupIdAndUser(groupId, selfQq);
         } else {
             messages = messageService.getMessagesByGroupIdPagedAndUserQqList(groupId, userQqList, pageable);
-            total = messageService.countMessagesByGroupIdAndUserQqList(groupId, userQqList);
+            if (withTotal) total = messageService.countMessagesByGroupIdAndUserQqList(groupId, userQqList);
         }
 
+        boolean hasMore = false;
+        if (!withTotal && messages.size() > fetch) {
+            hasMore = true;
+            messages = new java.util.ArrayList<>(messages.subList(0, fetch));
+        }
         enrichReactions(messages);
 
         Map<String, Object> response = new HashMap<>();
         response.put("messages", messages);
         response.put("total", total);
+        response.put("hasMore", hasMore);
         response.put("page", page);
-        response.put("size", size);
+        response.put("size", fetch);
 
         return ResponseEntity.ok(ApiResponse.success(response));
     }

@@ -2,7 +2,7 @@
 
 QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
 
-> **当前状态（2026-11-25）**：后端全量测试 **439 项**全绿。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
+> **当前状态（2026-11-25）**：后端全量测试 **442 项**全绿。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
 > 已知短板与演进建议见 [doc/LIMITATIONS.md](doc/LIMITATIONS.md)；答辩/技术细节阅读路径见 [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md)。
 
 ## 技术栈

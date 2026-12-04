@@ -899,6 +899,19 @@ public class MessageService {
         // 收敛写法与 GroupDigestService.findHistory 一致：进入 [1, 200]
         int size = Math.min(Math.max(limit, 1), MAX_SEARCH_LIMIT);
 
+        // 关键词、无标签、走 FULLTEXT(ngram) 时优先倒排索引；不可用/无命中再回退 LIKE
+        if (hasKeyword && !hasTag && keywordValue.length() >= 2
+                && fullTextSearchSupport != null && fullTextSearchSupport.isAvailable()) {
+            try {
+                List<Message> hits = messageRepository.searchFullText(
+                        groupId, toBooleanPhrase(keywordValue), size);
+                if (!hits.isEmpty()) return hits;
+            } catch (Exception e) {
+                fullTextSearchSupport.markUnavailable();
+                log.warn("FULLTEXT 搜索失败，降级 LIKE: {}", e.getMessage());
+            }
+        }
+
         // 先扫最近 SEARCH_RECENT_DAYS 天，命中不足再全量回退：
         // 前置通配 LIKE 仍然无法走索引，但把扫描窗口从「全历史」缩到「最近 30 天」。
         long windowStartMs = System.currentTimeMillis() - SEARCH_RECENT_DAYS * 24L * 3600 * 1000;
@@ -910,8 +923,17 @@ public class MessageService {
         return full.isEmpty() ? recent : full;
     }
 
+    @Autowired(required = false)
+    private FullTextSearchSupport fullTextSearchSupport;
+
     /** 搜索优先窗口：先扫最近 N 天，命中不足再全量回退。 */
     private static final long SEARCH_RECENT_DAYS = 30;
+
+    /** 转成 BOOLEAN MODE 短语：去掉引号/反斜杠，整体加引号，避免用户输入被当运算符。 */
+    static String toBooleanPhrase(String keyword) {
+        String cleaned = keyword.replace("\\", "").replace("\"", "").trim();
+        return "\"" + cleaned + "\"";
+    }
 
     private List<Message> runSearch(String groupId, boolean hasTag, String tagValue,
                                     boolean hasKeyword, String keywordValue, int size, Long minServerRecvMs) {

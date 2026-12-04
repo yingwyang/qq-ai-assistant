@@ -132,6 +132,14 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
      * keyset 分页：按 (serverRecvMs, id) 游标取更早的一页。
      * 相比 OFFSET，深度翻页始终是索引范围扫描 O(log N + k)。
      */
+    /** MySQL FULLTEXT(ngram) 搜索：仅关键词、无标签时启用。 */
+    @Query(value = "SELECT * FROM messages WHERE group_id = :groupId AND deleted = 0 "
+            + "AND MATCH(content) AGAINST(:query IN BOOLEAN MODE) "
+            + "ORDER BY send_time DESC, id DESC LIMIT :limit", nativeQuery = true)
+    List<Message> searchFullText(@Param("groupId") String groupId,
+                                 @Param("query") String query,
+                                 @Param("limit") int limit);
+
     @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.archived = false AND m.deleted = false "
             + "AND m.selfQq IN :selfQqs "
             + "AND (m.serverRecvMs < :beforeMs OR (m.serverRecvMs = :beforeMs AND m.id < :beforeId)) "

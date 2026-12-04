@@ -35,6 +35,25 @@
 - `EXPLAIN ANALYZE` 显示无 `Sort` 节点，优化器仍选 `idx_group_server_time`
 - 已回退该索引（entity / init SQL / 本地库均未保留），避免无谓写放大
 
+### 1.5 FULLTEXT(ngram) 搜索
+
+- 启动时 `FullTextSearchSupport` 检查 `messages.ft_messages_content`，缺失则按配置 `search.fulltext.auto-create=true` 创建 `FULLTEXT ... WITH PARSER ngram`
+- 关键词、无标签时优先 `MATCH(content) AGAINST(? IN BOOLEAN MODE)`（短语匹配，去掉引号/反斜杠）
+- 索引缺失 / 非 MySQL / SQL 异常 → 打日志并回退 LIKE，不影响功能
+- `EXPLAIN` 已确认命中 `ft_messages_content`（Full-text index search）
+
+### 1.6 列表 COUNT 移除
+
+- `/paged` 默认 `withTotal=false`：多取 1 条判断 `hasMore`，不再执行 `COUNT(*)`
+- 需要精确总数时显式传 `withTotal=true`
+- 前端首屏与旧分页兜底都改用 `hasMore`
+
+### 1.7 媒体按内容哈希去重
+
+- 新表 `media_objects`（group_id + media_type + content_hash 唯一）
+- 下载完成后计算 SHA-256；同群同类型同内容命中则删除新文件、复用旧路径
+- 只在同群范围去重，避免跨群复用造成媒体 ACL 越权
+
 ## 2. 实测
 
 环境：本地 MySQL 8，群 `1121567934` 约 4 万条消息。
@@ -49,7 +68,13 @@
 接口样例：
 
 ```json
-{"messages":[...3 条...],"hasMore":true,"size":3}
+{"messages":[...5 条...],"total":null,"hasMore":true,"page":0,"size":5}
+```
+
+FULLTEXT 执行计划：
+
+```text
+-> Full-text index search on messages using ft_messages_content (content = '"qqai"')
 ```
 
 ## 3. 复杂度对照
@@ -58,15 +83,16 @@
 |---|---|---|
 | 深分页 | O(offset + k) + COUNT | O(log N + k) |
 | WS 广播 | O(全部在线会话) | O(群订阅数 + 全局订阅数) |
-| 关键词搜索 | O(全历史 LIKE 扫描) | 优先 O(30 天 LIKE)，不足才回退 |
+| 关键词搜索 | O(全历史 LIKE 扫描) | FULLTEXT 倒排 O(命中)；不可用才回退时间窗 LIKE |
+| 列表计数 | 每次 COUNT(*) | 默认 `hasMore`，不跑 COUNT |
+| 媒体重复 | 每次重复落盘 | 同群同哈希复用旧文件 |
 | 单次响应空间 | O(k) | O(k)，k≤500 |
 
 ## 4. 仍未解决
 
-- **FULLTEXT 未接**：中文建议 `WITH PARSER ngram`，是搜索的根治方案
-- **TTS 串行**：权重为服务端全局态，吞吐恒为 1；需多实例或每请求带权重
-- **计数 `COUNT(*)`**：keyset 已绕开翻页计数，但列表接口仍需 total 时可改 `hasMore` 估算
-- **数据生命周期**：百万行后建议按月分区或冷热分离
+- **TTS 串行**：GPT-SoVITS 权重是服务端全局态，吞吐恒为 1；需多实例（按音色分片）或每请求带权重，属架构级改造。
+- **按月分区暂不可直接做**：MySQL 要求分区表的所有唯一键包含分区列，现有 `uk_group_msgid(group_id, message_id)` 不含 `send_time`；要么放弃该唯一约束（幂等会退化），要么改用「归档表 + 定期搬迁」的冷热分离。
+- **FULLTEXT 的边界**：ngram 对单字/符号不友好，已保留 LIKE 回退；搜索结果排序按 `send_time`，不是相关度。
 
 ## 5. 复现与验证
 

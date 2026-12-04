@@ -1467,7 +1467,9 @@ GptSovitsService.generateVoice → /uploads/tts/<owner>/...
 
 - **keyset 分页**：`MessageRepository.findBeforeCursor` + `MessageService.getMessagesBefore` + `GET /api/messages/group/{id}/before`；前端 `loadMoreMessages` 用 `(serverRecvMs,id)` 游标。深翻页 O(offset)→O(log N+k)。
 - **WS 广播倒排**：`FrontendMessageWebSocketHandler.groupSessions`（groupId→sessionIds），广播只遍历订阅者。
-- **搜索时间窗**：`MessageService.searchMessages` 先扫 30 天，命中不足回退全量；根治仍需 FULLTEXT。
+- **搜索 FULLTEXT**：`FullTextSearchSupport` 启动建 ngram 索引，关键词走 `MATCH...AGAINST`；不可用/单字回退 30 天时间窗 LIKE。
+- **列表不 COUNT**：`/paged` 默认 `withTotal=false`，多取 1 条判 `hasMore`。
+- **媒体去重**：`media_objects` 按 (群, 类型, SHA-256) 复用文件；`MediaDownloadService.sha256Hex`。
 - 索引结论：`(group_id, server_recv_ms)` 反向扫描已含主键 id 的倒序，无需额外复合索引（EXPLAIN 无 Sort）。
 - 实测与复现：`doc/PERFORMANCE.md`。
 

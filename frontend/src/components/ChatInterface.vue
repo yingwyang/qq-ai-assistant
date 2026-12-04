@@ -1416,7 +1416,9 @@ export default {
         // 同时加载该群最新一期日报（今日速览卡片）
         loadGroupDigest(gid);
         totalMessages.value = response.total || list.length;
-        hasMore.value = list.length < totalMessages.value;
+        // 后端默认不再 COUNT：优先用 hasMore，旧接口返回 total 时再兜底比较
+        hasMore.value = response.hasMore === true
+          || (response.total != null && list.length < response.total);
         currentGroupName.value = list.length > 0
           ? (list[0].groupName || `群聊 ${gid}`)
           : `群聊 ${gid}`;
@@ -1453,7 +1455,8 @@ export default {
           const legacyOlder = sortMessagesAsc(legacy.messages || []);
           const existing = new Set(messages.value.map(m => m.id));
           messages.value = [...legacyOlder.filter(m => !existing.has(m.id)), ...messages.value];
-          hasMore.value = legacyOlder.length > 0 && messages.value.length < (legacy.total || totalMessages.value);
+          hasMore.value = legacy.hasMore === true
+            || (legacy.total != null && messages.value.length < legacy.total);
           return;
         }
         const response = await messageApi.getMessagesBefore(
