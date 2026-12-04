@@ -129,6 +129,20 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
     List<Message> findMessagesByGroupIdWithLimit(@Param("groupId") String groupId, org.springframework.data.domain.Pageable pageable);
 
     /**
+     * keyset 分页：按 (serverRecvMs, id) 游标取更早的一页。
+     * 相比 OFFSET，深度翻页始终是索引范围扫描 O(log N + k)。
+     */
+    @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.archived = false AND m.deleted = false "
+            + "AND m.selfQq IN :selfQqs "
+            + "AND (m.serverRecvMs < :beforeMs OR (m.serverRecvMs = :beforeMs AND m.id < :beforeId)) "
+            + "ORDER BY m.serverRecvMs DESC, m.id DESC")
+    List<Message> findBeforeCursor(@Param("groupId") String groupId,
+                                   @Param("selfQqs") List<String> selfQqs,
+                                   @Param("beforeMs") long beforeMs,
+                                   @Param("beforeId") long beforeId,
+                                   org.springframework.data.domain.Pageable pageable);
+
+    /**
      * 查询最近对话的群聊（未归档&未被用户删除）
      */
     @Query(value = "SELECT group_id, MAX(group_name) AS groupName FROM messages WHERE archived = false AND deleted = false " +

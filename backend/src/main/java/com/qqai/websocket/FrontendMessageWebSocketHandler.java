@@ -38,6 +38,8 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
 
     private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> groupSubscriptions = new ConcurrentHashMap<>();
+    /** 反向索引：groupId → sessionIds，广播只遍历该群的订阅者（O(订阅数)） */
+    private final Map<String, Set<String>> groupSessions = new ConcurrentHashMap<>();
     private final Set<String> globalSubscriptions = ConcurrentHashMap.newKeySet();
     /**
      * 全局订阅会话的「可推送群」缓存：避免每条消息都对每个会话查一次 DB，
@@ -82,6 +84,7 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
                     return;
                 }
                 groupSubscriptions.computeIfAbsent(session.getId(), id -> new CopyOnWriteArraySet<>()).add(groupId);
+                groupSessions.computeIfAbsent(groupId, id -> ConcurrentHashMap.newKeySet()).add(session.getId());
                 // 新授权的群同步进全局缓存，避免 global 会话漏推
                 globalAuthorizedGroups.computeIfAbsent(session.getId(), id -> ConcurrentHashMap.newKeySet())
                         .add(groupId);
@@ -92,6 +95,11 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
             Set<String> subs = groupSubscriptions.get(session.getId());
             if (subs != null && groupId != null) {
                 subs.remove(groupId);
+                Set<String> sessionsOfGroup = groupSessions.get(groupId);
+                if (sessionsOfGroup != null) {
+                    sessionsOfGroup.remove(session.getId());
+                    if (sessionsOfGroup.isEmpty()) groupSessions.remove(groupId);
+                }
             }
         }
     }
@@ -133,30 +141,27 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
     }
 
     public void broadcastToGroup(String groupId, String payload) {
-        groupSubscriptions.forEach((sessionId, groups) -> {
+        // 群订阅者 ∪ 有权限的全局订阅者；不再遍历全部在线会话
+        Set<String> targets = new java.util.HashSet<>(groupSessions.getOrDefault(groupId, Set.of()));
+        for (String sessionId : globalSubscriptions) {
             WebSocketSession session = sessions.get(sessionId);
-            // 会话可能已断开但订阅表尚未清理：直接跳过，避免 null 会话触发 NPE 中断整轮广播
-            if (session == null || !session.isOpen()) {
-                return;
+            if (session == null || !session.isOpen()) continue;
+            Set<String> cached = globalAuthorizedGroups.get(sessionId);
+            if (cached == null) {
+                cached = resolveAuthorizedGroups(session);
+                globalAuthorizedGroups.put(sessionId, cached);
             }
-            boolean allowed = groups.contains(groupId);
-            if (!allowed && globalSubscriptions.contains(sessionId)) {
-                Set<String> cached = globalAuthorizedGroups.get(sessionId);
-                if (cached == null) {
-                    cached = resolveAuthorizedGroups(session);
-                    globalAuthorizedGroups.put(sessionId, cached);
-                }
-                allowed = cached.contains(groupId);
-            }
-            if (!allowed) {
-                return;
-            }
+            if (cached.contains(groupId)) targets.add(sessionId);
+        }
+        for (String sessionId : targets) {
+            WebSocketSession session = sessions.get(sessionId);
+            if (session == null || !session.isOpen()) continue;
             try {
                 session.sendMessage(new TextMessage(payload));
             } catch (IOException e) {
                 log.warn("发送 WebSocket 消息失败: {}", e.getMessage());
             }
-        });
+        }
     }
 
     /**
@@ -194,7 +199,16 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         sessions.remove(session.getId());
-        groupSubscriptions.remove(session.getId());
+        Set<String> ownedGroups = groupSubscriptions.remove(session.getId());
+        if (ownedGroups != null) {
+            for (String gid : ownedGroups) {
+                Set<String> sessionsOfGroup = groupSessions.get(gid);
+                if (sessionsOfGroup != null) {
+                    sessionsOfGroup.remove(session.getId());
+                    if (sessionsOfGroup.isEmpty()) groupSessions.remove(gid);
+                }
+            }
+        }
         globalSubscriptions.remove(session.getId());
         globalAuthorizedGroups.remove(session.getId());
         log.debug("前端 WebSocket 已断开: {}", session.getId());

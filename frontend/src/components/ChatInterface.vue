@@ -1442,9 +1442,22 @@ export default {
       const prevScrollHeight = container?.scrollHeight || 0;
 
       try {
-        currentPage.value += 1;
-        const response = await messageApi.getMessagesByGroupIdPaged(
-          groupId.value, currentPage.value, PAGE_SIZE, selfQq.value
+        // keyset 分页：用最旧一条的 (serverRecvMs, id) 作为游标，深度翻页不退化
+        const oldest = messages.value[0];
+        if (!oldest || oldest.serverRecvMs == null || oldest.id == null) {
+          // 兼容历史数据：没有游标字段时退回旧 OFFSET 分页
+          currentPage.value += 1;
+          const legacy = await messageApi.getMessagesByGroupIdPaged(
+            groupId.value, currentPage.value, PAGE_SIZE, selfQq.value
+          );
+          const legacyOlder = sortMessagesAsc(legacy.messages || []);
+          const existing = new Set(messages.value.map(m => m.id));
+          messages.value = [...legacyOlder.filter(m => !existing.has(m.id)), ...messages.value];
+          hasMore.value = legacyOlder.length > 0 && messages.value.length < (legacy.total || totalMessages.value);
+          return;
+        }
+        const response = await messageApi.getMessagesBefore(
+          groupId.value, oldest.serverRecvMs, oldest.id, PAGE_SIZE, selfQq.value
         );
         const older = sortMessagesAsc(response.messages || []);
         if (older.length === 0) {
@@ -1454,7 +1467,7 @@ export default {
         const existingIds = new Set(messages.value.map(m => m.id));
         const unique = older.filter(m => !existingIds.has(m.id));
         messages.value = [...unique, ...messages.value];
-        hasMore.value = messages.value.length < (response.total || totalMessages.value);
+        hasMore.value = response.hasMore === true;
 
         nextTick(() => {
           if (container) {

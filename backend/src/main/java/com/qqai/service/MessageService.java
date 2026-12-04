@@ -206,6 +206,14 @@ public class MessageService {
         return PageRequest.of(0, size);
     }
 
+    /** keyset 分页：返回 size+1 条用于判断 hasMore。 */
+    public List<Message> getMessagesBefore(String groupId, List<String> selfQqs,
+                                           long beforeMs, long beforeId, int size) {
+        int fetch = Math.min(Math.max(size, 1), MAX_GROUP_MESSAGE_FETCH);
+        return messageRepository.findBeforeCursor(groupId, selfQqs, beforeMs, beforeId,
+                PageRequest.of(0, fetch + 1));
+    }
+
     public List<Message> getMessagesByGroupIdPaged(String groupId, Pageable pageable) {
         return messageRepository.findMessagesByGroupIdWithLimit(groupId, pageable);
     }
@@ -891,11 +899,29 @@ public class MessageService {
         // 收敛写法与 GroupDigestService.findHistory 一致：进入 [1, 200]
         int size = Math.min(Math.max(limit, 1), MAX_SEARCH_LIMIT);
 
-        // tag / keyword 的谓词按「有才加」的方式拼装：两者都有时 CriteriaBuilder 生成 AND，即交集
+        // 先扫最近 SEARCH_RECENT_DAYS 天，命中不足再全量回退：
+        // 前置通配 LIKE 仍然无法走索引，但把扫描窗口从「全历史」缩到「最近 30 天」。
+        long windowStartMs = System.currentTimeMillis() - SEARCH_RECENT_DAYS * 24L * 3600 * 1000;
+        List<Message> recent = runSearch(groupId, hasTag, tagValue, hasKeyword, keywordValue, size, windowStartMs);
+        if (recent.size() >= size) {
+            return recent;
+        }
+        List<Message> full = runSearch(groupId, hasTag, tagValue, hasKeyword, keywordValue, size, null);
+        return full.isEmpty() ? recent : full;
+    }
+
+    /** 搜索优先窗口：先扫最近 N 天，命中不足再全量回退。 */
+    private static final long SEARCH_RECENT_DAYS = 30;
+
+    private List<Message> runSearch(String groupId, boolean hasTag, String tagValue,
+                                    boolean hasKeyword, String keywordValue, int size, Long minServerRecvMs) {
         Specification<Message> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.equal(root.get("groupId"), groupId));
             predicates.add(cb.isFalse(root.get("deleted")));
+            if (minServerRecvMs != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("serverRecvMs"), minServerRecvMs));
+            }
             if (hasTag) {
                 predicates.add(cb.like(root.get("aiTags"),
                         "%" + escapeLikePattern(tagValue) + "%", LIKE_ESCAPE_CHAR));
@@ -906,7 +932,6 @@ public class MessageService {
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
-
         Pageable pageable = PageRequest.of(0, size,
                 Sort.by(Sort.Direction.DESC, "sendTime").and(Sort.by(Sort.Direction.DESC, "id")));
         return messageRepository.findAll(spec, pageable).getContent();

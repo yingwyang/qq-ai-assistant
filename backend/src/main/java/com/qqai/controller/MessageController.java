@@ -326,6 +326,46 @@ public class MessageController {
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
+    /**
+     * keyset 分页：取比游标更早的一页，{@code hasMore} 由多取 1 条判断。
+     * 参数 beforeRecvMs / beforeId 取当前最旧一条消息的 serverRecvMs 与 id。
+     */
+    @GetMapping("/group/{groupId}/before")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getMessagesBefore(
+            @PathVariable String groupId,
+            @RequestParam long beforeRecvMs,
+            @RequestParam long beforeId,
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) String selfQq) {
+        Long userId = securityHelper.getCurrentUserId();
+        if (userId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.error(401, "未登录"));
+        }
+        List<String> userQqList = securityHelper.getCurrentUserQqBindings();
+        boolean officialAccess = officialBindingService.hasAccess(userId, groupId);
+        if (userQqList.isEmpty() && !officialAccess) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "请先绑定QQ账号"));
+        }
+        if (!officialAccess && !securityHelper.hasGroupAccess(groupId, userQqList)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "无权访问该群聊"));
+        }
+
+        int fetch = Math.min(Math.max(size, 1), 200);
+        List<String> selfQqs = officialAccess ? List.of("official")
+                : (selfQq != null && !selfQq.isBlank() && userQqList.contains(selfQq))
+                    ? List.of(selfQq) : userQqList;
+        List<Message> fetched = messageService.getMessagesBefore(groupId, selfQqs, beforeRecvMs, beforeId, fetch);
+        boolean hasMore = fetched.size() > fetch;
+        List<Message> page = hasMore ? fetched.subList(0, fetch) : fetched;
+        enrichReactions(page);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("messages", page);
+        response.put("hasMore", hasMore);
+        response.put("size", fetch);
+        return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
     @GetMapping("/group/{groupId}/since")
     public ResponseEntity<ApiResponse<List<Message>>> getMessagesSince(
             @PathVariable String groupId,

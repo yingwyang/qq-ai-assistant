@@ -142,6 +142,7 @@ QQ 客户端
 - **Q：怎么保证 AI 计费不出错？** 请求显式下发 provider/model，流水记录；失败按 `requestKey` 退费；下游 provider_stats 可核对。
 - **Q：媒体安全怎么做的？** `/images/<type>/<groupId>/` 走群 ACL，`/uploads/tts/<owner>/` 仅本人；路径穿越拦截；下载做 SSRF 校验（含重定向逐跳）。
 - **Q：官方通道和 NapCat 有什么本质区别？** 协议、身份（openid vs QQ 号）、事件形态、出站是否需要落库、被动回复窗口。
+- **Q：性能上做过什么优化？** 深分页改 keyset（O(offset)→O(log N)，实测 0.19s→0.015s）、WS 广播改群倒排（O(全部会话)→O(群订阅数)）、搜索加 30 天时间窗；并说明「复合索引不必要」的 EXPLAIN 证据（见 `doc/PERFORMANCE.md`）。
 - **Q：同一功能怎么兼容三个渠道？** `Capabilities` 15 位能力位 + `ImGateway` 契约：业务只调网关，差异收敛在三个适配器；能力位为 false 时前端隐藏入口（如官方渠道的附件/表情/戳一戳），并标出实测结论（见 `doc/CHANNEL-PARITY.md`）。
 - **Q：项目最大的不足？** 直接引用 LIMITATIONS 的 P0：密钥明文、内存态、无迁移脚本、官方无 resume；并给出演进顺序。
 

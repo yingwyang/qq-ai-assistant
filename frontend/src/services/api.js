@@ -212,6 +212,16 @@ export const messageApi = {
     return request(`/messages/group/${groupId}/paged?${params.toString()}`);
   },
 
+  // keyset 分页：传当前最旧一条的 serverRecvMs 与 id
+  getMessagesBefore: (groupId, beforeRecvMs, beforeId, size = 50, selfQq) => {
+    const params = new URLSearchParams();
+    params.append('beforeRecvMs', beforeRecvMs);
+    params.append('beforeId', beforeId);
+    params.append('size', size);
+    if (selfQq) params.append('selfQq', selfQq);
+    return request(`/messages/group/${encodeURIComponent(groupId)}/before?${params.toString()}`);
+  },
+
   getMessagesSince: (groupId, afterId, selfQq) => {
     const params = new URLSearchParams();
     params.append('afterId', afterId);
