@@ -1962,6 +1962,8 @@ export default {
       toggleDigestExpand,
       generateDigest,
       isLoading,
+      capabilities,
+      canSendFile,
       currentGroupName,
       messagesContainer,
       isLoadingMore,
