@@ -1,0 +1,159 @@
+package com.qqai.service;
+
+import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 消息冷热分离（物理归档表）：把 messages 中超过保留期的行搬到 messages_archive。
+ *
+ * <p>与 MessageArchiveService 的区别：那个是「逻辑归档 + JSON 导出」，行仍留在
+ * messages 里、只把 archived 置 true；本服务是把整行移到独立冷表，热表物理变小，
+ * 深分页和 COUNT 的基数下降。两者可以同时开，互不依赖。</p>
+ *
+ * <p>为什么不按月分区：MySQL 分区表要求所有唯一键包含分区列，而 messages 的幂等键是
+ * uk_group_msgid(group_id, message_id)，不含 send_time；改分区就得放弃重复入库保护。
+ * 归档表不改热表结构，可灰度启停，也能随时把行搬回。</p>
+ *
+ * <p>搬迁按 id 分批：先 INSERT ... SELECT，再按同一批 id DELETE，每批一个事务；
+ * 中途失败最多留下「归档表有、热表也有」的重复行（id 相同，读取时以热表为准），不会丢消息。</p>
+ */
+@Service
+public class MessageColdArchiveService {
+
+    private static final Logger log = LoggerFactory.getLogger(MessageColdArchiveService.class);
+
+    private final JdbcTemplate jdbcTemplate;
+    private final TransactionTemplate transactionTemplate;
+
+    @Value("${archive.cold.enabled:false}")
+    private boolean enabled;
+
+    /** 保留天数：send_time 早于 now - days 的消息进入冷表 */
+    @Value("${archive.cold.retention-days:180}")
+    private int retentionDays;
+
+    @Value("${archive.cold.batch-size:1000}")
+    private int batchSize;
+
+    @Value("${archive.cold.max-batches:200}")
+    private int maxBatches;
+
+    private volatile boolean available = false;
+
+    public MessageColdArchiveService(JdbcTemplate jdbcTemplate,
+                                     PlatformTransactionManager transactionManager) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
+
+    @PostConstruct
+    void init() {
+        try {
+            // LIKE 会连索引一起复制，冷表保留与热表一致的查询能力（含 FULLTEXT）
+            jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS messages_archive LIKE messages");
+            available = true;
+            log.info("消息冷表已就绪：messages_archive（保留 {} 天，开关 {}）", retentionDays, enabled);
+        } catch (Exception e) {
+            available = false;
+            log.warn("消息冷表不可用（非 MySQL 或权限不足），冷热分离已停用：{}", e.getMessage());
+        }
+    }
+
+    public boolean isAvailable() {
+        return available;
+    }
+
+    public int retentionDays() {
+        return retentionDays;
+    }
+
+    /** 每天 2:30 执行；开关关闭时直接返回，不产生任何查询 */
+    @Scheduled(cron = "${archive.cold.cron:0 30 2 * * ?}")
+    public void scheduledArchive() {
+        if (!enabled) {
+            log.debug("冷热分离未启用，跳过本次归档");
+            return;
+        }
+        try {
+            archiveOlderThan(retentionDays, batchSize, maxBatches);
+        } catch (Exception e) {
+            // 定时任务异常不能逃逸，否则调度线程记一次失败且没有可读上下文
+            log.error("冷热分离执行失败（本次已搬迁的批次仍然有效）", e);
+        }
+    }
+
+    /**
+     * 搬迁一批（最多 batch 条）并返回实际搬迁行数；调用方循环到返回 0。
+     */
+    public int archiveBatch(int days, int batch) {
+        if (!available || batch <= 0) {
+            return 0;
+        }
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(Math.max(days, 0));
+        List<Long> ids = jdbcTemplate.queryForList(
+                "SELECT id FROM messages WHERE send_time < ? ORDER BY id LIMIT ?",
+                Long.class, cutoff, batch);
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        Integer moved = transactionTemplate.execute(status -> {
+            String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
+            Object[] args = ids.toArray();
+            int inserted = jdbcTemplate.update(
+                    "INSERT INTO messages_archive SELECT * FROM messages WHERE id IN (" + placeholders + ")", args);
+            int deleted = jdbcTemplate.update(
+                    "DELETE FROM messages WHERE id IN (" + placeholders + ")", args);
+            if (inserted != deleted) {
+                log.warn("归档批次数不一致：inserted={}, deleted={}（可能存在并发删除）", inserted, deleted);
+            }
+            return deleted;
+        });
+        return moved == null ? 0 : moved;
+    }
+
+    /**
+     * 反复搬迁直到没有可搬的行或达到 maxBatches，返回总行数。
+     */
+    public int archiveOlderThan(int days, int batch, int maxBatches) {
+        int total = 0;
+        for (int i = 0; i < maxBatches; i++) {
+            int moved = archiveBatch(days, batch);
+            if (moved <= 0) {
+                break;
+            }
+            total += moved;
+        }
+        if (total > 0) {
+            log.info("冷热分离完成：{} 条移入 messages_archive（保留 {} 天）", total, days);
+        }
+        return total;
+    }
+
+    public Map<String, Object> stats() {
+        if (!available) {
+            return Map.of("available", false);
+        }
+        Long hot = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM messages", Long.class);
+        Long cold = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM messages_archive", Long.class);
+        return Map.of(
+                "available", true,
+                "hot", hot == null ? 0 : hot,
+                "cold", cold == null ? 0 : cold,
+                "retentionDays", retentionDays,
+                "batchSize", batchSize,
+                "enabled", enabled
+        );
+    }
+}

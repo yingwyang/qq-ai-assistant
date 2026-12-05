@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -47,6 +48,10 @@ public class MessageService {
 
     @Autowired
     private MessageRepository messageRepository;
+
+    /** 冷表补位；测试里用 new MessageService() 构造时为 null，逻辑自动退化为只读热表 */
+    @Autowired(required = false)
+    private MessageColdArchiveService coldArchiveService;
 
     @Autowired
     private GroupRepository groupRepository;
@@ -210,8 +215,25 @@ public class MessageService {
     public List<Message> getMessagesBefore(String groupId, List<String> selfQqs,
                                            long beforeMs, long beforeId, int size) {
         int fetch = Math.min(Math.max(size, 1), MAX_GROUP_MESSAGE_FETCH);
-        return messageRepository.findBeforeCursor(groupId, selfQqs, beforeMs, beforeId,
+        List<Message> hot = messageRepository.findBeforeCursor(groupId, selfQqs, beforeMs, beforeId,
                 PageRequest.of(0, fetch + 1));
+        // 热表不足一页时用冷表补位：分页只在冷热边界处多一次查询，平时零开销
+        if (hot.size() > fetch || coldArchiveService == null || !coldArchiveService.isAvailable()) {
+            return hot;
+        }
+        int need = fetch + 1 - hot.size();
+        List<Message> cold = messageRepository.findBeforeCursorArchive(groupId, selfQqs, beforeMs, beforeId, need);
+        if (cold.isEmpty()) {
+            return hot;
+        }
+        List<Message> merged = new ArrayList<>(hot.size() + cold.size());
+        merged.addAll(hot);
+        merged.addAll(cold);
+        // 冷热各自有序，但边界批次可能交错；合并后按同一游标序重排，避免前端出现时间跳跃
+        merged.sort(Comparator.comparing(Message::getServerRecvMs,
+                        Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(Message::getId, Comparator.nullsLast(Comparator.reverseOrder())));
+        return merged.size() > fetch + 1 ? merged.subList(0, fetch + 1) : merged;
     }
 
     public List<Message> getMessagesByGroupIdPaged(String groupId, Pageable pageable) {
@@ -252,6 +274,19 @@ public class MessageService {
 
     public void manualArchive(int daysBefore) {
         messageArchiveService.manualArchive(daysBefore);
+    }
+
+    /** 物理冷表统计；冷表不可用（非 MySQL）时返回 available=false */
+    public Map<String, Object> coldArchiveStats() {
+        return coldArchiveService == null ? Map.of("available", false) : coldArchiveService.stats();
+    }
+
+    /** 手动触发物理归档，返回实际搬迁行数 */
+    public int archiveCold(int days, int batch, int maxBatches) {
+        if (coldArchiveService == null) {
+            throw new BizException(500, "COLD_ARCHIVE_UNAVAILABLE", "冷表不可用，无法归档");
+        }
+        return coldArchiveService.archiveOlderThan(days, batch, maxBatches);
     }
 
     public List<Message> getMessagesSinceId(String groupId, List<String> selfQqList, Long afterId) {

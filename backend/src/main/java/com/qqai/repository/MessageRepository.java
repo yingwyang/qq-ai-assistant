@@ -151,6 +151,20 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
                                    org.springframework.data.domain.Pageable pageable);
 
     /**
+     * 冷表 keyset：列结构与热表一致（CREATE TABLE ... LIKE），只在热表不足一页时补位。
+     * 用原生 SQL 是因为映射到同一实体，改表名即可复用列映射。
+     */
+    @Query(value = "SELECT * FROM messages_archive WHERE group_id = :groupId AND archived = 0 AND deleted = 0 "
+            + "AND self_qq IN (:selfQqs) "
+            + "AND (server_recv_ms < :beforeMs OR (server_recv_ms = :beforeMs AND id < :beforeId)) "
+            + "ORDER BY server_recv_ms DESC, id DESC LIMIT :limit", nativeQuery = true)
+    List<Message> findBeforeCursorArchive(@Param("groupId") String groupId,
+                                          @Param("selfQqs") List<String> selfQqs,
+                                          @Param("beforeMs") long beforeMs,
+                                          @Param("beforeId") long beforeId,
+                                          @Param("limit") int limit);
+
+    /**
      * 查询最近对话的群聊（未归档&未被用户删除）
      */
     @Query(value = "SELECT group_id, MAX(group_name) AS groupName FROM messages WHERE archived = false AND deleted = false " +

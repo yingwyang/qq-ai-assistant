@@ -93,11 +93,61 @@
         点击「预检」可先看到将被归档的消息条数与归档目录现状，再决定是否执行。
       </p>
     </div>
+
+    <!-- 冷热分离（物理归档表） -->
+    <div class="section-card" style="margin-top: 16px;">
+      <div class="maintenance-section-header">
+        <h4>冷热分离（物理归档）</h4>
+        <button class="btn-action" :disabled="!coldStats" @click="loadColdStats">刷新统计</button>
+      </div>
+      <p class="maintenance-desc">
+        把保留期外的消息整行搬到 <code>messages_archive</code>：热表变小、深分页更快，聊天记录仍能往前翻。
+        与上面的「标记归档」是两套机制，互不影响。
+      </p>
+
+      <div v-if="coldStats && coldStats.available === false" class="maintenance-desc">
+        当前数据库不支持冷表（需要 MySQL）。
+      </div>
+      <template v-else-if="coldStats">
+        <div class="archive-preview" style="margin-top: 0; margin-bottom: 16px;">
+          <div class="archive-preview-item">
+            <span class="archive-preview-value">{{ coldStats.hot }}</span>
+            <span class="archive-preview-label">热表行数</span>
+          </div>
+          <div class="archive-preview-item">
+            <span class="archive-preview-value">{{ coldStats.cold }}</span>
+            <span class="archive-preview-label">冷表行数</span>
+          </div>
+          <div class="archive-preview-item">
+            <span class="archive-preview-value">{{ coldStats.retentionDays }}</span>
+            <span class="archive-preview-label">当前保留天数</span>
+          </div>
+        </div>
+        <div class="archive-form">
+          <div class="archive-input-group">
+            <label>搬运多少天前的消息</label>
+            <input
+              type="number"
+              :value="coldDays"
+              min="1"
+              max="3650"
+              class="config-input archive-input"
+              @change="setColdDays($event.target.value)"
+            />
+            <span class="archive-unit">天</span>
+          </div>
+          <button class="btn-action promote" :disabled="isColdArchiving" @click="triggerColdArchive">
+            {{ isColdArchiving ? '搬运中...' : '执行搬运' }}
+          </button>
+        </div>
+      </template>
+      <p v-else class="maintenance-desc">正在读取冷表统计…</p>
+    </div>
   </div>
 </template>
 
 <script>
-import { inject } from 'vue';
+import { inject, onMounted } from 'vue';
 import AdminPageHeader from '../../components/admin/AdminPageHeader.vue';
 
 export default {
@@ -117,6 +167,12 @@ export default {
       archiveDays: maintenance.archiveDays,
       archivePreview: maintenance.archivePreview,
       archivePreviewLoading: maintenance.archivePreviewLoading,
+      coldStats: maintenance.coldStats,
+      coldDays: maintenance.coldDays,
+      isColdArchiving: maintenance.isColdArchiving,
+      loadColdStats: maintenance.loadColdStats,
+      triggerColdArchive: maintenance.triggerColdArchive,
+      setColdDays: maintenance.setColdDays,
       triggerBackup: maintenance.triggerBackup,
       loadBackupList: maintenance.loadBackupList,
       getDownloadUrl: maintenance.getDownloadUrl,
@@ -127,6 +183,9 @@ export default {
       formatDate,
       formatFileSize,
     };
+  },
+  mounted() {
+    this.loadColdStats();
   },
 };
 </script>

@@ -1470,11 +1470,12 @@ GptSovitsService.generateVoice → /uploads/tts/<owner>/...
 - **搜索 FULLTEXT**：`FullTextSearchSupport` 启动建 ngram 索引，关键词走 `MATCH...AGAINST`；不可用/单字回退 30 天时间窗 LIKE。
 - **列表不 COUNT**：`/paged` 默认 `withTotal=false`，多取 1 条判 `hasMore`。
 - **媒体去重**：`media_objects` 按 (群, 类型, SHA-256) 复用文件；`MediaDownloadService.sha256Hex`。
+- **冷热分离**：`MessageColdArchiveService` 用 `CREATE TABLE ... LIKE messages` 建 `messages_archive`，按 `send_time` 分批整行搬迁（INSERT SELECT + DELETE 同事务）；`getMessagesBefore` 热表不足时用 `findBeforeCursorArchive` 补位再统一排序。开关 `archive.cold.enabled`（默认 false，180 天/1000 条/200 批），接口 `/api/messages/archive/cold`。与 `MessageArchiveService` 的逻辑归档（archived 标记 + JSON 导出）是两套语义。
 - 索引结论：`(group_id, server_recv_ms)` 反向扫描已含主键 id 的倒序，无需额外复合索引（EXPLAIN 无 Sort）。
 - 实测与复现：`doc/PERFORMANCE.md`。
 
 ---
 
 **文档生成时间**: 2026-08-21（2026-11-25 增补多渠道能力对齐）
-**更新内容**: 积分系统 + 月卡订阅体系、清理无用文件、统一异常处理；2026-11-24 增补官方机器人通道与限制；2026-11-25 增补多渠道能力位与撤回/私聊/文件/转发/表情/戳一戳
+**更新内容**: 积分系统 + 月卡订阅体系、清理无用文件、统一异常处理；2026-11-24 增补官方机器人通道与限制；2026-11-25 增补多渠道能力位与撤回/私聊/文件/转发/表情/戳一戳；2026-12-05 增补性能优化与冷热分离
 **项目路径**: `d:\ai\Documents\qq-web`

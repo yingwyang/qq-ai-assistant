@@ -832,6 +832,9 @@ export const adminApi = {
   /** 归档预检：只统计影响面，不执行归档 */
   previewArchive: (days) => request(`/admin/archive/preview?days=${days}`),
   triggerArchive: (days) => request(`/admin/archive?days=${days}`, { method: 'POST' }),
+  /** 物理冷归档：热表行搬到 messages_archive（与上面的逻辑归档并存） */
+  coldArchiveStats: () => request('/messages/archive/cold/stats'),
+  triggerColdArchive: (days) => request(`/messages/archive/cold?days=${days}`, { method: 'POST' }),
   getLogs: (params = {}) => {
     const query = new URLSearchParams();
     if (params.level) query.append('level', params.level);

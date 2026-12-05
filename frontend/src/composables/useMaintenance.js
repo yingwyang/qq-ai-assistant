@@ -13,6 +13,10 @@ export function useMaintenance({ showSystemMsg } = {}) {
   /** 归档预检结果（只统计不执行） */
   const archivePreview = ref(null);
   const archivePreviewLoading = ref(false);
+  /** 物理冷归档（messages_archive）：与逻辑归档是两套机制 */
+  const coldStats = ref(null);
+  const coldDays = ref(180);
+  const isColdArchiving = ref(false);
 
   const triggerBackup = async () => {
     isBackingUp.value = true;
@@ -103,6 +107,40 @@ export function useMaintenance({ showSystemMsg } = {}) {
     }
   };
 
+  const loadColdStats = async () => {
+    try {
+      coldStats.value = await adminApi.coldArchiveStats();
+    } catch (error) {
+      logger.error('加载冷表统计失败:', error);
+      coldStats.value = { available: false };
+    }
+  };
+
+  const triggerColdArchive = async () => {
+    const stats = coldStats.value || {};
+    const ok = await showConfirm({
+      title: '执行冷热分离',
+      message: `将把 ${coldDays.value} 天前的消息整行搬到冷表 messages_archive（热表变小、历史仍可翻页，不删除数据）。继续吗？`,
+      type: 'warning',
+      confirmText: '开始搬运',
+    });
+    if (!ok) return;
+    isColdArchiving.value = true;
+    try {
+      const res = await adminApi.triggerColdArchive(coldDays.value);
+      if (showSystemMsg) showSystemMsg(`已搬迁 ${res.moved ?? 0} 条到冷表`);
+      await loadColdStats();
+    } catch (error) {
+      if (showSystemMsg) showSystemMsg('冷热分离失败: ' + error.message, 'error');
+    } finally {
+      isColdArchiving.value = false;
+    }
+  };
+
+  const setColdDays = (value) => {
+    coldDays.value = Number(value) || 180;
+  };
+
   const setArchiveDays = (value) => {
     archiveDays.value = Number(value) || 90;
     archivePreview.value = null;   // 天数变了，旧预检结果作废
@@ -113,5 +151,6 @@ export function useMaintenance({ showSystemMsg } = {}) {
     isArchiving, archiveDays, archivePreview, archivePreviewLoading,
     triggerBackup, loadBackupList, getDownloadUrl, deleteBackup,
     triggerArchive, previewArchive, setArchiveDays,
+    coldStats, coldDays, isColdArchiving, loadColdStats, triggerColdArchive, setColdDays,
   };
 }

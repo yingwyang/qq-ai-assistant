@@ -1,7 +1,7 @@
 # 性能与复杂度优化（初步，2026-12-05）
 
 > 目标：把三条热路径的复杂度从上界不明的退化形态，收敛到可证明的 O(log N + k)。
-> 范围：keyset 分页、WebSocket 广播倒排、关键词搜索时间窗；不含 FULLTEXT/分区等大改。
+> 范围：keyset 分页、WebSocket 广播倒排、关键词搜索时间窗、FULLTEXT、去 COUNT、媒体哈希去重、归档表冷热分离。
 
 ## 1. 改动明细
 
@@ -54,6 +54,18 @@
 - 下载完成后计算 SHA-256；同群同类型同内容命中则删除新文件、复用旧路径
 - 只在同群范围去重，避免跨群复用造成媒体 ACL 越权
 
+### 1.8 归档表冷热分离（物理归档）
+
+按月分区被唯一键挡住（见 §4），改用「热表 + 冷表」两段式：
+
+- 冷表 `messages_archive` 由 `MessageColdArchiveService.init()` 用 `CREATE TABLE IF NOT EXISTS messages_archive LIKE messages` 建出，连同索引、唯一键、FULLTEXT 一起复制；非 MySQL / 建表失败则 `available=false`，功能自动降级。
+- 搬迁：按 `send_time < cutoff` 取一批 id（默认 1000/批，最多 200 批），同一事务内 `INSERT INTO messages_archive SELECT * ... WHERE id IN (...)` 后 `DELETE` 同批 id。失败最多产生重复行，不会丢消息；重复行靠冷表唯一键报错暴露。
+- 读取：`MessageService.getMessagesBefore` 先查热表（多取 1 条判断是否够），不够且冷表可用时用 `findBeforeCursorArchive` 补位，合并后按 `(serverRecvMs, id)` 降序重排再截断。对前端完全透明，翻页游标不变。
+- 调度与开关：`archive.cold.enabled`（默认 false）、`retention-days=180`、`batch-size=1000`、`max-batches=200`、`cron="0 30 2 * * ?"`（与逻辑归档的 2:00 错开）。
+- 管理端：`GET /api/messages/archive/cold/stats`、`POST /api/messages/archive/cold?days=&batchSize=&maxBatches=`（ADMIN），页面在「数据维护 → 冷热分离（物理归档）」。
+
+与既有 `MessageArchiveService` 的区别：后者是**逻辑归档**（`archived=true` + 导出 JSON），只改可见性不搬行；冷表是**物理搬迁**，减少热表体积与深分页扫描面。两者可同时开。
+
 ## 2. 实测
 
 环境：本地 MySQL 8，群 `1121567934` 约 4 万条消息。
@@ -86,12 +98,14 @@ FULLTEXT 执行计划：
 | 关键词搜索 | O(全历史 LIKE 扫描) | FULLTEXT 倒排 O(命中)；不可用才回退时间窗 LIKE |
 | 列表计数 | 每次 COUNT(*) | 默认 `hasMore`，不跑 COUNT |
 | 媒体重复 | 每次重复落盘 | 同群同哈希复用旧文件 |
+| 热表体积 | 随历史线性增长 | 超保留期整行迁到 `messages_archive`，热表只留在役数据 |
 | 单次响应空间 | O(k) | O(k)，k≤500 |
 
 ## 4. 仍未解决
 
 - **TTS 串行**：GPT-SoVITS 权重是服务端全局态，吞吐恒为 1；需多实例（按音色分片）或每请求带权重，属架构级改造。
-- **按月分区暂不可直接做**：MySQL 要求分区表的所有唯一键包含分区列，现有 `uk_group_msgid(group_id, message_id)` 不含 `send_time`；要么放弃该唯一约束（幂等会退化），要么改用「归档表 + 定期搬迁」的冷热分离。
+- **按月分区不做**：MySQL 要求分区表的所有唯一键包含分区列，现有 `uk_group_msgid(group_id, message_id)` 不含 `send_time`。已改用 §1.8 的归档表方案达到同样目的（控制热表体积），不再计划分区。
+- **冷表读取是补位式**：只有热表不够一页时才查冷表，单页跨冷热边界会多一次查询；冷表本身没有额外索引优化（沿用 `LIKE messages` 的结构）。
 - **FULLTEXT 的边界**：ngram 对单字/符号不友好，已保留 LIKE 回退；搜索结果排序按 `send_time`，不是相关度。
 
 ## 5. 复现与验证

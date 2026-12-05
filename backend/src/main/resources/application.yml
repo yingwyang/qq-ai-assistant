@@ -216,8 +216,17 @@ file:
 
 # 消息归档配置
 archive:
+  # 逻辑归档：把 archived 置 true 并导出 JSON 到 uploads/archive
   days-before: 90
   cron: 0 0 2 * * ?
+  # 物理冷热分离：把整行搬到 messages_archive（热表物理变小，深分页基数下降）
+  cold:
+    enabled: ${ARCHIVE_COLD_ENABLED:false}
+    retention-days: ${ARCHIVE_COLD_RETENTION_DAYS:180}
+    batch-size: ${ARCHIVE_COLD_BATCH_SIZE:1000}
+    max-batches: ${ARCHIVE_COLD_MAX_BATCHES:200}
+    # 与逻辑归档（2:00）错开，避免同一时刻两个任务扫 messages
+    cron: "${ARCHIVE_COLD_CRON:0 30 2 * * ?}"
 
 # JWT配置
 jwt:

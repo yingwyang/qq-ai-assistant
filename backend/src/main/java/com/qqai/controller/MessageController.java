@@ -1214,6 +1214,50 @@ public class MessageController {
     }
 
     /**
+     * 手动触发物理冷归档：把 send_time 早于 N 天的行搬到 messages_archive。
+     * 与上面的 /archive（逻辑归档 + JSON 导出）是两套机制，可分别执行。
+     */
+    @PostMapping("/archive/cold")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> manualColdArchive(
+            @RequestParam(defaultValue = "0") int days,
+            @RequestParam(defaultValue = "0") int batchSize,
+            @RequestParam(defaultValue = "0") int maxBatches) {
+        try {
+            String role = securityHelper.getCurrentUserRole();
+            if (!"ADMIN".equalsIgnoreCase(role)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "需要管理员权限"));
+            }
+            Map<String, Object> stats = messageService.coldArchiveStats();
+            if (!Boolean.TRUE.equals(stats.get("available"))) {
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                        .body(ApiResponse.error(503, "冷表不可用（需要 MySQL）"));
+            }
+            int effectiveDays = days > 0 ? days : ((Number) stats.get("retentionDays")).intValue();
+            int effectiveBatch = batchSize > 0 ? batchSize : ((Number) stats.get("batchSize")).intValue();
+            int effectiveMax = maxBatches > 0 ? maxBatches : 200;
+            int moved = messageService.archiveCold(effectiveDays, effectiveBatch, effectiveMax);
+            Map<String, Object> data = new HashMap<>(messageService.coldArchiveStats());
+            data.put("moved", moved);
+            data.put("days", effectiveDays);
+            return ResponseEntity.ok(ApiResponse.success(data));
+        } catch (com.qqai.exception.BizException biz) {
+            throw biz;
+        } catch (Exception e) {
+            log.error("冷归档失败", e);
+            throw new com.qqai.exception.BizException(500, "COLD_ARCHIVE_FAILED", "冷归档失败，请稍后重试");
+        }
+    }
+
+    /** 冷热分离开关与行数统计（只读） */
+    @GetMapping("/archive/cold/stats")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> coldArchiveStats() {
+        if (!"ADMIN".equalsIgnoreCase(securityHelper.getCurrentUserRole())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "需要管理员权限"));
+        }
+        return ResponseEntity.ok(ApiResponse.success(messageService.coldArchiveStats()));
+    }
+
+    /**
      * 获取最近对话的群聊列表（附带未读消息数）。
      * 基于当前用户绑定的所有 QQ 号聚合查询，并以 group_read_state 统计未读。
      */
