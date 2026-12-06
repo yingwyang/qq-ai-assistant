@@ -325,6 +325,8 @@ qq-web/
 | `/api/messages/recent-groups` | GET | 获取最近群聊列表（含未读数） |
 | `/api/messages/read/{groupId}` | GET | 读取该群已读状态与「上次看到」锚点（lastSeenMessageId/lastSeenRecvMs） |
 | `/api/messages/read/{groupId}` | POST | 标记群聊已读，body 可带 `{lastSeenMessageId,lastSeenRecvMs}` 锚点，缺失则回退到群尾 |
+| `/api/messages/seen/{groupId}` | POST | 只更新 `last_read_time`（清侧栏红点），不动「上次看到」锚点；单条 UPDATE 避免与 markGroupAsRead 竞态 |
+| `/api/messages/unread/{groupId}` | GET | 统计「上次看到」之后的消息数，供浮条 `↑ 有 N 条信息未看` 使用 |
 | `/api/messages/unread/{groupId}` | GET | 统计「上次看到」锚点之后还有多少条未看（可选 `selfQq` 限定账号），供浮条显示 `↑ 有 N 条信息未看` |
 | `/api/messages/read-all` | POST | 全部标为已读 |
 | `/api/messages/pin/{groupId}` | POST | 置顶 / 取消置顶群聊，body `{ownerQq?,pinned?}`（pinned 缺省 true），返回 `{groupId,ownerQq,pinned,pinnedAt}` |
@@ -368,6 +370,8 @@ qq-web/
 | `deleteMessagesByGroupAndTypes()` | 按群和类型批量删除 |
 | `markGroupAsRead()` | 标记群聊已读（写时间与「上次看到」锚点，锚点缺失/≤0 回退群尾 MAX(id)/MAX(serverRecvMs)） |
 | `getGroupReadState()` | 读取已读状态与锚点，供前端定位「上次看到」分隔线 |
+| `markGroupSeen()` | 进群/停在底部时只推进已读时间（清红点），不碰锚点 |
+| `countUnreadAfterAnchor()` | 按锚点统计未读数，锚点缺失时回退 `lastReadTime` |
 | `countUnreadAfterAnchor()` | 统计锚点之后的未看消息数（selfQq 为空则跨账号；无锚点返回 0），供浮条文案与「不误清未读」判断 |
 | `markAllAsRead()` | 全部标为已读 |
 | `applyPinsAndSort()` | 给群列表补 `pinned/pinnedAt` 并按「置顶优先 → 置顶时间倒序 → 最后消息时间倒序」排序（groupPinService 为空时退化为纯时间排序） |
@@ -447,7 +451,7 @@ qq-web/
 | `User` | 用户实体（用户名、密码、角色、昵称、头像、积分余额 tier） |
 | `Group` | 群聊实体（群号、群名、所属 QQ、头像、群类型） |
 | `FileRecord` | 文件记录（文件 ID、路径、类型、上传者） |
-| `GroupReadState` | 群聊已读状态（用户 ID、群 ID、最后已读时间、上次看到的消息 ID 与接收时间锚点） |
+| `GroupReadState` | 群聊已读状态（用户 ID、群 ID、最后已读时间、上次看到的消息 ID 与接收时间锚点）；`touchReadTime` 单条 UPDATE 只改读时间 |
 | `GroupPin` | 群聊置顶（用户 ID、群 ID、ownerQq、置顶时间；唯一键 user_id+group_id+owner_qq） |
 | `UserQqBinding` | 用户 QQ 绑定关系（可多个 QQ 号绑定） |
 | `UserSettings` | 用户 AI 设置（API Key、模型列表、提供商配置） |

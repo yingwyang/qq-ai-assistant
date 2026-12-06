@@ -573,7 +573,7 @@ export default {
       default: false
     }
   },
-  emits: ['analysis-result', 'new-message-arrived', 'read'],
+  emits: ['analysis-result', 'new-message-arrived', 'read', 'seen'],
 
   setup(props, { emit }) {
     const groupId = computed(() => props.group?.groupId || '');
@@ -591,6 +591,15 @@ export default {
     const unseenCount = ref(0);
     // 用户点了「上次看到」并从那里往下爬：这之后滚到底才允许把大段未读一次清掉
     let traversingUnread = false;
+    // 点「上次看到」后的跳转瞬间：容器还在底部，这一帧的 scroll 事件不能当成「用户滚到底」，
+    // 否则会立刻把锚点推到最新、把刚跳到的分隔线抹掉。
+    let jumpingToAnchor = false;
+    // 只有用户自己的输入（滚轮/触摸/按键/按住滚动条）才算「在翻」；
+    // 图片撑高、新消息自动滚到底这类程序化滚动不能当成已读，否则浮条会被误清。
+    const USER_INPUT_WINDOW_MS = 1500;
+    let lastUserScrollInputAt = 0;
+    let leftBottomByUser = false;
+    const markUserScrollInput = () => { lastUserScrollInputAt = Date.now(); };
     // 是否停在聊天框底部（决定「N 条新消息 ↓」浮条是否显示）
     const atBottomState = ref(true);
     // 当前会话已加载消息里的全部图片（按消息顺序）→ 供图片预览左右切换
@@ -628,7 +637,8 @@ export default {
       return anchorOlderThanWindow.value ? messages.value.length : 0;
     });
     const hasUnreadBeforeView = computed(() =>
-      lastSeenAnchorId.value != null || anchorOlderThanWindow.value
+      anchorOlderThanWindow.value
+      || (lastSeenAnchorId.value != null && lastSeenIndex.value < messages.value.length - 1)
     );
     // 浮条主按钮文案：把「上次看到」说清楚是「还有多少条没看」
     const unseenLabel = computed(() =>
@@ -1484,7 +1494,10 @@ export default {
         lastSeenRecvMs.value = null;
         unseenCount.value = 0;
         traversingUnread = false;
+        leftBottomByUser = false;
+        lastUserScrollInputAt = 0;
         lastReadNotifyAt = 0;
+        lastSeenNotifyAt = 0;
 
         const [response, readState] = await Promise.all([
           messageApi.getMessagesByGroupIdPaged(gid, 0, PAGE_SIZE, sq),
@@ -1602,7 +1615,9 @@ export default {
         const wasAtBottom = !initializing && isAtBottom();
         newMessages.forEach(mergeMessage);
         if (wasAtBottom) nextTick(() => scrollToBottom(!hasUnreadBeforeView.value));
-        refreshUnseenCount();
+        // 停在底部时新消息已经当场看过：红点由 seen 清掉，浮条的「有 N 条信息未看」
+        // 只代表进群时的积压量，不能跟着新消息往上加
+        if (!wasAtBottom) refreshUnseenCount();
         // 通知父组件：有新消息，触发 Sidebar 刷新，让新消息多的群移至顶层
         emit('new-message-arrived');
       } catch (error) {
@@ -1646,7 +1661,7 @@ export default {
       if (data.type === 'new_message') {
         mergeMessage(data.message);
         if (wasAtBottom) nextTick(() => scrollToBottom(!hasUnreadBeforeView.value));
-        refreshUnseenCount();
+        if (!wasAtBottom) refreshUnseenCount();
         emit('new-message-arrived');
       } else if (data.type === 'message_update') {
         mergeMessage(data.message);
@@ -1680,11 +1695,21 @@ export default {
     const handleScroll = () => {
       if (!messagesContainer.value || isLoadingMore.value) return;
       atBottomState.value = isAtBottom();
+      // 用户自己离开底部后又自己滚回来 = 中间这段未读被看过，允许推进「上次看到」锚点
+      if (Date.now() - lastUserScrollInputAt < USER_INPUT_WINDOW_MS) {
+        if (!atBottomState.value) {
+          leftBottomByUser = true;
+        } else if (leftBottomByUser) {
+          leftBottomByUser = false;
+          traversingUnread = true;
+        }
+      }
       // 首屏定位期间不响应滚动：此时 scrollTop 还是 0，会被当成「用户滚到顶部」
       if (initializing) return;
       if (messagesContainer.value.scrollTop < 80 && hasMore.value) {
         loadMoreMessages();
       }
+      notifySeenIfAtBottom();
       notifyReadIfAtBottom();
     };
 
@@ -1721,6 +1746,8 @@ export default {
       const container = messagesContainer.value;
       container.scrollTop = container.scrollHeight;
       atBottomState.value = true;
+      // 停在最新一条 = 已经看过最新消息：清侧栏红点，但不动「上次看到」锚点
+      notifySeenIfAtBottom(true);
       if (notify) notifyReadIfAtBottom(force);
       // 图片/视频等异步加载后可能撑高容器，延迟再次滚动到底
       requestAnimationFrame(() => {
@@ -1754,7 +1781,22 @@ export default {
         await nextTick();
       }
       let anchorId = lastSeenAnchorId.value;
-      if (anchorId == null) return;
+      if (anchorId == null) {
+        // 锚点比翻页上限还早（几百条未读）：退化成从当前最早一条往下爬，
+        // 用户一路滚到底同样算「把这段未读看完了」，不能让浮条永远清不掉。
+        if (anchorOlderThanWindow.value) {
+          const first = messages.value[0];
+          const el = first ? document.getElementById('msg-' + first.id) : null;
+          atBottomState.value = false;
+          traversingUnread = true;
+          if (el) {
+            jumpingToAnchor = true;
+            setTimeout(() => { jumpingToAnchor = false; }, 800);
+            el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+          }
+        }
+        return;
+      }
       // 锚点恰好是当前窗口第一条时无法居中（上面没有内容），再补一页历史当上下文
       if (lastSeenIndex.value <= 1 && hasMore.value) {
         const before = messages.value.length;
@@ -1767,6 +1809,8 @@ export default {
       atBottomState.value = false;
       // 从这里开始往下读：滚回底部时才把「上次看到」之后的未读一次性清掉
       traversingUnread = true;
+      jumpingToAnchor = true;
+      setTimeout(() => { jumpingToAnchor = false; }, 800);
       el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
       startAnchorAlign(anchorId);
     };
@@ -1830,13 +1874,33 @@ export default {
       }, 250);
     };
 
-    // 已读触发：滚到聊天框底部（而不是点开左侧群聊）才通知父组件清红点。
+    // 红点触发：进群默认停在最新一条，就算「看过最新」→ 清侧栏红点；
+    // 但「上次看到」锚点不动，浮条「有 N 条信息未看」仍可回去爬楼。
+    // 节流 1.5s：滚动/图片撑高会连续判定，服务端只需要最后一次。
+    const SEEN_NOTIFY_INTERVAL = 1500;
+    let lastSeenNotifyAt = 0;
+    const notifySeenIfAtBottom = (force = false) => {
+      const gid = groupId.value;
+      if (!gid) return;
+      if (!force && initializing) return;
+      if (!isAtBottom()) return;
+      const now = Date.now();
+      if (now - lastSeenNotifyAt < SEEN_NOTIFY_INTERVAL) return;
+      lastSeenNotifyAt = now;
+      emit('seen', {
+        groupId: String(gid),
+        ownerQq: selfQq.value ? String(selfQq.value) : undefined,
+      });
+    };
+
+    // 已读触发：滚到聊天框底部（而不是点开左侧群聊）才通知父组件推进「上次看到」锚点。
     // 1.2s 节流：滚轮抖动/图片撑高容器会连续触发多次判定，服务端只需最后一次。
     const READ_NOTIFY_INTERVAL = 1200;
     let lastReadNotifyAt = 0;
     const notifyReadIfAtBottom = (force = false) => {
       const gid = groupId.value;
       if (!gid) return;
+      if (jumpingToAnchor) return;
       // 上方还有没看过的消息时，不因为「刚好停在底部」或新消息滚到底就把它们一起清掉
       if (!force && hasUnreadBeforeView.value && !traversingUnread) return;
       if (!isAtBottom()) return;
@@ -1896,7 +1960,15 @@ export default {
       }
     }, { immediate: true, deep: true });
 
+    const USER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+    const bindUserScrollTracking = () => {
+      const box = messagesContainer.value;
+      if (!box) return;
+      USER_SCROLL_EVENTS.forEach(ev => box.addEventListener(ev, markUserScrollInput, { passive: true }));
+    };
+
     onMounted(() => {
+      bindUserScrollTracking();
       if (props.group?.groupId) {
         loadMessages();
       }
@@ -1905,6 +1977,10 @@ export default {
     });
     
     onUnmounted(() => {
+      const box = messagesContainer.value;
+      if (box) {
+        USER_SCROLL_EVENTS.forEach(ev => box.removeEventListener(ev, markUserScrollInput));
+      }
       stopFallbackPoll();
       wsDisconnect();
       if (highlightTimer) {

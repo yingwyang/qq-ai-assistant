@@ -931,6 +931,29 @@ public class MessageService {
     }
 
     /**
+     * 只刷新「已读时间」，保留「上次看到」锚点。
+     *
+     * <p>进群默认落在最新一条，说明用户已经看到最新消息，侧栏红点应当消除；
+     * 但他可能还没回头爬那 N 条旧消息，所以浮条「有 N 条信息未看」和跳转锚点保持不动，
+     * 等真正点浮条/滚到底时再由 {@link #markGroupAsRead} 推进锚点。</p>
+     */
+    @Transactional
+    public boolean markGroupSeen(Long userId, String groupId) {
+        if (userId == null || groupId == null || groupId.isEmpty()) return false;
+        try {
+            // 单条 UPDATE 只动 last_read_time：并发下不会把刚推进的锚点读旧再写回去
+            LocalDateTime now = LocalDateTime.now();
+            if (groupReadStateRepository.touchReadTime(userId, groupId, now) == 0) {
+                groupReadStateRepository.upsertReadState(userId, groupId, now, null, null);
+            }
+            return true;
+        } catch (Exception e) {
+            log.warn("刷新群聊 {} 的已读时间失败: {}", groupId, e.getMessage());
+            return false;
+        }
+    }
+
+    /**
      * 读取某用户在某群聊的阅读进度（含「上次看到」锚点）；没有记录时返回 null。
      */
     public com.qqai.entity.GroupReadState getGroupReadState(Long userId, String groupId) {

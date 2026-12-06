@@ -375,6 +375,11 @@ export const messageApi = {
     ...(payload ? { body: JSON.stringify(payload) } : {}),
   }),
 
+  /** 只清红点：刷新已读时间，保留「上次看到」锚点（进群停在最新一条时调用） */
+  markGroupSeen: (groupId) => request(`/messages/seen/${encodeURIComponent(groupId)}`, {
+    method: 'POST',
+  }),
+
   /** 读取「上次看到」锚点与最后阅读时间 */
   getGroupReadState: (groupId) => request(`/messages/read/${encodeURIComponent(groupId)}`),
 

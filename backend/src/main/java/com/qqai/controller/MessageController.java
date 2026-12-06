@@ -1360,6 +1360,37 @@ public class MessageController {
     }
 
     /**
+     * 只消除侧栏红点：刷新已读时间，但保留「上次看到」锚点。
+     *
+     * <p>进群默认停在最新一条，用户已经看到最新消息；但 N 条旧未读还没爬，
+     * 所以这里不动锚点，浮条「有 N 条信息未看」继续可用。</p>
+     */
+    @PostMapping("/seen/{groupId}")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> markGroupSeen(@PathVariable String groupId) {
+        try {
+            Long userId = securityHelper.getCurrentUserId();
+            if (userId == null) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(ApiResponse.error(401, "未登录"));
+            }
+            if (!securityHelper.hasGroupAccess(groupId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error(403, "无权访问该群聊"));
+            }
+            boolean ok = messageService.markGroupSeen(userId, groupId);
+            Map<String, Object> data = new HashMap<>();
+            data.put("success", ok);
+            data.put("groupId", groupId);
+            return ResponseEntity.ok(ApiResponse.success(data));
+        } catch (com.qqai.exception.BizException biz) {
+            throw biz;
+        } catch (Exception e) {
+            log.error("刷新已读时间失败", e);
+            throw new com.qqai.exception.BizException(500, "MARK_SEEN_FAILED", "刷新已读时间失败，请稍后重试");
+        }
+    }
+
+    /**
      * 读取某群聊的阅读进度（「上次看到」锚点），聊天框用它画上次看到的位置并支持跳转。
      */
     @GetMapping("/read/{groupId}")

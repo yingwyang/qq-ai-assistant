@@ -84,6 +84,7 @@
                   @analysis-result="handleAnalysisResult"
                   @new-message-arrived="handleNewMessageArrived"
                   @read="handleGroupRead"
+                  @seen="handleGroupSeen"
                 />
               </div>
               <div v-show="activeMobileTab === 'ai'" class="mobile-panel">
@@ -107,6 +108,7 @@
                   @analysis-result="handleAnalysisResult"
                   @new-message-arrived="handleNewMessageArrived"
                   @read="handleGroupRead"
+                  @seen="handleGroupSeen"
                 />
               </div>
               <div class="tablet-ai" :class="{ 'hidden': !showAIPanel }">
@@ -138,6 +140,7 @@
                 @analysis-result="handleAnalysisResult"
                 @new-message-arrived="handleNewMessageArrived"
                 @read="handleGroupRead"
+                @seen="handleGroupSeen"
               />
               <!-- 右侧收起时显示恢复按钮 -->
               <button
@@ -583,6 +586,19 @@ export default {
       messageApi.markGroupAsRead(gid, payloadBody).catch((e) => logger.warn('标记群聊已读失败:', e));
     };
 
+    /**
+     * 进群停在最新一条时只清红点：服务端刷新 last_read_time，但保留「上次看到」锚点，
+     * 这样浮条「有 N 条信息未看」还在，用户想爬楼随时能跳。
+     */
+    const handleGroupSeen = (payload) => {
+      const gid = payload?.groupId;
+      if (!gid) return;
+      window.dispatchEvent(new CustomEvent('app:group-read', {
+        detail: { groupId: String(gid), ownerQq: payload?.ownerQq ? String(payload.ownerQq) : '' },
+      }));
+      messageApi.markGroupSeen(gid).catch((e) => logger.warn('刷新群聊已读时间失败:', e));
+    };
+
     const handleSelectGroup = (group) => {
       selectedGroup.value = group;
       if (group) {
@@ -696,6 +712,7 @@ export default {
       handleAnalysisResult,
       handleNewMessageArrived,
       handleGroupRead,
+      handleGroupSeen,
       openUserProfile,
       handleNavigateAdmin,
       handleNavigateDocs,

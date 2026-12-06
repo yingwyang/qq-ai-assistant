@@ -45,6 +45,21 @@ public interface GroupReadStateRepository extends JpaRepository<GroupReadState, 
                         @Param("seenRecvMs") Long seenRecvMs);
 
     /**
+     * 只刷新 last_read_time，不碰「上次看到」锚点。
+     * 进群停在最新一条时用它清红点；必须是单条 UPDATE，
+     * 否则「读锚点→写回」会把并发的推进结果覆盖回旧值。
+     */
+    @Modifying
+    @Query(
+            value = "UPDATE group_read_state SET last_read_time = :now, updated_at = :now " +
+                    "WHERE user_id = :userId AND group_id = :groupId",
+            nativeQuery = true
+    )
+    int touchReadTime(@Param("userId") Long userId,
+                      @Param("groupId") String groupId,
+                      @Param("now") LocalDateTime now);
+
+    /**
      * 把某个用户所有群聊的 last_read_time 一次性更新为 now
      */
     @Modifying
