@@ -441,6 +441,18 @@ CREATE TABLE IF NOT EXISTS token_blacklist (
   KEY idx_token_blacklist_expires (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='JWT 黑名单';
 
+-- 群聊置顶（按用户 + 群 + 所属账号，互不影响）
+CREATE TABLE IF NOT EXISTS group_pins (
+    id          BIGINT      AUTO_INCREMENT  PRIMARY KEY,
+    user_id     BIGINT      NOT NULL        COMMENT '系统用户ID',
+    group_id    VARCHAR(50) NOT NULL        COMMENT '群号/官方群 openid',
+    owner_qq    VARCHAR(50) NOT NULL        COMMENT '群所属绑定账号（官方群为 AppID）',
+    pinned_at   DATETIME    NOT NULL        COMMENT '置顶时间，最近置顶排最前',
+    created_at  DATETIME    DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    UNIQUE KEY uk_user_group_owner (user_id, group_id, owner_qq),
+    INDEX idx_pin_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='群聊置顶表';
+
 -- 验证输出
 SELECT '=== 部署完成 ===' AS '状态';
 SELECT TABLE_NAME AS '表名', TABLE_COMMENT AS '说明'

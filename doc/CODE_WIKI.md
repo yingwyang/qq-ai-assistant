@@ -327,6 +327,7 @@ qq-web/
 | `/api/messages/read/{groupId}` | POST | 标记群聊已读，body 可带 `{lastSeenMessageId,lastSeenRecvMs}` 锚点，缺失则回退到群尾 |
 | `/api/messages/unread/{groupId}` | GET | 统计「上次看到」锚点之后还有多少条未看（可选 `selfQq` 限定账号），供浮条显示 `↑ 有 N 条信息未看` |
 | `/api/messages/read-all` | POST | 全部标为已读 |
+| `/api/messages/pin/{groupId}` | POST | 置顶 / 取消置顶群聊，body `{ownerQq?,pinned?}`（pinned 缺省 true），返回 `{groupId,ownerQq,pinned,pinnedAt}` |
 
 **其他 Controller**：
 
@@ -368,6 +369,7 @@ qq-web/
 | `getGroupReadState()` | 读取已读状态与锚点，供前端定位「上次看到」分隔线 |
 | `countUnreadAfterAnchor()` | 统计锚点之后的未看消息数（selfQq 为空则跨账号；无锚点返回 0），供浮条文案与「不误清未读」判断 |
 | `markAllAsRead()` | 全部标为已读 |
+| `applyPinsAndSort()` | 给群列表补 `pinned/pinnedAt` 并按「置顶优先 → 置顶时间倒序 → 最后消息时间倒序」排序（groupPinService 为空时退化为纯时间排序） |
 
 **[NapCatService.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/NapCatService.java)** - NapCat 协议交互
 
@@ -402,6 +404,8 @@ qq-web/
 **[MediaRetentionScheduler.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/config/MediaRetentionScheduler.java)** - 媒体保留策略定时任务（默认每天 4:00，`file.retention.cron`；开关关闭时连目录扫描都不做）
 
 **[MessageBroadcastService.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/MessageBroadcastService.java)** - WebSocket 消息广播
+
+**[GroupPinService.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/GroupPinService.java)** - 群聊置顶（按「用户 + 群 + ownerQq」持久化到 `group_pins`；重复置顶保留原 `pinned_at` 保持顺序稳定；官方群 ownerQq 存 AppID）
 
 **[MessageArchiveService.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/MessageArchiveService.java)** - 消息归档服务
 
@@ -439,6 +443,7 @@ qq-web/
 | `Group` | 群聊实体（群号、群名、所属 QQ、头像、群类型） |
 | `FileRecord` | 文件记录（文件 ID、路径、类型、上传者） |
 | `GroupReadState` | 群聊已读状态（用户 ID、群 ID、最后已读时间、上次看到的消息 ID 与接收时间锚点） |
+| `GroupPin` | 群聊置顶（用户 ID、群 ID、ownerQq、置顶时间；唯一键 user_id+group_id+owner_qq） |
 | `UserQqBinding` | 用户 QQ 绑定关系（可多个 QQ 号绑定） |
 | `UserSettings` | 用户 AI 设置（API Key、模型列表、提供商配置） |
 | `AstrBotConversation` | AstrBot 对话会话记录 |
@@ -590,14 +595,14 @@ Groovy 插件目录：`backend/plugins/`
 | 视图 | 功能 |
 |------|------|
 | `LoginPage.vue` | 用户登录页面 |
-| `HomeView.vue` | 主页面（侧边栏 + 聊天界面） |
+| `HomeView.vue` | 主页面（侧边栏 + 聊天界面）；侧栏外壳 `.sidebar-shell` 承载可拖拽宽度（200–480px，localStorage `home_sidebar_width`，双击复位 240px，折叠时 60px） |
 | `AdminView.vue` | 管理员后台 |
 
 #### 3.2.5 UI 组件
 
 | 组件 | 功能 |
 |------|------|
-| `Sidebar.vue` | 侧边栏（群聊列表） |
+| `Sidebar.vue` | 侧边栏（群聊列表、置顶按钮与右键置顶、分组折叠、宽度由外层 shell 控制） |
 | `ChatInterface.vue` | 聊天主界面 |
 | `MessageContent.vue` | 消息内容渲染 |
 | `AstrBotChat.vue` | AstrBot AI 聊天组件 |

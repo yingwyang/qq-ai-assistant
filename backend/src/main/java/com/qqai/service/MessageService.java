@@ -3,6 +3,7 @@ package com.qqai.service;
 import com.qqai.entity.Message;
 import com.qqai.entity.Group;
 import com.qqai.exception.BizException;
+import com.qqai.entity.GroupPin;
 import com.qqai.repository.GroupRepository;
 import com.qqai.repository.MessageRepository;
 import com.qqai.dto.webhook.AiAnalysisPayload;
@@ -58,6 +59,10 @@ public class MessageService {
 
     @Autowired
     private com.qqai.repository.GroupReadStateRepository groupReadStateRepository;
+
+    /** 群置顶；纯单测里可能没注入，逻辑退化为只按时间排序 */
+    @Autowired(required = false)
+    private GroupPinService groupPinService;
 
     @Autowired
     private AstrBotService astrBotService;
@@ -508,16 +513,54 @@ public class MessageService {
             allGroups.add(groupMap);
         }
 
-        // 4. 按最新消息时间倒序
-        allGroups.sort((g1, g2) -> {
-            String t1 = (String) g1.get("lastMessageTime");
-            String t2 = (String) g2.get("lastMessageTime");
-            if (t1 == null) return 1;
-            if (t2 == null) return -1;
-            return t2.compareTo(t1);
-        });
+        // 4. 置顶优先，其余按最新消息时间倒序
+        return applyPinsAndSort(userId, allGroups);
+    }
 
-        return allGroups;
+    /**
+     * 给群列表补置顶标记并排序：置顶优先（最近置顶在前），其余按最后消息时间倒序。
+     * groupPinService 缺失（纯单测）时退化为只按时间排序。
+     */
+    private List<Map<String, Object>> applyPinsAndSort(Long userId, List<Map<String, Object>> rows) {
+        if (rows == null) return new ArrayList<>();
+        Map<String, String> pinnedAtMap = new HashMap<>();
+        if (userId != null && groupPinService != null) {
+            try {
+                for (GroupPin pin : groupPinService.listPinned(userId)) {
+                    if (pin == null || pin.getGroupId() == null) continue;
+                    pinnedAtMap.put(GroupPinService.key(pin.getGroupId(), pin.getOwnerQq()),
+                            pin.getPinnedAt() != null ? pin.getPinnedAt().toString() : "");
+                }
+            } catch (Exception e) {
+                log.warn("查询群置顶状态失败 userId={}: {}", userId, e.getMessage());
+            }
+        }
+        for (Map<String, Object> row : rows) {
+            if (row == null) continue;
+            String owner = row.get("ownerQq") == null ? "" : String.valueOf(row.get("ownerQq"));
+            String pinnedAt = pinnedAtMap.get(GroupPinService.key(String.valueOf(row.get("groupId")), owner));
+            row.put("pinned", pinnedAt != null);
+            row.put("pinnedAt", pinnedAt != null && !pinnedAt.isEmpty() ? pinnedAt : null);
+        }
+        rows.sort((g1, g2) -> {
+            boolean p1 = g1 != null && Boolean.TRUE.equals(g1.get("pinned"));
+            boolean p2 = g2 != null && Boolean.TRUE.equals(g2.get("pinned"));
+            if (p1 != p2) return p1 ? -1 : 1;
+            if (p1) {
+                int byPin = compareDesc((String) g1.get("pinnedAt"), (String) g2.get("pinnedAt"));
+                if (byPin != 0) return byPin;
+            }
+            return compareDesc((String) g1.get("lastMessageTime"), (String) g2.get("lastMessageTime"));
+        });
+        return rows;
+    }
+
+    /** 字符串时间倒序比较，null 排最后 */
+    private static int compareDesc(String t1, String t2) {
+        if (t1 == null && t2 == null) return 0;
+        if (t1 == null) return 1;
+        if (t2 == null) return -1;
+        return t2.compareTo(t1);
     }
 
     /**
@@ -592,7 +635,8 @@ public class MessageService {
             row.put("official", true);
             result.add(row);
         }
-        return result;
+        // 官方群同样支持置顶，合并后统一补标记并重排
+        return applyPinsAndSort(userId, result);
     }
 
     public List<Message> getMessagesByGroupIdAndUserQqList(String groupId, List<String> selfQqList) {

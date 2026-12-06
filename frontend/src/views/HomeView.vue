@@ -2,22 +2,40 @@
   <div class="app" :class="[layoutMode, 'theme-' + (currentTheme || 'light')]">
     <!-- 聊天页面 -->
     <div class="chat-page">
-      <!-- 左侧导航栏 -->
-      <Sidebar 
-        ref="sidebarRef"
-        :is-logged-in="isLoggedIn"
-        :user-info="userInfo"
-        :is-collapsed="shouldCollapseSidebar"
-        @tab-change="handleTabChange" 
-        @logout="handleLogout"
-        @open-login-modal="showLoginModal = true"
-        @open-system-modal="showSystemModal = true"
-        @open-user-profile="openUserProfile"
-        @open-persona-manager="showPersonaManager = true"
-        @select-group="handleSelectGroup"
-        @navigate-admin="handleNavigateAdmin"
-        @navigate-docs="handleNavigateDocs"
-      />
+      <!-- 左侧导航栏：宽度可拖拽，折叠时固定 60px -->
+      <div
+        class="sidebar-shell"
+        :class="{ resizing: isSidebarResizing }"
+        :style="{ width: sidebarShellWidth + 'px' }"
+      >
+        <Sidebar 
+          ref="sidebarRef"
+          :is-logged-in="isLoggedIn"
+          :user-info="userInfo"
+          :is-collapsed="shouldCollapseSidebar || sidebarCollapsedManually"
+          @toggle-sidebar="sidebarCollapsedManually = $event"
+          @tab-change="handleTabChange" 
+          @logout="handleLogout"
+          @open-login-modal="showLoginModal = true"
+          @open-system-modal="showSystemModal = true"
+          @open-user-profile="openUserProfile"
+          @open-persona-manager="showPersonaManager = true"
+          @select-group="handleSelectGroup"
+          @navigate-admin="handleNavigateAdmin"
+          @navigate-docs="handleNavigateDocs"
+        />
+        <div
+          v-if="canResizeSidebar"
+          class="sidebar-resizer"
+          :class="{ resizing: isSidebarResizing }"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="拖动调整左侧导航宽度，双击复位"
+          title="拖动调整宽度，双击复位"
+          @mousedown.prevent="startSidebarResize"
+          @dblclick="resetSidebarWidth"
+        ></div>
+      </div>
       
       <!-- 三栏布局主内容区 -->
       <main class="chat-main" :class="{ 'mobile': isMobile, 'tablet': isTablet, 'desktop': isDesktop }">
@@ -272,6 +290,60 @@ export default {
     // 平板端AI面板显示状态
     const showAIPanel = ref(false);
 
+    // 左侧导航宽度（像素）：可拖拽并持久化；折叠（<1024px）时由 shouldCollapseSidebar 固定 60px
+    const SIDEBAR_WIDTH_KEY = 'home_sidebar_width';
+    const SIDEBAR_DEFAULT_WIDTH = 240;
+    const SIDEBAR_MIN_WIDTH = 200;
+    const SIDEBAR_MAX_WIDTH = 480;
+    const sidebarWidth = ref(SIDEBAR_DEFAULT_WIDTH);
+    const isSidebarResizing = ref(false);
+    // Sidebar 内部手动折叠（点左上角按钮），折叠时外壳同样收到 60px，否则内容被挤在 240px 里
+    const sidebarCollapsedManually = ref(false);
+    const canResizeSidebar = computed(() => !shouldCollapseSidebar.value && !sidebarCollapsedManually.value);
+    const sidebarShellWidth = computed(() =>
+      shouldCollapseSidebar.value || sidebarCollapsedManually.value ? 60 : sidebarWidth.value
+    );
+
+    const clampSidebarWidth = (width) =>
+      Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, Math.round(width)));
+
+    const startSidebarResize = (e) => {
+      if (!canResizeSidebar.value) return;
+      e.preventDefault();
+      isSidebarResizing.value = true;
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'col-resize';
+
+      const startX = e.clientX;
+      const startWidth = sidebarWidth.value;
+
+      const onMouseMove = (moveEvent) => {
+        if ((moveEvent.buttons & 1) === 0) {
+          onMouseUp();
+          return;
+        }
+        sidebarWidth.value = clampSidebarWidth(startWidth + (moveEvent.clientX - startX));
+      };
+
+      const onMouseUp = () => {
+        isSidebarResizing.value = false;
+        document.body.style.userSelect = '';
+        document.body.style.cursor = '';
+        document.removeEventListener('mousemove', onMouseMove);
+        document.removeEventListener('mouseup', onMouseUp);
+        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth.value));
+      };
+
+      document.addEventListener('mousemove', onMouseMove);
+      document.addEventListener('mouseup', onMouseUp);
+    };
+
+    /** 双击分隔条复位到默认宽度 */
+    const resetSidebarWidth = () => {
+      sidebarWidth.value = SIDEBAR_DEFAULT_WIDTH;
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(SIDEBAR_DEFAULT_WIDTH));
+    };
+
     // 桌面端中间/右侧面板宽度（百分比），支持拖动调整
     const centerWidth = ref(50);
     const isResizing = ref(false);
@@ -343,6 +415,14 @@ export default {
       const savedGroupRaw = localStorage.getItem('selectedGroup');
       const savedUserInfo = localStorage.getItem('user_info');
       const savedCenterWidth = localStorage.getItem('home_center_width');
+      const savedSidebarWidth = localStorage.getItem(SIDEBAR_WIDTH_KEY);
+
+      if (savedSidebarWidth) {
+        const parsedSidebar = parseFloat(savedSidebarWidth);
+        if (!isNaN(parsedSidebar)) {
+          sidebarWidth.value = clampSidebarWidth(parsedSidebar);
+        }
+      }
 
       if (savedCenterWidth) {
         const parsed = parseFloat(savedCenterWidth);
@@ -593,6 +673,13 @@ export default {
       currentTheme,
       activeMobileTab,
       showAIPanel,
+      // 左侧导航宽度拖拽
+      sidebarShellWidth,
+      isSidebarResizing,
+      sidebarCollapsedManually,
+      canResizeSidebar,
+      startSidebarResize,
+      resetSidebarWidth,
       // 面板拖拽
       centerWidth,
       rightWidth,
@@ -650,6 +737,36 @@ html, body {
   display: flex;
   width: 100vw;
   overflow: hidden;
+}
+
+/* 左侧导航外壳：宽度可拖拽，折叠时由 JS 固定 60px */
+.sidebar-shell {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  height: 100vh;
+  transition: width 0.2s ease;
+}
+
+.sidebar-shell.resizing {
+  transition: none;
+}
+
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 20;
+  background-color: transparent;
+  transition: background-color 0.15s;
+}
+
+.sidebar-resizer:hover,
+.sidebar-resizer.resizing {
+  background-color: var(--accent-color, #3498db);
 }
 
 .chat-main {

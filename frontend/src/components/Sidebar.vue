@@ -46,7 +46,7 @@
                   v-for="group in getGroupsByQq(binding.qqNumber)"
                   :key="`${group.groupId}_${group.ownerQq}`"
                   class="nav-item group-item"
-                  :class="{ active: isGroupActive(group) }"
+                  :class="{ active: isGroupActive(group), pinned: group.pinned }"
                   @click="selectGroup(group)"
                   @contextmenu.prevent="showContextMenu($event, group)"
                 >
@@ -73,6 +73,17 @@
                     </div>
                     <div class="group-id">{{ group.groupId }}</div>
                   </div>
+                  <button
+                    v-if="!isCollapsed"
+                    type="button"
+                    class="pin-btn"
+                    :class="{ pinned: group.pinned }"
+                    :title="group.pinned ? '取消置顶' : '置顶群聊'"
+                    :aria-label="group.pinned ? '取消置顶' : '置顶群聊'"
+                    @click.stop="togglePin(group)"
+                  >
+                    <Icon name="pin" :size="12" />
+                  </button>
                   <span v-if="!isCollapsed && group.unreadCount && group.unreadCount > 0" class="unread-badge">
                     {{ group.unreadCount > 99 ? '99+' : group.unreadCount }}
                   </span>
@@ -97,7 +108,7 @@
                 v-for="group in officialGroups"
                 :key="'official_' + group.groupId"
                 class="nav-item group-item"
-                :class="{ active: isGroupActive(group) }"
+                :class="{ active: isGroupActive(group), pinned: group.pinned }"
                 @click="selectGroup(group)"
                 @contextmenu.prevent="showContextMenu($event, group)"
               >
@@ -108,6 +119,17 @@
                   <div class="group-name">{{ group.groupName || '官方群 ' + group.groupId }}</div>
                   <div class="group-id">{{ group.groupId }}</div>
                 </div>
+                <button
+                  v-if="!isCollapsed"
+                  type="button"
+                  class="pin-btn"
+                  :class="{ pinned: group.pinned }"
+                  :title="group.pinned ? '取消置顶' : '置顶群聊'"
+                  :aria-label="group.pinned ? '取消置顶' : '置顶群聊'"
+                  @click.stop="togglePin(group)"
+                >
+                  <Icon name="pin" :size="12" />
+                </button>
               </li>
             </template>
           </template>
@@ -173,6 +195,10 @@
       @click.stop
     >
       <div class="context-menu-header">{{ contextMenuGroup?.groupName ? (contextMenuGroup.groupName.length > 14 ? contextMenuGroup.groupName.slice(0,14)+'…' : contextMenuGroup.groupName) : '群聊操作' }}</div>
+      <div class="context-menu-item" @click="togglePinFromMenu">
+        <span class="context-menu-icon"><Icon name="pin" :size="14" /></span>
+        {{ contextMenuGroup?.pinned ? '取消置顶' : '置顶群聊' }}
+      </div>
       <div class="context-menu-item" @click="openGroupTypeSelector">
         <span class="context-menu-icon"><Icon name="tag" :size="14" /></span>
         设置群类型（AI 融入）
@@ -270,7 +296,6 @@ export default {
       router.push('/user-center?tab=credits');
     };
 
-    const isCollapsedLocal = ref(false);
     const showMenu = ref(false);
     const activeTab = ref('recent');
     const recentGroups = ref([]);
@@ -313,6 +338,7 @@ export default {
     };
 
     // 右键菜单状态
+    const groupingPin = ref(false);
     const contextMenuVisible = ref(false);
     const contextMenuPosition = ref({ top: 0, left: 0 });
     const contextMenuGroup = ref(null); // { groupId, ownerQq, groupName, groupType }
@@ -373,10 +399,12 @@ export default {
     const isLoggedInComputed = computed(() => props.isLoggedIn);
     
     // 合并外部传入的 isCollapsed 和本地状态
-    const isCollapsed = computed(() => props.isCollapsed || isCollapsedLocal.value);
+    // 折叠状态完全由 HomeView 控制（响应式断点 + 手动折叠），组件内不再持有本地副本
+    const isCollapsed = computed(() => !!props.isCollapsed);
 
     const toggleSidebar = () => {
-      isCollapsedLocal.value = !isCollapsedLocal.value;
+      // 折叠状态统一由外层 HomeView 持有，避免组件重建后内外宽度不一致
+      emit('toggle-sidebar', !isCollapsed.value);
     };
 
     const toggleRecentGroups = () => {
@@ -475,12 +503,47 @@ export default {
       emit('select-group', { groupId: group.groupId, ownerQq: group.ownerQq, groupName: group.groupName, official: !!group.official });
     };
 
+    /** 置顶状态切换：列表项与右键菜单共用 */
+    const togglePin = async (group) => {
+      if (!group || groupingPin.value) return;
+      // 右键菜单传的是快照对象，必须回到 recentGroups 里改真正的那一条
+      const target = recentGroups.value.find(r =>
+        String(r.groupId) === String(group.groupId) &&
+        String(r.ownerQq || '') === String(group.ownerQq || '')
+      ) || group;
+      const next = !target.pinned;
+      groupingPin.value = true;
+      try {
+        const res = await messageApi.pinGroup(target.groupId, {
+          ownerQq: target.ownerQq || '',
+          pinned: next
+        });
+        target.pinned = res?.pinned ?? next;
+        target.pinnedAt = res?.pinnedAt ?? (next ? new Date().toISOString() : null);
+        // 替换数组引用触发重排（sortGroups 在渲染时求值）
+        recentGroups.value = [...recentGroups.value];
+        showToast(next ? '已置顶' : '已取消置顶', 'success');
+      } catch (error) {
+        logger.error('置顶操作失败:', error);
+        showToast('置顶操作失败，请稍后重试', 'error');
+      } finally {
+        groupingPin.value = false;
+      }
+    };
+
+    const togglePinFromMenu = () => {
+      const group = contextMenuGroup.value;
+      hideContextMenu();
+      if (group) togglePin(group);
+    };
+
     const showContextMenu = (event, group) => {
       contextMenuGroup.value = {
         groupId: group.groupId,
         ownerQq: group.ownerQq,
         groupName: group.groupName || null,
-        groupType: group.groupType || null
+        groupType: group.groupType || null,
+        pinned: !!group.pinned
       };
       contextMenuPosition.value = {
         top: event.clientY,
@@ -562,13 +625,33 @@ export default {
       }
     };
 
+    /** 最近消息时间转可比较数值（后端给的是 LocalDateTime 字符串） */
+    const groupTimeValue = (group) => {
+      const raw = group?.lastMessageTime;
+      if (!raw) return 0;
+      const ts = Date.parse(String(raw));
+      return Number.isFinite(ts) ? ts : 0;
+    };
+
+    /** 置顶优先（最近置顶在前），其余按最后消息时间倒序 */
+    const sortGroups = (list) => [...list].sort((a, b) => {
+      const pa = a?.pinned ? 1 : 0;
+      const pb = b?.pinned ? 1 : 0;
+      if (pa !== pb) return pb - pa;
+      if (pa && pb) {
+        const byPin = String(b.pinnedAt || '').localeCompare(String(a.pinnedAt || ''));
+        if (byPin !== 0) return byPin;
+      }
+      return groupTimeValue(b) - groupTimeValue(a);
+    });
+
     const getGroupsByQq = (qqNumber) => {
-      return recentGroups.value.filter(g => String(g.ownerQq) === String(qqNumber));
+      return sortGroups(recentGroups.value.filter(g => String(g.ownerQq) === String(qqNumber)));
     };
 
     const officialGroupExpanded = ref(true);
     const officialGroups = computed(() =>
-      recentGroups.value.filter(g => g.official === true)
+      sortGroups(recentGroups.value.filter(g => g.official === true))
     );
 
     const isQqBindingExpanded = (qqNumber) => {
@@ -774,6 +857,8 @@ export default {
       handleLogout,
       selectGroup,
       getGroupsByQq,
+      togglePin,
+      togglePinFromMenu,
       isQqBindingExpanded,
       toggleQqBindingGroups,
       isGroupActive,
@@ -806,19 +891,20 @@ export default {
 
 <style scoped>
 .sidebar {
-  width: 240px;
+  /* 宽度由外层 .sidebar-shell 控制（可拖拽），这里只负责占满 */
+  width: 100%;
   height: 100vh;
   background-color: #2c3e50;
   color: #ecf0f1;
   display: flex;
   flex-direction: column;
-  transition: width 0.3s ease;
+  transition: none;
   flex-shrink: 0;
   overflow-y: auto;
 }
 
 .sidebar.collapsed {
-  width: 60px;
+  width: 100%;
   /* 收起后隐藏滚动条，避免滚动条占用内容宽度导致头像/图标看起来不居中 */
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -1036,6 +1122,54 @@ export default {
 /* 群聊项样式 */
 .group-item {
   padding: 6px 20px;
+}
+
+/* 置顶后整行加一点底色，和普通群区分 */
+.group-item.pinned {
+  background-color: rgba(241, 196, 15, 0.08);
+}
+
+.group-item.pinned:hover {
+  background-color: rgba(241, 196, 15, 0.14);
+}
+
+/* 置顶按钮：默认只在 hover 时出现，已置顶常显 */
+.pin-btn {
+  flex-shrink: 0;
+  margin-left: auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #95a5a6;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s, background-color 0.15s;
+}
+
+.group-item:hover .pin-btn,
+.pin-btn.pinned,
+.pin-btn:focus-visible {
+  opacity: 1;
+}
+
+.pin-btn.pinned {
+  color: #f1c40f;
+}
+
+.pin-btn:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #ecf0f1;
+}
+
+/* 置顶按钮和未读红点并排时，别让红点又被 auto 撑开 */
+.pin-btn + .unread-badge {
+  margin-left: 6px;
 }
 
 .group-avatar {

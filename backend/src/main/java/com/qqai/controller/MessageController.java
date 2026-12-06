@@ -60,6 +60,9 @@ public class MessageController {
     private com.qqai.service.MessageReactionService reactionService;
 
     @Autowired
+    private com.qqai.service.GroupPinService groupPinService;
+
+    @Autowired
     private AuditLogService auditLogService;
 
     @Autowired
@@ -1284,6 +1287,37 @@ public class MessageController {
             } catch (Exception e) {
             log.error("获取最近对话失败", e);
             throw new com.qqai.exception.BizException(500, "RECENT_GROUPS_FAILED", "获取最近对话失败，请稍后重试");
+        }
+    }
+
+    /**
+     * 置顶 / 取消置顶某个群聊。
+     * 按 (用户, 群号, 所属账号) 落库：同一个群在不同绑定 QQ 下可以分别置顶。
+     * body: { ownerQq?: string, pinned?: boolean }，pinned 缺省为 true。
+     */
+    @PostMapping("/pin/{groupId}")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> pinGroup(
+            @PathVariable String groupId,
+            @RequestBody(required = false) Map<String, Object> body) {
+        Long userId = securityHelper.getCurrentUserId();
+        if (userId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.error(401, "未登录"));
+        }
+        if (groupId == null || groupId.isBlank()) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error(400, "群号不能为空"));
+        }
+        try {
+            String ownerQq = body != null && body.get("ownerQq") != null
+                    ? String.valueOf(body.get("ownerQq")) : "";
+            boolean pinned = body == null || body.get("pinned") == null
+                    || Boolean.parseBoolean(String.valueOf(body.get("pinned")));
+            Map<String, Object> data = groupPinService.setPinned(userId, groupId, ownerQq, pinned);
+            return ResponseEntity.ok(ApiResponse.success(data));
+        } catch (Exception e) {
+            log.error("群置顶操作失败 groupId={}", groupId, e);
+            throw new com.qqai.exception.BizException(500, "GROUP_PIN_FAILED", "群置顶操作失败，请稍后重试");
         }
     }
 

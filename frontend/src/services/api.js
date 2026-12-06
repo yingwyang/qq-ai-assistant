@@ -363,6 +363,12 @@ export const messageApi = {
     return request('/messages/recent-groups');
   },
 
+  /** 置顶/取消置顶某个群（按用户 + 群 + 所属账号） */
+  pinGroup: (groupId, payload) => request(`/messages/pin/${encodeURIComponent(groupId)}`, {
+    method: 'POST',
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
+  }),
+
   // 滚到聊天框底部才上报；payload 带上最后一条消息作为「上次看到」锚点
   markGroupAsRead: (groupId, payload) => request(`/messages/read/${encodeURIComponent(groupId)}`, {
     method: 'POST',
