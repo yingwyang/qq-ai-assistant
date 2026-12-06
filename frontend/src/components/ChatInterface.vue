@@ -454,7 +454,7 @@
         v-if="!atBottomState"
         class="chat-jump-btn primary"
         title="跳到最新消息（到达底部即标记已读）"
-        @click="scrollToBottom"
+        @click="scrollToBottom()"
       >{{ unreadSinceMarkerCount > 0 ? unreadSinceMarkerCount + ' 条新消息' : '回到最新' }} ↓</button>
     </div>
 
@@ -1523,12 +1523,8 @@ export default {
             // 两帧后再滚：等骨架撤下、列表完成一次布局，滚动位置才算得准
             requestAnimationFrame(() => requestAnimationFrame(() => {
               if (seq !== loadSeq) return;
-              // 有未读锚点就先停在「上次看到」，让用户自己决定要不要跳最新
-              if (hasUnreadBeforeView.value) {
-                scrollToLastSeen(false);
-              } else {
-                scrollToBottom();
-              }
+              // 进群统一落在最新一条；「上次看到」留在浮条里，需要爬楼时再点
+              scrollToBottom(false);
               release();
             }));
           } else {
@@ -1707,18 +1703,18 @@ export default {
 
     // formatMessageTime 从 utils/formatTime.js 导入
 
-    const scrollToBottom = () => {
+    const scrollToBottom = (notify = true) => {
       if (!messagesContainer.value) return;
       const container = messagesContainer.value;
       container.scrollTop = container.scrollHeight;
       atBottomState.value = true;
-      notifyReadIfAtBottom();
+      if (notify) notifyReadIfAtBottom();
       // 图片/视频等异步加载后可能撑高容器，延迟再次滚动到底
       requestAnimationFrame(() => {
         setTimeout(() => {
           if (messagesContainer.value) {
             messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight;
-            notifyReadIfAtBottom();
+            if (notify) notifyReadIfAtBottom();
           }
         }, 100);
       });
@@ -1757,6 +1753,46 @@ export default {
       if (!el) return;
       atBottomState.value = false;
       el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+      startAnchorAlign(anchorId);
+    };
+
+    // 图片/视频加载会改变锚点上方的高度，跳转后 1.5s 内持续把分隔线拉回视口中心；
+    // 用户一旦自己滚动/按键就立刻停手，避免抢滚动条。
+    let anchorAlignTimer = null;
+    let anchorAlignStop = null;
+    const stopAnchorAlign = () => {
+      if (anchorAlignTimer) {
+        clearInterval(anchorAlignTimer);
+        anchorAlignTimer = null;
+      }
+      if (anchorAlignStop) {
+        anchorAlignStop();
+        anchorAlignStop = null;
+      }
+    };
+    const startAnchorAlign = (anchorId) => {
+      stopAnchorAlign();
+      const container = messagesContainer.value;
+      if (!container) return;
+      const stop = () => stopAnchorAlign();
+      ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(ev =>
+        container.addEventListener(ev, stop, { once: true, passive: true })
+      );
+      anchorAlignStop = () => {
+        ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(ev =>
+          container.removeEventListener(ev, stop)
+        );
+      };
+      const startedAt = Date.now();
+      anchorAlignTimer = setInterval(() => {
+        if (Date.now() - startedAt > 1500) { stopAnchorAlign(); return; }
+        const el = document.getElementById('msg-' + anchorId);
+        if (!el) { stopAnchorAlign(); return; }
+        const cr = container.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const delta = (r.top + r.height / 2) - (cr.top + cr.height / 2);
+        if (Math.abs(delta) > 2) container.scrollTop += delta;
+      }, 120);
     };
 
     // 已读触发：滚到聊天框底部（而不是点开左侧群聊）才通知父组件清红点。
