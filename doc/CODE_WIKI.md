@@ -325,6 +325,7 @@ qq-web/
 | `/api/messages/recent-groups` | GET | 获取最近群聊列表（含未读数） |
 | `/api/messages/read/{groupId}` | GET | 读取该群已读状态与「上次看到」锚点（lastSeenMessageId/lastSeenRecvMs） |
 | `/api/messages/read/{groupId}` | POST | 标记群聊已读，body 可带 `{lastSeenMessageId,lastSeenRecvMs}` 锚点，缺失则回退到群尾 |
+| `/api/messages/unread/{groupId}` | GET | 统计「上次看到」锚点之后还有多少条未看（可选 `selfQq` 限定账号），供浮条显示 `↑ 有 N 条信息未看` |
 | `/api/messages/read-all` | POST | 全部标为已读 |
 
 **其他 Controller**：
@@ -365,6 +366,7 @@ qq-web/
 | `deleteMessagesByGroupAndTypes()` | 按群和类型批量删除 |
 | `markGroupAsRead()` | 标记群聊已读（写时间与「上次看到」锚点，锚点缺失/≤0 回退群尾 MAX(id)/MAX(serverRecvMs)） |
 | `getGroupReadState()` | 读取已读状态与锚点，供前端定位「上次看到」分隔线 |
+| `countUnreadAfterAnchor()` | 统计锚点之后的未看消息数（selfQq 为空则跨账号；无锚点返回 0），供浮条文案与「不误清未读」判断 |
 | `markAllAsRead()` | 全部标为已读 |
 
 **[NapCatService.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/NapCatService.java)** - NapCat 协议交互

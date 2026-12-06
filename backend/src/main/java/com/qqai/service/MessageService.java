@@ -895,6 +895,30 @@ public class MessageService {
     }
 
     /**
+     * 统计某用户在某群「上次看到」之后还有多少条没看。
+     * 聊天框浮条用它显示「有 N 条信息未看」，按锚点的接收时间统计，走群+时间的索引。
+     */
+    public long countUnreadAfterAnchor(Long userId, String groupId, String selfQq) {
+        if (userId == null || groupId == null || groupId.isEmpty()) return 0L;
+        try {
+            com.qqai.entity.GroupReadState state = getGroupReadState(userId, groupId);
+            if (state == null) return 0L;
+            long sinceMs = state.getLastSeenRecvMs() != null ? state.getLastSeenRecvMs() : 0L;
+            if (sinceMs <= 0 && state.getLastReadTime() != null) {
+                sinceMs = state.getLastReadTime()
+                        .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+            }
+            if (sinceMs <= 0) return 0L;
+            String account = selfQq == null || selfQq.isBlank() ? null : selfQq.trim();
+            Long count = messageRepository.countUnreadSinceForAccount(groupId, sinceMs, account);
+            return count == null ? 0L : count;
+        } catch (Exception e) {
+            log.warn("统计群聊 {} 未读数失败: {}", groupId, e.getMessage());
+            return 0L;
+        }
+    }
+
+    /**
      * 将某个用户所有群聊标为已读（批量更新 lastReadTime）
      */
     @Transactional

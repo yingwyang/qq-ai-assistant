@@ -1363,6 +1363,39 @@ public class MessageController {
         }
     }
 
+    /**
+     * 统计某群「上次看到」之后还有多少条没看，供聊天框浮条显示「有 N 条信息未看」。
+     */
+    @GetMapping("/unread/{groupId}")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getUnreadCount(
+            @PathVariable String groupId,
+            @RequestParam(value = "selfQq", required = false) String selfQq) {
+        try {
+            Long userId = securityHelper.getCurrentUserId();
+            if (userId == null) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(ApiResponse.error(401, "未登录"));
+            }
+            if (!securityHelper.hasGroupAccess(groupId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error(403, "无权访问该群聊"));
+            }
+            com.qqai.entity.GroupReadState state = messageService.getGroupReadState(userId, groupId);
+            long count = messageService.countUnreadAfterAnchor(userId, groupId, selfQq);
+            Map<String, Object> data = new HashMap<>();
+            data.put("groupId", groupId);
+            data.put("count", count);
+            data.put("lastSeenMessageId", state == null ? null : state.getLastSeenMessageId());
+            data.put("lastSeenRecvMs", state == null ? null : state.getLastSeenRecvMs());
+            return ResponseEntity.ok(ApiResponse.success(data));
+        } catch (com.qqai.exception.BizException biz) {
+            throw biz;
+        } catch (Exception e) {
+            log.error("统计未读数失败", e);
+            throw new com.qqai.exception.BizException(500, "GET_UNREAD_FAILED", "统计未读数失败，请稍后重试");
+        }
+    }
+
     /** 请求体里的数字可能是 Integer/Long/String，统一转 Long；非法值按缺失处理 */
     private Long asLongOrNull(Object value) {
         if (value == null) return null;

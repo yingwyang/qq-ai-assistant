@@ -97,4 +97,34 @@ class MessageServiceReadStateTest {
         assertNull(service.getGroupReadState(2L, " "));
         assertNull(service.getGroupReadState(null, "1082243522"));
     }
+
+    @Test
+    void unreadCountUsesAnchorAndAccount() {
+        GroupReadState state = new GroupReadState();
+        state.setLastSeenMessageId(9L);
+        state.setLastSeenRecvMs(1700000000009L);
+        when(readStateRepository.findByUserIdAndGroupId(2L, "1082243522")).thenReturn(Optional.of(state));
+        when(messageRepository.countUnreadSinceForAccount("1082243522", 1700000000009L, "2488130337"))
+                .thenReturn(12L);
+
+        assertEquals(12L, service.countUnreadAfterAnchor(2L, "1082243522", "2488130337"));
+    }
+
+    @Test
+    void unreadCountWithoutReadStateIsZero() {
+        when(readStateRepository.findByUserIdAndGroupId(2L, "1082243522")).thenReturn(Optional.empty());
+
+        assertEquals(0L, service.countUnreadAfterAnchor(2L, "1082243522", "2488130337"));
+        verify(messageRepository, never()).countUnreadSinceForAccount(anyString(), anyLong(), any());
+    }
+
+    @Test
+    void blankAccountCountsAcrossAccounts() {
+        GroupReadState state = new GroupReadState();
+        state.setLastSeenRecvMs(1700000000009L);
+        when(readStateRepository.findByUserIdAndGroupId(2L, "1082243522")).thenReturn(Optional.of(state));
+        when(messageRepository.countUnreadSinceForAccount("1082243522", 1700000000009L, null)).thenReturn(5L);
+
+        assertEquals(5L, service.countUnreadAfterAnchor(2L, "1082243522", "  "));
+    }
 }

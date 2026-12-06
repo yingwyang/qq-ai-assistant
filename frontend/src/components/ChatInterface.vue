@@ -447,13 +447,13 @@
       <button
         v-if="hasUnreadBeforeView"
         class="chat-jump-btn"
-        title="回到上次看到的位置"
+        :title="`跳到上次看到的位置（还有 ${unseenCount} 条没看）`"
         @click="scrollToLastSeen()"
-      >↑ 上次看到</button>
+      >{{ unseenLabel }}</button>
       <button
         v-if="!atBottomState"
         class="chat-jump-btn primary"
-        title="跳到最新消息（到达底部即标记已读）"
+        title="跳到最新消息"
         @click="scrollToBottom()"
       >{{ unreadSinceMarkerCount > 0 ? unreadSinceMarkerCount + ' 条新消息' : '回到最新' }} ↓</button>
     </div>
@@ -587,6 +587,10 @@ export default {
     // 「上次看到」锚点：后端 group_read_state.last_seen_message_id，滚到底才前移
     const lastSeenMessageId = ref(null);
     const lastSeenRecvMs = ref(null);
+    // 「上次看到」之后还有多少条没看（服务端按锚点统计）；浮条用它显示「有 N 条信息未看」
+    const unseenCount = ref(0);
+    // 用户点了「上次看到」并从那里往下爬：这之后滚到底才允许把大段未读一次清掉
+    let traversingUnread = false;
     // 是否停在聊天框底部（决定「N 条新消息 ↓」浮条是否显示）
     const atBottomState = ref(true);
     // 当前会话已加载消息里的全部图片（按消息顺序）→ 供图片预览左右切换
@@ -625,6 +629,10 @@ export default {
     });
     const hasUnreadBeforeView = computed(() =>
       lastSeenAnchorId.value != null || anchorOlderThanWindow.value
+    );
+    // 浮条主按钮文案：把「上次看到」说清楚是「还有多少条没看」
+    const unseenLabel = computed(() =>
+      unseenCount.value > 0 ? `↑ 有 ${unseenCount.value} 条信息未看` : '↑ 上次看到'
     );
 
     const SENTIMENT_LABELS = { positive: '积极', neutral: '中性', negative: '消极' };
@@ -1474,6 +1482,8 @@ export default {
         // 切群先清空旧锚点，避免拿上一个群的 lastSeen 去比新群的 message id
         lastSeenMessageId.value = null;
         lastSeenRecvMs.value = null;
+        unseenCount.value = 0;
+        traversingUnread = false;
         lastReadNotifyAt = 0;
 
         const [response, readState] = await Promise.all([
@@ -1486,6 +1496,7 @@ export default {
         messages.value = list;
         lastSeenMessageId.value = readState?.lastSeenMessageId ?? null;
         lastSeenRecvMs.value = readState?.lastSeenRecvMs ?? null;
+        refreshUnseenCount();
 
         // 同时加载该群历史成员昵称映射，用于解析 @消息
         loadGroupMembers(gid);
@@ -1590,7 +1601,8 @@ export default {
         if (!newMessages?.length) return;
         const wasAtBottom = !initializing && isAtBottom();
         newMessages.forEach(mergeMessage);
-        if (wasAtBottom) nextTick(scrollToBottom);
+        if (wasAtBottom) nextTick(() => scrollToBottom(!hasUnreadBeforeView.value));
+        refreshUnseenCount();
         // 通知父组件：有新消息，触发 Sidebar 刷新，让新消息多的群移至顶层
         emit('new-message-arrived');
       } catch (error) {
@@ -1633,7 +1645,8 @@ export default {
       const wasAtBottom = !initializing && isAtBottom();
       if (data.type === 'new_message') {
         mergeMessage(data.message);
-        if (wasAtBottom) nextTick(scrollToBottom);
+        if (wasAtBottom) nextTick(() => scrollToBottom(!hasUnreadBeforeView.value));
+        refreshUnseenCount();
         emit('new-message-arrived');
       } else if (data.type === 'message_update') {
         mergeMessage(data.message);
@@ -1703,18 +1716,18 @@ export default {
 
     // formatMessageTime 从 utils/formatTime.js 导入
 
-    const scrollToBottom = (notify = true) => {
+    const scrollToBottom = (notify = true, force = false) => {
       if (!messagesContainer.value) return;
       const container = messagesContainer.value;
       container.scrollTop = container.scrollHeight;
       atBottomState.value = true;
-      if (notify) notifyReadIfAtBottom();
+      if (notify) notifyReadIfAtBottom(force);
       // 图片/视频等异步加载后可能撑高容器，延迟再次滚动到底
       requestAnimationFrame(() => {
         setTimeout(() => {
           if (messagesContainer.value) {
             messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight;
-            if (notify) notifyReadIfAtBottom();
+            if (notify) notifyReadIfAtBottom(force);
           }
         }, 100);
       });
@@ -1752,6 +1765,8 @@ export default {
       const el = document.getElementById('msg-' + anchorId);
       if (!el) return;
       atBottomState.value = false;
+      // 从这里开始往下读：滚回底部时才把「上次看到」之后的未读一次性清掉
+      traversingUnread = true;
       el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
       startAnchorAlign(anchorId);
     };
@@ -1795,13 +1810,35 @@ export default {
       }, 120);
     };
 
+    // 「有 N 条信息未看」的服务端统计：按「上次看到」锚点算，翻了好几页也能给出准确数字。
+    // 250ms 合并：WS 连续推送多条时只发一次请求。
+    let unseenTimer = null;
+    const refreshUnseenCount = () => {
+      const gid = groupId.value;
+      if (!gid) { unseenCount.value = 0; return; }
+      if (unseenTimer) clearTimeout(unseenTimer);
+      unseenTimer = setTimeout(async () => {
+        unseenTimer = null;
+        const account = props.group?.official ? '' : (props.group?.ownerQq || '');
+        try {
+          const res = await messageApi.getUnreadCount(gid, account);
+          if (gid !== groupId.value) return;
+          unseenCount.value = Number(res?.count) || 0;
+        } catch (e) {
+          logger.warn('统计未读条数失败:', e);
+        }
+      }, 250);
+    };
+
     // 已读触发：滚到聊天框底部（而不是点开左侧群聊）才通知父组件清红点。
     // 1.2s 节流：滚轮抖动/图片撑高容器会连续触发多次判定，服务端只需最后一次。
     const READ_NOTIFY_INTERVAL = 1200;
     let lastReadNotifyAt = 0;
-    const notifyReadIfAtBottom = () => {
+    const notifyReadIfAtBottom = (force = false) => {
       const gid = groupId.value;
       if (!gid) return;
+      // 上方还有没看过的消息时，不因为「刚好停在底部」或新消息滚到底就把它们一起清掉
+      if (!force && hasUnreadBeforeView.value && !traversingUnread) return;
       if (!isAtBottom()) return;
       const now = Date.now();
       if (now - lastReadNotifyAt < READ_NOTIFY_INTERVAL) return;
@@ -1813,6 +1850,8 @@ export default {
       lastSeenMessageId.value = seenId;
       lastSeenRecvMs.value = seenMs;
       atBottomState.value = true;
+      traversingUnread = false;
+      unseenCount.value = 0;
       emit('read', {
         groupId: String(gid),
         ownerQq: selfQq.value ? String(selfQq.value) : undefined,
@@ -2175,6 +2214,8 @@ export default {
       lastSeenAnchorId,
       lastSeenMessageId,
       hasUnreadBeforeView,
+      unseenCount,
+      unseenLabel,
       atBottomState,
       unreadSinceMarkerCount,
       scrollToLastSeen,

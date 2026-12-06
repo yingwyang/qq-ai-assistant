@@ -372,6 +372,12 @@ export const messageApi = {
   /** 读取「上次看到」锚点与最后阅读时间 */
   getGroupReadState: (groupId) => request(`/messages/read/${encodeURIComponent(groupId)}`),
 
+  /** 「上次看到」之后还有多少条没看；selfQq 用来只数当前接收账号的消息 */
+  getUnreadCount: (groupId, selfQq) => {
+    const qs = selfQq ? `?selfQq=${encodeURIComponent(selfQq)}` : '';
+    return request(`/messages/unread/${encodeURIComponent(groupId)}${qs}`);
+  },
+
   /** 官方群 TTS：文本 -> GPT-SoVITS -> 官方语音消息 */
   sendOfficialTts: (groupId, payload) => request(`/groups/${encodeURIComponent(groupId)}/send-tts`, {
     method: 'POST',

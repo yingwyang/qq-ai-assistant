@@ -366,6 +366,16 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
     Long countUnreadMessagesSince(@Param("groupId") String groupId, @Param("sinceMs") Long sinceMs);
 
     /**
+     * 统计「上次看到」锚点之后的未读条数；selfQq 非空时只算该接收账号的消息。
+     * 用 server_recv_ms 走 idx_group_server_time，避免按 id 范围扫全表。
+     */
+    @Query("SELECT COUNT(m) FROM Message m WHERE m.groupId = :groupId AND m.serverRecvMs > :sinceMs "
+            + "AND (:selfQq IS NULL OR m.selfQq = :selfQq) AND m.archived = false AND m.deleted = false")
+    Long countUnreadSinceForAccount(@Param("groupId") String groupId,
+                                    @Param("sinceMs") Long sinceMs,
+                                    @Param("selfQq") String selfQq);
+
+    /**
      * 统计指定时间范围内活跃用户数（按 userQq 去重）
      */
     @Query("SELECT COUNT(DISTINCT m.userQq) FROM Message m WHERE m.sendTime >= :start AND m.sendTime < :end AND m.userQq IS NOT NULL")
