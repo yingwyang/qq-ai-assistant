@@ -1446,13 +1446,23 @@ export default {
       return null;
     };
 
+    // 切群请求序号：快速连点不同群时，只让最后一次请求的结果落到界面与滚动位置
+    let loadSeq = 0;
+    let pendingScroll = false;
+    // 首屏定位期间挂起「滚到顶部自动翻页」和「新消息跟随到底」，
+    // 否则骨架/空列表的 scrollTop=0 会先触发翻页，把刚对好的锚点顶走
+    let initializing = false;
     const loadMessages = async (showLoading = true, scrollToBottomFlag = true) => {
+      const seq = ++loadSeq;
+      initializing = true;
+      atBottomState.value = false;
       try {
         const g = resolveGroup();
         if (!g) {
           messages.value = [];
           currentGroupName.value = '';
           groupDigest.value = null;
+          initializing = false;
           return;
         }
         const gid = g.groupId;
@@ -1470,6 +1480,8 @@ export default {
           messageApi.getMessagesByGroupIdPaged(gid, 0, PAGE_SIZE, sq),
           messageApi.getGroupReadState(gid).catch(() => null),
         ]);
+        // 已经切到别的群了，旧响应直接丢弃，避免把旧群消息/滚动带到新群
+        if (seq !== loadSeq) return;
         const list = sortMessagesAsc(response.messages || []);
         messages.value = list;
         lastSeenMessageId.value = readState?.lastSeenMessageId ?? null;
@@ -1491,20 +1503,38 @@ export default {
         wsConnect();
 
         if (scrollToBottomFlag) {
-          nextTick(() => {
-            // 有未读锚点就先停在「上次看到」，让用户自己决定要不要跳最新
-            if (hasUnreadBeforeView.value) {
-              scrollToLastSeen(false);
-            } else {
-              scrollToBottom();
-            }
-          });
+          // 首屏滚动必须等 loading 骨架卸掉、消息列表真正挂载后再做。
+          // 之前直接 nextTick 时 isLoading 仍为 true，列表被骨架替换，
+          // 拿到的 scrollHeight 是骨架高度，等列表渲染完就停在顶部（时快时慢即由此而来）。
+          pendingScroll = true;
         }
       } catch (error) {
         logger.error('加载消息失败:', error);
         if (showLoading) showToast(`加载消息失败: ${error.message}`, 'error');
       } finally {
-        if (showLoading) isLoading.value = false;
+        if (seq === loadSeq) {
+          if (showLoading) isLoading.value = false;
+          const release = () => setTimeout(() => {
+            if (seq === loadSeq) initializing = false;
+          }, 400);
+          if (pendingScroll) {
+            pendingScroll = false;
+            await nextTick();
+            // 两帧后再滚：等骨架撤下、列表完成一次布局，滚动位置才算得准
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+              if (seq !== loadSeq) return;
+              // 有未读锚点就先停在「上次看到」，让用户自己决定要不要跳最新
+              if (hasUnreadBeforeView.value) {
+                scrollToLastSeen(false);
+              } else {
+                scrollToBottom();
+              }
+              release();
+            }));
+          } else {
+            release();
+          }
+        }
       }
     };
 
@@ -1562,7 +1592,7 @@ export default {
         const afterId = getLastMessageId();
         const newMessages = await messageApi.getMessagesSince(groupId.value, afterId, selfQq.value);
         if (!newMessages?.length) return;
-        const wasAtBottom = isAtBottom();
+        const wasAtBottom = !initializing && isAtBottom();
         newMessages.forEach(mergeMessage);
         if (wasAtBottom) nextTick(scrollToBottom);
         // 通知父组件：有新消息，触发 Sidebar 刷新，让新消息多的群移至顶层
@@ -1604,7 +1634,7 @@ export default {
       if (!data?.message || data.groupId !== groupId.value) return;
       // 如果当前选中了特定 QQ，只接收该 QQ 的消息
       if (selfQq.value && data.message?.selfQq !== selfQq.value) return;
-      const wasAtBottom = isAtBottom();
+      const wasAtBottom = !initializing && isAtBottom();
       if (data.type === 'new_message') {
         mergeMessage(data.message);
         if (wasAtBottom) nextTick(scrollToBottom);
@@ -1641,6 +1671,8 @@ export default {
     const handleScroll = () => {
       if (!messagesContainer.value || isLoadingMore.value) return;
       atBottomState.value = isAtBottom();
+      // 首屏定位期间不响应滚动：此时 scrollTop 还是 0，会被当成「用户滚到顶部」
+      if (initializing) return;
       if (messagesContainer.value.scrollTop < 80 && hasMore.value) {
         loadMoreMessages();
       }
@@ -1712,8 +1744,15 @@ export default {
         if (messages.value.length === before) break;
         await nextTick();
       }
-      const anchorId = lastSeenAnchorId.value;
+      let anchorId = lastSeenAnchorId.value;
       if (anchorId == null) return;
+      // 锚点恰好是当前窗口第一条时无法居中（上面没有内容），再补一页历史当上下文
+      if (lastSeenIndex.value <= 1 && hasMore.value) {
+        const before = messages.value.length;
+        await loadMoreMessages();
+        if (messages.value.length > before) await nextTick();
+        anchorId = lastSeenAnchorId.value;
+      }
       const el = document.getElementById('msg-' + anchorId);
       if (!el) return;
       atBottomState.value = false;
