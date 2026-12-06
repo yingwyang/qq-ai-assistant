@@ -115,7 +115,7 @@
         <span class="wave-dot"></span>
         <span class="wave-dot"></span>
       </div>
-      <span class="voice-duration">{{ formatDuration(voiceDuration) }}"</span>
+      <span class="voice-duration">{{ formatDuration(voiceDuration || reportedDuration) }}"</span>
     </div>
     
     <!-- 视频消息 -->
@@ -134,8 +134,10 @@
         v-else-if="videoUrl && !videoError"
         :src="videoUrl"
         controls
+        preload="metadata"
         class="video-player"
         @error="onVideoError"
+        @loadedmetadata="onVideoLoaded"
       ></video>
       <div v-else class="media-placeholder">
         <svg viewBox="0 0 64 64" width="64" height="64" stroke="#999" fill="none" stroke-width="2">
@@ -144,6 +146,11 @@
         </svg>
         <span class="placeholder-label">{{ mediaPlaceholderLabel('视频') }}</span>
       </div>
+      <!-- 时长角标：服务端 ffprobe 回的时长，避免原生控件在元数据加载前显示 0:00 -->
+      <span
+        v-if="!videoPreviewImage && videoUrl && shownVideoDuration > 0"
+        class="video-duration-badge"
+      >{{ formatClock(shownVideoDuration) }}</span>
     </div>
     
     <!-- 表情消息 -->
@@ -203,7 +210,7 @@
 </template>
 
 <script>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { showToast } from './Toast.vue';
 import RichTextRenderer from './RichTextRenderer.vue';
 import { systemApi, formatFileSize } from '../services/api';
@@ -245,7 +252,36 @@ export default {
       openImage(url, target);
     };
     const isPlaying = ref(false);
-    const voiceDuration = ref(0);
+
+    /**
+     * 服务端回填的时长（秒）。OneBot 消息段不带时长，后端下载/转码后用 ffprobe 写进
+     * messages.media_duration；有了它，语音不必点播、视频不必等元数据就能显示时长。
+     */
+    const reportedDuration = computed(() => {
+      const n = Number(props.message?.mediaDuration);
+      return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+    });
+    const voiceDuration = ref(reportedDuration.value);
+    const videoDuration = ref(reportedDuration.value);
+
+    // 列表复用组件时会切换 message：时长跟着换，避免上一条的秒数残留
+    watch(() => [props.message?.id, props.message?.mediaDuration], () => {
+      voiceDuration.value = reportedDuration.value;
+      videoDuration.value = reportedDuration.value;
+    });
+
+    const onVideoLoaded = (event) => {
+      const d = Number(event?.target?.duration);
+      if (Number.isFinite(d) && d > 0) {
+        videoDuration.value = Math.round(d);
+      }
+    };
+    const shownVideoDuration = computed(() => videoDuration.value || reportedDuration.value);
+    const formatClock = (seconds) => {
+      const total = Math.max(0, Math.round(Number(seconds) || 0));
+      const minutes = Math.floor(total / 60);
+      return `${minutes}:${String(total % 60).padStart(2, '0')}`;
+    };
     const decodeHtmlEntities = (text) => {
       if (!text) return text;
       return text
@@ -981,7 +1017,11 @@ export default {
       currentAudio = audio;
 
       audio.addEventListener('loadedmetadata', () => {
-        voiceDuration.value = Math.round(audio.duration) || 0;
+        // 元数据加载出来的时长最准；拿不到（NaN/0）时保留服务端回填的值
+        const loaded = Math.round(audio.duration);
+        if (Number.isFinite(loaded) && loaded > 0) {
+          voiceDuration.value = loaded;
+        }
       });
 
       audio.addEventListener('ended', () => {
@@ -1060,6 +1100,10 @@ export default {
       videoUrl,
       videoSize,
       videoPreviewImage,
+      reportedDuration,
+      shownVideoDuration,
+      formatClock,
+      onVideoLoaded,
       faceUrl,
       faceId,
       displayContent,
@@ -1379,9 +1423,24 @@ export default {
 }
 
 .message-video {
+  position: relative;
   border-radius: 8px;
   overflow: hidden;
   max-width: 280px;
+}
+
+/* 时长角标：放左上角，避开原生控件的播放/进度区域 */
+.message-video .video-duration-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
 }
 
 .message-video .video-player {

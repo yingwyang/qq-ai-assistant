@@ -5,6 +5,7 @@ import com.qqai.dto.webhook.MediaTaskPayload;
 import com.qqai.entity.Message;
 import com.qqai.repository.MessageRepository;
 import com.qqai.service.MediaDownloadService;
+import com.qqai.service.MediaDurationService;
 import com.qqai.service.MessageBroadcastService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +36,9 @@ public class MediaDownloadConsumer {
 
     @Autowired
     private MessageRepository messageRepository;
+
+    @Autowired
+    private MediaDurationService mediaDurationService;
 
     @Autowired
     private MessageBroadcastService messageBroadcastService;
@@ -77,9 +81,13 @@ public class MediaDownloadConsumer {
             throw new RuntimeException("媒体下载失败: " + payload);
         }
 
-        // 下载成功：回填 content + 清除 mediaPending（JPA save 自带事务）
+        // 下载成功：回填 content + 时长 + 清除 mediaPending（JPA save 自带事务）
         message.setContent(localUrl);
         message.setMediaPending(false);
+        // 视频/音频没有现成时长（OneBot 消息段不带），落盘后用 ffprobe 补一次，供前端点播前显示
+        if (!"images".equals(payload.getMediaType())) {
+            message.setMediaDuration(mediaDurationService.probeByContent(localUrl));
+        }
         Message updated = messageRepository.save(message);
         messageBroadcastService.broadcastMessageUpdate(updated);
         log.info("媒体下载完成并回填: messageId={}, localUrl={}", payload.getMessageId(), localUrl);

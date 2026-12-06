@@ -117,6 +117,9 @@ public class Message {
     private boolean processed = false;  // 是否已处理
 
     private boolean mediaPending = false;  // 媒体是否待异步下载/转码（true=前端应显示加载占位符）
+
+    @Column(name = "media_duration")
+    private Integer mediaDuration;  // 音视频时长（秒），下载/转码完成后由 ffprobe 回填
     
     @Column(nullable = false)
     private boolean isSelfMessage = false;  // 是否是登录账号发送的消息
@@ -273,6 +276,9 @@ public class Message {
 
     public boolean isMediaPending() { return mediaPending; }
     public void setMediaPending(boolean mediaPending) { this.mediaPending = mediaPending; }
+
+    public Integer getMediaDuration() { return mediaDuration; }
+    public void setMediaDuration(Integer mediaDuration) { this.mediaDuration = mediaDuration; }
     
     public boolean isSelfMessage() { return isSelfMessage; }
     public void setSelfMessage(boolean selfMessage) { isSelfMessage = selfMessage; }

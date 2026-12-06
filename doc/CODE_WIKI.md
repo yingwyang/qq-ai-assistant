@@ -328,6 +328,7 @@ qq-web/
 | `/api/messages/unread/{groupId}` | GET | 统计「上次看到」锚点之后还有多少条未看（可选 `selfQq` 限定账号），供浮条显示 `↑ 有 N 条信息未看` |
 | `/api/messages/read-all` | POST | 全部标为已读 |
 | `/api/messages/pin/{groupId}` | POST | 置顶 / 取消置顶群聊，body `{ownerQq?,pinned?}`（pinned 缺省 true），返回 `{groupId,ownerQq,pinned,pinnedAt}` |
+| `/api/admin/media-duration/backfill` | POST | 手动补历史音视频时长（ADMIN），返回 `{scanned,updated,failed,remaining}` |
 
 **其他 Controller**：
 
@@ -402,6 +403,10 @@ qq-web/
 **[MediaRetentionSettingsService.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/MediaRetentionSettingsService.java)** - 媒体保留策略运行时设置（`file.retention.enabled` / `days`，**默认关闭**，落盘 `data/application-override.properties`）
 
 **[MediaRetentionScheduler.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/config/MediaRetentionScheduler.java)** - 媒体保留策略定时任务（默认每天 4:00，`file.retention.cron`；开关关闭时连目录扫描都不做）
+
+**[MediaDurationService.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/MediaDurationService.java)** - 音视频时长探测（ffprobe 读 `format=duration`，5s 超时；`resolveLocalFile()` 只认 `/images/` 前缀并做 `..` 穿越校验；探测命令按 `ffmpeg.probe-path` → ffmpeg 同目录 `ffprobe.exe` → PATH 顺序解析）
+
+**[MediaDurationBackfill.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/MediaDurationBackfill.java)** - 历史音视频时长回填定时任务（启动 45s 后首跑，之后每 6 小时；按批 200 条扫 `media_duration IS NULL` 的 VOICE/VIDEO/AUDIO，单条失败不中断）
 
 **[MessageBroadcastService.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/MessageBroadcastService.java)** - WebSocket 消息广播
 

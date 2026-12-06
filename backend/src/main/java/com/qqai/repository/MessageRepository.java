@@ -96,6 +96,15 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
     Page<Message> findByMessageType(Message.MessageType messageType, Pageable pageable);
 
     /**
+     * 取出尚未记录时长的本地音视频消息（用于启动后补齐历史数据）。
+     * 只认 /images/ 开头的本地落盘路径：CQ 码、http 链接、失败占位符都不参与探测。
+     */
+    @Query("SELECT m FROM Message m WHERE m.mediaDuration IS NULL AND m.deleted = false "
+            + "AND m.messageType IN :types AND m.content LIKE '/images/%' ORDER BY m.id DESC")
+    List<Message> findMediaMessagesWithoutDuration(@Param("types") List<Message.MessageType> types,
+                                                   Pageable pageable);
+
+    /**
      * 根据群号和消息类型列表查询未删除消息（用于右键按类型删除）
      */
     @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.messageType IN :types AND m.deleted = false AND m.archived = false")

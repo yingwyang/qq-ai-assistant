@@ -5,6 +5,7 @@ import com.qqai.dto.webhook.MediaTaskPayload;
 import com.qqai.entity.Message;
 import com.qqai.repository.MessageRepository;
 import com.qqai.service.MediaDownloadService;
+import com.qqai.service.MediaDurationService;
 import com.qqai.service.MessageBroadcastService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +40,9 @@ public class VoiceTranscodeConsumer {
 
     @Autowired
     private MessageRepository messageRepository;
+
+    @Autowired
+    private MediaDurationService mediaDurationService;
 
     @Autowired
     private MessageBroadcastService messageBroadcastService;
@@ -80,9 +84,11 @@ public class VoiceTranscodeConsumer {
             throw new RuntimeException("语音下载/转码失败: " + payload);
         }
 
-        // 转码成功：回填 content + 清除 mediaPending（JPA save 自带事务）
+        // 转码成功：回填 content + 时长 + 清除 mediaPending（JPA save 自带事务）
         message.setContent(localUrl);
         message.setMediaPending(false);
+        // 语音消息段不带时长，转码后的 MP3 用 ffprobe 补一次，前端未点播也能显示
+        message.setMediaDuration(mediaDurationService.probeByContent(localUrl));
         Message updated = messageRepository.save(message);
         messageBroadcastService.broadcastMessageUpdate(updated);
         log.info("语音转码完成并回填: messageId={}, localUrl={}", payload.getMessageId(), localUrl);

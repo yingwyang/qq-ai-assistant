@@ -130,6 +130,7 @@ CREATE TABLE IF NOT EXISTS messages (
     deleted_by          BIGINT          NULL                COMMENT '删除的用户ID',
     processed           BOOLEAN         DEFAULT FALSE       COMMENT '是否已处理',
     media_pending       BOOLEAN         DEFAULT FALSE       COMMENT '媒体是否待异步下载',
+    media_duration      INT             NULL                COMMENT '音视频时长(秒)，下载完成后由 ffprobe 回填',
     is_self_message     BOOLEAN         DEFAULT FALSE       COMMENT '是否是登录账号发送',
     self_qq             VARCHAR(255)                         COMMENT '登录账号的QQ号',
     INDEX idx_group_time (group_id, send_time),

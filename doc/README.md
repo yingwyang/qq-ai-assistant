@@ -257,6 +257,7 @@ qq-ai-assistant/
 | created_at | TIMESTAMP | 入库时间 |
 | archived / processed | BOOLEAN | 归档标记 / 处理标记 |
 | media_pending | BOOLEAN DEFAULT FALSE | 媒体是否待异步下载/转码（true=前端显示加载占位符） |
+| media_duration | INT NULL | 音视频时长（秒），媒体落盘后由 ffprobe 回填 |
 | is_self_message | BOOLEAN DEFAULT FALSE | 是否为登录账号自己发送 |
 | self_qq | VARCHAR(20) | 登录账号的QQ号 |
 
