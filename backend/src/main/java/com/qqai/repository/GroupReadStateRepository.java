@@ -32,14 +32,17 @@ public interface GroupReadStateRepository extends JpaRepository<GroupReadState, 
      */
     @Modifying
     @Query(
-            value = "INSERT INTO group_read_state (user_id, group_id, last_read_time, created_at, updated_at) " +
-                    "VALUES (:userId, :groupId, :now, :now, :now) " +
-                    "ON DUPLICATE KEY UPDATE last_read_time = :now, updated_at = :now",
+            value = "INSERT INTO group_read_state (user_id, group_id, last_read_time, last_seen_message_id, last_seen_recv_ms, created_at, updated_at) " +
+                    "VALUES (:userId, :groupId, :now, :seenMessageId, :seenRecvMs, :now, :now) " +
+                    "ON DUPLICATE KEY UPDATE last_read_time = :now, last_seen_message_id = :seenMessageId, " +
+                    "last_seen_recv_ms = :seenRecvMs, updated_at = :now",
             nativeQuery = true
     )
     int upsertReadState(@Param("userId") Long userId,
                         @Param("groupId") String groupId,
-                        @Param("now") LocalDateTime now);
+                        @Param("now") LocalDateTime now,
+                        @Param("seenMessageId") Long seenMessageId,
+                        @Param("seenRecvMs") Long seenRecvMs);
 
     /**
      * 把某个用户所有群聊的 last_read_time 一次性更新为 now

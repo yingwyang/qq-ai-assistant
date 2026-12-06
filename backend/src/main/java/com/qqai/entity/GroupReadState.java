@@ -33,6 +33,14 @@ public class GroupReadState {
     @Column(name = "last_read_time")
     private LocalDateTime lastReadTime;
 
+    /** 用户最后看到的这条消息（messages.id），用于在聊天框里画「上次看到这里」 */
+    @Column(name = "last_seen_message_id")
+    private Long lastSeenMessageId;
+
+    /** 同上，冗余存服务端接收时间，锚点在本地列表里找不到时用于兜底定位 */
+    @Column(name = "last_seen_recv_ms")
+    private Long lastSeenRecvMs;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -63,6 +71,12 @@ public class GroupReadState {
 
     public LocalDateTime getLastReadTime() { return lastReadTime; }
     public void setLastReadTime(LocalDateTime lastReadTime) { this.lastReadTime = lastReadTime; }
+
+    public Long getLastSeenMessageId() { return lastSeenMessageId; }
+    public void setLastSeenMessageId(Long lastSeenMessageId) { this.lastSeenMessageId = lastSeenMessageId; }
+
+    public Long getLastSeenRecvMs() { return lastSeenRecvMs; }
+    public void setLastSeenRecvMs(Long lastSeenRecvMs) { this.lastSeenRecvMs = lastSeenRecvMs; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

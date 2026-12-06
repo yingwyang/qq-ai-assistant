@@ -239,6 +239,7 @@
             'message-other': !isSelfMessage(message),
             'message-selected': isSelected(message.id),
             'selection-mode': isSelectionMode,
+            'message-last-seen': lastSeenAnchorId != null && message.id === lastSeenAnchorId,
             'message-highlight': highlightedMessageId === message.id
           }"
           @click="isSelectionMode && toggleMessageSelection(message.id)"
@@ -441,6 +442,22 @@
       </div>
     </div>
 
+    <!-- 跳转浮条：可回到「上次看到」，离开底部时可跳最新 -->
+    <div v-if="groupId && (hasUnreadBeforeView || !atBottomState)" class="chat-jump-float">
+      <button
+        v-if="hasUnreadBeforeView"
+        class="chat-jump-btn"
+        title="回到上次看到的位置"
+        @click="scrollToLastSeen()"
+      >↑ 上次看到</button>
+      <button
+        v-if="!atBottomState"
+        class="chat-jump-btn primary"
+        title="跳到最新消息（到达底部即标记已读）"
+        @click="scrollToBottom"
+      >{{ unreadSinceMarkerCount > 0 ? unreadSinceMarkerCount + ' 条新消息' : '回到最新' }} ↓</button>
+    </div>
+
     <!-- 消息输入栏：以机器人账号身份发到该群（Enter 发送 / Shift+Enter 换行） -->
     <div v-if="groupId" class="chat-composer">
       <!-- 回复 / @ 目标提示条 -->
@@ -556,7 +573,7 @@ export default {
       default: false
     }
   },
-  emits: ['analysis-result', 'new-message-arrived'],
+  emits: ['analysis-result', 'new-message-arrived', 'read'],
 
   setup(props, { emit }) {
     const groupId = computed(() => props.group?.groupId || '');
@@ -567,9 +584,47 @@ export default {
     const isAdmin = computed(() => props.isAdmin || (localStorage.getItem('user_role') || '') === 'ADMIN');
     const messages = ref([]);
     const isLoading = ref(false);
+    // 「上次看到」锚点：后端 group_read_state.last_seen_message_id，滚到底才前移
+    const lastSeenMessageId = ref(null);
+    const lastSeenRecvMs = ref(null);
+    // 是否停在聊天框底部（决定「N 条新消息 ↓」浮条是否显示）
+    const atBottomState = ref(true);
     // 当前会话已加载消息里的全部图片（按消息顺序）→ 供图片预览左右切换
     const chatImageGallery = computed(() =>
       (messages.value || []).map(extractImageUrl).filter(Boolean)
+    );
+
+    // 第一条「上次看到」之后的消息下标；-1 表示已读到最新或还没有锚点
+    const lastSeenIndex = computed(() => {
+      const seenId = Number(lastSeenMessageId.value || 0);
+      const list = messages.value || [];
+      if (!seenId || list.length === 0) return -1;
+      // 锚点比窗口还早：不能把「第一条之后」当作分隔线，必须继续向前翻页找锚点
+      if (seenId < Number(list[0].id)) return -1;
+      for (let i = 0; i < list.length; i++) {
+        if (Number(list[i].id) > seenId) return i;
+      }
+      return -1;
+    });
+    // 锚点落在当前加载范围内时，用它画分隔线（锚点消息本身已读，分隔线放在下一条之前）
+    const lastSeenAnchorId = computed(() =>
+      lastSeenIndex.value >= 0 ? messages.value[lastSeenIndex.value]?.id : null
+    );
+    // 锚点比当前窗口还早（未读 > 一页）：需要向前翻页才能把分隔线找出来
+    const anchorOlderThanWindow = computed(() => {
+      const seenId = Number(lastSeenMessageId.value || 0);
+      const list = messages.value || [];
+      if (!seenId || list.length === 0) return false;
+      return Number(list[0].id) > seenId;
+    });
+    const unreadSinceMarkerCount = computed(() => {
+      const seenId = Number(lastSeenMessageId.value || 0);
+      if (!seenId) return 0;
+      if (lastSeenIndex.value >= 0) return messages.value.length - lastSeenIndex.value;
+      return anchorOlderThanWindow.value ? messages.value.length : 0;
+    });
+    const hasUnreadBeforeView = computed(() =>
+      lastSeenAnchorId.value != null || anchorOlderThanWindow.value
     );
 
     const SENTIMENT_LABELS = { positive: '积极', neutral: '中性', negative: '消极' };
@@ -1406,10 +1461,19 @@ export default {
         if (showLoading) isLoading.value = true;
         currentPage.value = 0;
         hasMore.value = true;
+        // 切群先清空旧锚点，避免拿上一个群的 lastSeen 去比新群的 message id
+        lastSeenMessageId.value = null;
+        lastSeenRecvMs.value = null;
+        lastReadNotifyAt = 0;
 
-        const response = await messageApi.getMessagesByGroupIdPaged(gid, 0, PAGE_SIZE, sq);
+        const [response, readState] = await Promise.all([
+          messageApi.getMessagesByGroupIdPaged(gid, 0, PAGE_SIZE, sq),
+          messageApi.getGroupReadState(gid).catch(() => null),
+        ]);
         const list = sortMessagesAsc(response.messages || []);
         messages.value = list;
+        lastSeenMessageId.value = readState?.lastSeenMessageId ?? null;
+        lastSeenRecvMs.value = readState?.lastSeenRecvMs ?? null;
 
         // 同时加载该群历史成员昵称映射，用于解析 @消息
         loadGroupMembers(gid);
@@ -1427,7 +1491,14 @@ export default {
         wsConnect();
 
         if (scrollToBottomFlag) {
-          nextTick(scrollToBottom);
+          nextTick(() => {
+            // 有未读锚点就先停在「上次看到」，让用户自己决定要不要跳最新
+            if (hasUnreadBeforeView.value) {
+              scrollToLastSeen(false);
+            } else {
+              scrollToBottom();
+            }
+          });
         }
       } catch (error) {
         logger.error('加载消息失败:', error);
@@ -1569,9 +1640,11 @@ export default {
 
     const handleScroll = () => {
       if (!messagesContainer.value || isLoadingMore.value) return;
+      atBottomState.value = isAtBottom();
       if (messagesContainer.value.scrollTop < 80 && hasMore.value) {
         loadMoreMessages();
       }
+      notifyReadIfAtBottom();
     };
 
     const isSelfMessage = (message) => {
@@ -1606,11 +1679,14 @@ export default {
       if (!messagesContainer.value) return;
       const container = messagesContainer.value;
       container.scrollTop = container.scrollHeight;
+      atBottomState.value = true;
+      notifyReadIfAtBottom();
       // 图片/视频等异步加载后可能撑高容器，延迟再次滚动到底
       requestAnimationFrame(() => {
         setTimeout(() => {
           if (messagesContainer.value) {
             messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight;
+            notifyReadIfAtBottom();
           }
         }, 100);
       });
@@ -1621,6 +1697,53 @@ export default {
       if (!messagesContainer.value) return false;
       const container = messagesContainer.value;
       return container.scrollHeight - container.scrollTop - container.clientHeight <= 10;
+    };
+
+    // 跳到「上次看到」锚点（爬楼回来）：锚点不在当前窗口时先向前翻页找它
+    const MAX_ANCHOR_PAGES = 8;
+    const scrollToLastSeen = async (smooth = true) => {
+      if (!Number(lastSeenMessageId.value || 0)) return;
+      let pages = 0;
+      while (lastSeenAnchorId.value == null && anchorOlderThanWindow.value
+          && hasMore.value && pages < MAX_ANCHOR_PAGES) {
+        const before = messages.value.length;
+        await loadMoreMessages();
+        pages += 1;
+        if (messages.value.length === before) break;
+        await nextTick();
+      }
+      const anchorId = lastSeenAnchorId.value;
+      if (anchorId == null) return;
+      const el = document.getElementById('msg-' + anchorId);
+      if (!el) return;
+      atBottomState.value = false;
+      el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+    };
+
+    // 已读触发：滚到聊天框底部（而不是点开左侧群聊）才通知父组件清红点。
+    // 1.2s 节流：滚轮抖动/图片撑高容器会连续触发多次判定，服务端只需最后一次。
+    const READ_NOTIFY_INTERVAL = 1200;
+    let lastReadNotifyAt = 0;
+    const notifyReadIfAtBottom = () => {
+      const gid = groupId.value;
+      if (!gid) return;
+      if (!isAtBottom()) return;
+      const now = Date.now();
+      if (now - lastReadNotifyAt < READ_NOTIFY_INTERVAL) return;
+      lastReadNotifyAt = now;
+      // 最后一条消息作为「上次看到」锚点；本地立即前移，分隔线与浮条随之消失
+      const last = messages.value[messages.value.length - 1] || null;
+      const seenId = last ? last.id : lastSeenMessageId.value;
+      const seenMs = last ? (last.serverRecvMs ?? lastSeenRecvMs.value) : lastSeenRecvMs.value;
+      lastSeenMessageId.value = seenId;
+      lastSeenRecvMs.value = seenMs;
+      atBottomState.value = true;
+      emit('read', {
+        groupId: String(gid),
+        ownerQq: selfQq.value ? String(selfQq.value) : undefined,
+        lastSeenMessageId: seenId ?? null,
+        lastSeenRecvMs: seenMs ?? null,
+      });
     };
 
     // 点击引用消息后滚动到原消息并高亮
@@ -1974,6 +2097,13 @@ export default {
       handleAvatarError,
       formatTime: formatMessageTime,
       highlightedMessageId,
+      lastSeenAnchorId,
+      lastSeenMessageId,
+      hasUnreadBeforeView,
+      atBottomState,
+      unreadSinceMarkerCount,
+      scrollToLastSeen,
+      scrollToBottom,
       handleNavigateToMessage,
       qqNicknameMap,
       // 选择模式相关
@@ -2099,6 +2229,72 @@ export default {
 }
 
 /* ===== 消息输入栏（以机器人身份发到该群）===== */
+/* 「上次看到」分隔线：锚点消息上方一条虚线 + 说明文字 */
+.message-wrapper.message-last-seen {
+  position: relative;
+  margin-top: 28px;
+}
+
+.message-wrapper.message-last-seen::before {
+  content: '上次看到这里';
+  position: absolute;
+  top: -22px;
+  left: 0;
+  right: 0;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border-color, #dfe4ea);
+  color: var(--text-secondary, #8a94a6);
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* 跳转浮条：右下角、压在输入框上方 */
+.chat-jump-float {
+  position: absolute;
+  right: 20px;
+  bottom: 104px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.chat-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-color, #dfe4ea);
+  border-radius: 999px;
+  background: var(--card-bg, #fff);
+  color: var(--text-primary, #2c3e50);
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.chat-jump-btn:hover {
+  border-color: var(--accent-color, #3498db);
+  color: var(--accent-color, #3498db);
+}
+
+.chat-jump-btn.primary {
+  border-color: transparent;
+  background: var(--accent-color, #3498db);
+  color: #fff;
+}
+
+.chat-jump-btn.primary:hover {
+  background: var(--accent-color, #3498db);
+  color: #fff;
+  filter: brightness(1.08);
+}
+
 .chat-composer {
   flex-shrink: 0;
   position: relative;

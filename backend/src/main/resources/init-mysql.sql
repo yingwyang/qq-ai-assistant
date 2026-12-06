@@ -223,6 +223,8 @@ CREATE TABLE IF NOT EXISTS group_read_state (
     user_id         BIGINT          NOT NULL            COMMENT '系统用户ID',
     group_id        VARCHAR(50)     NOT NULL            COMMENT '群号',
     last_read_time  DATETIME        NULL                COMMENT '最后阅读时间',
+    last_seen_message_id BIGINT     NULL                COMMENT '最后看到的消息 messages.id（上次看到锚点）',
+    last_seen_recv_ms    BIGINT     NULL                COMMENT '最后看到消息的服务端接收毫秒（锚点兜底定位）',
     created_at      DATETIME        DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at      DATETIME        DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     UNIQUE KEY uk_user_group (user_id, group_id),

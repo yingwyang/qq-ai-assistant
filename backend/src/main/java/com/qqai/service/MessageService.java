@@ -859,14 +859,39 @@ public class MessageService {
      */
     @Transactional
     public boolean markGroupAsRead(Long userId, String groupId) {
+        return markGroupAsRead(userId, groupId, null, null);
+    }
+
+    /**
+     * 将某群聊标记为已读，并记录「上次看到」锚点（聊天框滚到底时前端上报最后一条消息）。
+     * 锚点缺失时取该群当前最后一条消息，避免老客户端把锚点写成 0。
+     */
+    @Transactional
+    public boolean markGroupAsRead(Long userId, String groupId, Long lastSeenMessageId, Long lastSeenRecvMs) {
         if (userId == null || groupId == null || groupId.isEmpty()) return false;
         try {
-            groupReadStateRepository.upsertReadState(userId, groupId, LocalDateTime.now());
+            long seenId = lastSeenMessageId != null ? lastSeenMessageId : 0L;
+            long seenMs = lastSeenRecvMs != null ? lastSeenRecvMs : 0L;
+            if (seenId <= 0 || seenMs <= 0) {
+                Long maxId = messageRepository.findMaxIdByGroupId(groupId);
+                Long maxMs = messageRepository.findLastMessageTime(groupId);
+                if (maxId != null) seenId = maxId;
+                if (maxMs != null) seenMs = maxMs;
+            }
+            groupReadStateRepository.upsertReadState(userId, groupId, LocalDateTime.now(), seenId, seenMs);
             return true;
         } catch (Exception e) {
             log.warn("标记群聊 {} 为已读失败: {}", groupId, e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * 读取某用户在某群聊的阅读进度（含「上次看到」锚点）；没有记录时返回 null。
+     */
+    public com.qqai.entity.GroupReadState getGroupReadState(Long userId, String groupId) {
+        if (userId == null || groupId == null || groupId.isEmpty()) return null;
+        return groupReadStateRepository.findByUserIdAndGroupId(userId, groupId).orElse(null);
     }
 
     /**

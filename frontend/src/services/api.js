@@ -363,7 +363,14 @@ export const messageApi = {
     return request('/messages/recent-groups');
   },
 
-  markGroupAsRead: (groupId) => request(`/messages/read/${encodeURIComponent(groupId)}`, { method: 'POST' }),
+  // 滚到聊天框底部才上报；payload 带上最后一条消息作为「上次看到」锚点
+  markGroupAsRead: (groupId, payload) => request(`/messages/read/${encodeURIComponent(groupId)}`, {
+    method: 'POST',
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
+  }),
+
+  /** 读取「上次看到」锚点与最后阅读时间 */
+  getGroupReadState: (groupId) => request(`/messages/read/${encodeURIComponent(groupId)}`),
 
   /** 官方群 TTS：文本 -> GPT-SoVITS -> 官方语音消息 */
   sendOfficialTts: (groupId, payload) => request(`/groups/${encodeURIComponent(groupId)}/send-tts`, {

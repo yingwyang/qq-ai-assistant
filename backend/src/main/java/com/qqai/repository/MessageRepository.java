@@ -385,6 +385,12 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
     Long findLastMessageTime(@Param("groupId") String groupId);
 
     /**
+     * 查询群聊最后一条消息的数据库自增 ID（「上次看到这里」锚点；不含已归档/已删除）
+     */
+    @Query("SELECT MAX(m.id) FROM Message m WHERE m.groupId = :groupId AND m.archived = false AND m.deleted = false")
+    Long findMaxIdByGroupId(@Param("groupId") String groupId);
+
+    /**
      * 批量查询多个群聊的最新服务端接收毫秒时间（排除已归档&已被用户删除）
      */
     @Query("SELECT m.groupId, MAX(m.serverRecvMs) FROM Message m WHERE m.groupId IN :groupIds AND m.archived = false AND m.deleted = false GROUP BY m.groupId")

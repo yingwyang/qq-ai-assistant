@@ -65,6 +65,7 @@
                   :group="selectedGroup" 
                   @analysis-result="handleAnalysisResult"
                   @new-message-arrived="handleNewMessageArrived"
+                  @read="handleGroupRead"
                 />
               </div>
               <div v-show="activeMobileTab === 'ai'" class="mobile-panel">
@@ -87,6 +88,7 @@
                   :group="selectedGroup" 
                   @analysis-result="handleAnalysisResult"
                   @new-message-arrived="handleNewMessageArrived"
+                  @read="handleGroupRead"
                 />
               </div>
               <div class="tablet-ai" :class="{ 'hidden': !showAIPanel }">
@@ -117,6 +119,7 @@
                 :group="selectedGroup"
                 @analysis-result="handleAnalysisResult"
                 @new-message-arrived="handleNewMessageArrived"
+                @read="handleGroupRead"
               />
               <!-- 右侧收起时显示恢复按钮 -->
               <button
@@ -484,6 +487,22 @@ export default {
       router.replace('/login');
     };
 
+    // 聊天框滚到底（或初始加载后停到底部）才算已读：清本地红点 + 更新服务端 lastReadTime。
+    // 点击左侧群聊不再清红点，避免"只是切过去扫一眼"就把未读吃掉。
+    const handleGroupRead = (payload) => {
+      const gid = payload?.groupId;
+      if (!gid) return;
+      window.dispatchEvent(new CustomEvent('app:group-read', {
+        detail: { groupId: String(gid), ownerQq: payload?.ownerQq ? String(payload.ownerQq) : '' },
+      }));
+      // 带上「上次看到」锚点：滚到底的那条消息，服务端记录下来供下次爬楼定位
+      const payloadBody = {
+        lastSeenMessageId: payload?.lastSeenMessageId ?? null,
+        lastSeenRecvMs: payload?.lastSeenRecvMs ?? null,
+      };
+      messageApi.markGroupAsRead(gid, payloadBody).catch((e) => logger.warn('标记群聊已读失败:', e));
+    };
+
     const handleSelectGroup = (group) => {
       selectedGroup.value = group;
       if (group) {
@@ -589,6 +608,7 @@ export default {
       handleSelectGroup,
       handleAnalysisResult,
       handleNewMessageArrived,
+      handleGroupRead,
       openUserProfile,
       handleNavigateAdmin,
       handleNavigateDocs,

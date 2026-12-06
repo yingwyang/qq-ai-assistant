@@ -471,19 +471,7 @@ export default {
         ownerQq: group.ownerQq
       };
 
-      // 标记该群聊为已读（服务端维护 lastReadTime，刷新后未读计数清零）
-      try {
-        await messageApi.markGroupAsRead(group.groupId);
-        // 本地乐观更新：直接把该群的未读数置 0，立即刷新 UI
-        const g = recentGroups.value.find(
-          r => r.groupId === group.groupId && r.ownerQq === group.ownerQq
-        );
-        if (g) g.unreadCount = 0;
-      } catch (e) {
-        // 失败时不阻塞，刷新列表由后台定时任务完成
-        logger.warn('标记群聊 ' + group.groupId + ' 为已读失败:', e);
-      }
-
+      // 已读不在这里触发：由 ChatInterface 在滚动到聊天框底部时发 app:group-read 事件
       emit('select-group', { groupId: group.groupId, ownerQq: group.ownerQq, groupName: group.groupName, official: !!group.official });
     };
 
@@ -684,7 +672,21 @@ export default {
       }
     };
 
+    // 聊天框滚到底后由 ChatInterface 派发，清掉该群红点（点击群聊不再直接清）
+    const handleGroupReadEvent = (e) => {
+      const gid = String(e?.detail?.groupId || '');
+      const owner = e?.detail?.ownerQq ? String(e.detail.ownerQq) : '';
+      if (!gid) return;
+      recentGroups.value.forEach((g) => {
+        if (String(g.groupId) !== gid) return;
+        // 同名群可能同时绑定了多个 QQ：带 ownerQq 时只清对应账号的红点
+        if (owner && g.ownerQq && String(g.ownerQq) !== owner) return;
+        g.unreadCount = 0;
+      });
+    };
+
     onMounted(() => {
+      window.addEventListener('app:group-read', handleGroupReadEvent);
       loadExpandedState();
       loadRecentGroups();
       loadQqBindings();
@@ -716,6 +718,7 @@ export default {
         clearInterval(refreshInterval);
       }
       window.removeEventListener('storage', syncExpandedState);
+      window.removeEventListener('app:group-read', handleGroupReadEvent);
       document.removeEventListener('click', hideContextMenu);
       document.removeEventListener('scroll', hideContextMenu, true);
     });

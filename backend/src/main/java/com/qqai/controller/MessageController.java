@@ -1291,7 +1291,9 @@ public class MessageController {
      * 将某个群聊标记为已读
      */
     @PostMapping("/read/{groupId}")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> markGroupAsRead(@PathVariable String groupId) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> markGroupAsRead(
+            @PathVariable String groupId,
+            @RequestBody(required = false) Map<String, Object> body) {
         try {
             Long userId = securityHelper.getCurrentUserId();
             if (userId == null) {
@@ -1305,10 +1307,14 @@ public class MessageController {
                         .body(ApiResponse.error(403, "无权访问该群聊"));
             }
 
-            boolean ok = messageService.markGroupAsRead(userId, groupId);
+            Long lastSeenMessageId = asLongOrNull(body == null ? null : body.get("lastSeenMessageId"));
+            Long lastSeenRecvMs = asLongOrNull(body == null ? null : body.get("lastSeenRecvMs"));
+            boolean ok = messageService.markGroupAsRead(userId, groupId, lastSeenMessageId, lastSeenRecvMs);
             Map<String, Object> data = new HashMap<>();
             data.put("success", ok);
             data.put("groupId", groupId);
+            data.put("lastSeenMessageId", lastSeenMessageId);
+            data.put("lastSeenRecvMs", lastSeenRecvMs);
             return ResponseEntity.ok(ApiResponse.success(data));
         } catch (com.qqai.exception.BizException biz) {
                 // 业务异常保持原有状态码与文案，交由 GlobalExceptionHandler 输出
@@ -1316,6 +1322,57 @@ public class MessageController {
             } catch (Exception e) {
             log.error("标记已读失败", e);
             throw new com.qqai.exception.BizException(500, "MARK_READ_FAILED", "标记已读失败，请稍后重试");
+        }
+    }
+
+    /**
+     * 读取某群聊的阅读进度（「上次看到」锚点），聊天框用它画上次看到的位置并支持跳转。
+     */
+    @GetMapping("/read/{groupId}")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getGroupReadState(@PathVariable String groupId) {
+        try {
+            Long userId = securityHelper.getCurrentUserId();
+            if (userId == null) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(ApiResponse.error(401, "未登录"));
+            }
+            if (!securityHelper.hasGroupAccess(groupId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error(403, "无权访问该群聊"));
+            }
+            com.qqai.entity.GroupReadState state = messageService.getGroupReadState(userId, groupId);
+            Map<String, Object> data = new HashMap<>();
+            data.put("groupId", groupId);
+            if (state != null) {
+                data.put("lastReadTime", state.getLastReadTime() == null ? null : state.getLastReadTime().toString());
+                Long seenId = state.getLastSeenMessageId();
+                Long seenMs = state.getLastSeenRecvMs();
+                data.put("lastSeenMessageId", seenId != null && seenId > 0 ? seenId : null);
+                data.put("lastSeenRecvMs", seenMs != null && seenMs > 0 ? seenMs : null);
+            } else {
+                data.put("lastReadTime", null);
+                data.put("lastSeenMessageId", null);
+                data.put("lastSeenRecvMs", null);
+            }
+            return ResponseEntity.ok(ApiResponse.success(data));
+        } catch (com.qqai.exception.BizException biz) {
+            throw biz;
+        } catch (Exception e) {
+            log.error("读取已读进度失败", e);
+            throw new com.qqai.exception.BizException(500, "GET_READ_STATE_FAILED", "读取已读进度失败，请稍后重试");
+        }
+    }
+
+    /** 请求体里的数字可能是 Integer/Long/String，统一转 Long；非法值按缺失处理 */
+    private Long asLongOrNull(Object value) {
+        if (value == null) return null;
+        try {
+            if (value instanceof Number) return ((Number) value).longValue();
+            String s = String.valueOf(value).trim();
+            return s.isEmpty() ? null : Long.parseLong(s);
+        } catch (Exception e) {
+            log.warn("解析已读锚点数值失败，按缺失处理: value={}, error={}", value, e.getMessage());
+            return null;
         }
     }
 

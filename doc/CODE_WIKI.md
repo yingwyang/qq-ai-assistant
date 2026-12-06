@@ -323,7 +323,8 @@ qq-web/
 | `/api/messages/delete-media-files` | POST | 删除媒体文件 |
 | `/api/messages/archive` | POST | 手动触发归档 |
 | `/api/messages/recent-groups` | GET | 获取最近群聊列表（含未读数） |
-| `/api/messages/read/{groupId}` | POST | 标记群聊已读 |
+| `/api/messages/read/{groupId}` | GET | 读取该群已读状态与「上次看到」锚点（lastSeenMessageId/lastSeenRecvMs） |
+| `/api/messages/read/{groupId}` | POST | 标记群聊已读，body 可带 `{lastSeenMessageId,lastSeenRecvMs}` 锚点，缺失则回退到群尾 |
 | `/api/messages/read-all` | POST | 全部标为已读 |
 
 **其他 Controller**：
@@ -362,7 +363,8 @@ qq-web/
 | `deleteMessage()` | 软删除单条消息 |
 | `deleteMessagesByIds()` | 批量软删除消息 |
 | `deleteMessagesByGroupAndTypes()` | 按群和类型批量删除 |
-| `markGroupAsRead()` | 标记群聊已读 |
+| `markGroupAsRead()` | 标记群聊已读（写时间与「上次看到」锚点，锚点缺失/≤0 回退群尾 MAX(id)/MAX(serverRecvMs)） |
+| `getGroupReadState()` | 读取已读状态与锚点，供前端定位「上次看到」分隔线 |
 | `markAllAsRead()` | 全部标为已读 |
 
 **[NapCatService.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/NapCatService.java)** - NapCat 协议交互
@@ -434,7 +436,7 @@ qq-web/
 | `User` | 用户实体（用户名、密码、角色、昵称、头像、积分余额 tier） |
 | `Group` | 群聊实体（群号、群名、所属 QQ、头像、群类型） |
 | `FileRecord` | 文件记录（文件 ID、路径、类型、上传者） |
-| `GroupReadState` | 群聊已读状态（用户 ID、群 ID、最后已读时间） |
+| `GroupReadState` | 群聊已读状态（用户 ID、群 ID、最后已读时间、上次看到的消息 ID 与接收时间锚点） |
 | `UserQqBinding` | 用户 QQ 绑定关系（可多个 QQ 号绑定） |
 | `UserSettings` | 用户 AI 设置（API Key、模型列表、提供商配置） |
 | `AstrBotConversation` | AstrBot 对话会话记录 |
