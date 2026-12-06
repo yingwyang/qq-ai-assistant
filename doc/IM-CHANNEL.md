@@ -58,6 +58,7 @@
 
 - 自带 `node.exe`（v24.22.1），**不要**用 PATH 里的 Node（版本不够，`launcher.bat` 会卡在版本检查）
 - 「组件控制」页已注册 `SnowLuma` 组件：启动 = `<home>/node.exe index.mjs`，探测 5099，停止按端口 3000/3001/5099 结束（不按进程名杀，避免误伤 Vite/dsh）
+- **自动启动**：当前渠道为 SnowLuma 时，登录/自动登录（`/api/auth/me`）后 3 秒由编排器经 explorer 拉起；渠道不是 SnowLuma 时跳过（避免与 NapCat 抢 3000/3001），仍可在组件控制页手动启动
 - 登录流程：**先在本机 QQ 客户端登录（扫码或账号密码）→ 打开 SnowLuma 控制台 →「进程注入」→ 加载**；加载成功后 OneBot 的 3000 端口才开始监听
 - 控制台带 `X-Frame-Options: DENY` 与 CSP `frame-ancestors 'none'`，**不能 iframe 内嵌**，只能新窗口打开
 

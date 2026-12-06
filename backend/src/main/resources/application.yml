@@ -318,8 +318,8 @@ component:
       stop-strategy: PROCESS_NAMES
       process-names: []
       adopt-external: true
-      # 不随登录自动拉起：只有切到 SnowLuma 渠道或手动点启动时才需要它
-      auto-start: ${SNOWLUMA_AUTO_START:false}
+      # 切到 SnowLuma 渠道后随登录/自动登录拉起；其他渠道由 startAllIfNotRunning 跳过，避免占用 3000/3001
+      auto-start: ${SNOWLUMA_AUTO_START:true}
       # SnowLuma 会校验进程完整性；后端在低完整性沙箱里直接 spawn 会让它变成 Low，
       # 表现为“Node 完整性过低，无法连接 QQ”。经 explorer 中转拿到 Medium。
       launch-via-explorer: true

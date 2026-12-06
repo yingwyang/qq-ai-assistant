@@ -1,7 +1,9 @@
 package com.qqai.component;
 
 import com.qqai.exception.BizException;
+import com.qqai.service.ImChannelService;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -205,6 +207,31 @@ class ComponentOrchestratorTest {
         runtime.reachable = false;
         orchestrator.startAllIfNotRunning();
         assertEquals(1, runtime.starts.get());
+    }
+
+    @Test
+    @DisplayName("startAllIfNotRunning：SnowLuma 只在 SnowLuma 渠道自动拉起")
+    void snowLumaAutoStartGatedByProvider() {
+        ComponentModel.ComponentDescriptor d = new ComponentModel.ComponentDescriptor();
+        d.setId("snowluma");
+        d.setOrder(15);
+        d.setCommand(List.of("cmd.exe", "/c", "echo", "snowluma"));
+        d.setWorkdir(".");
+        d.setStartupTimeoutMs(600);
+        d.setAdoptExternal(false);
+        properties.setComponents(List.of(d));
+        ComponentRegistry localRegistry = new ComponentRegistry(properties);
+        ComponentOrchestrator local = new ComponentOrchestrator(localRegistry, store, new FakeFactory(runtime));
+        ImChannelService channel = org.mockito.Mockito.mock(ImChannelService.class);
+        ReflectionTestUtils.setField(local, "imChannelService", channel);
+
+        org.mockito.Mockito.when(channel.isSnowLuma()).thenReturn(false);
+        local.startAllIfNotRunning();
+        assertEquals(0, runtime.starts.get(), "NapCat/官方渠道不应自动启动 SnowLuma");
+
+        org.mockito.Mockito.when(channel.isSnowLuma()).thenReturn(true);
+        local.startAllIfNotRunning();
+        assertEquals(1, runtime.starts.get(), "SnowLuma 渠道应自动拉起一次");
     }
 
     static class FakeRuntime implements ComponentRuntime {

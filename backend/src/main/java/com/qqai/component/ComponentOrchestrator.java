@@ -257,8 +257,15 @@ public class ComponentOrchestrator {
 
     /** 登录后自动拉起：按 order 顺序，只启动未运行、已启用且允许自动启动的组件。 */
     public void startAllIfNotRunning() {
+        // SnowLuma 与 NapCat 抢 3000/3001：只有当前渠道是 SnowLuma 时才自动拉起，
+        // 其他渠道仍可在组件控制页手动点启动（这里只管"自动"）。
+        boolean snowLumaChannel = imChannelService != null && imChannelService.isSnowLuma();
         for (ComponentModel.ComponentDescriptor d : registry.ordered()) {
             if (!isEnabled(d.getId()) || !d.isAutoStart()) {
+                continue;
+            }
+            if ("snowluma".equals(d.getId()) && !snowLumaChannel) {
+                log.info("跳过 SnowLuma 自动启动：当前渠道不是 SnowLuma");
                 continue;
             }
             try {
