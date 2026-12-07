@@ -457,21 +457,10 @@ public class MessageService {
             return allGroups;
         }
 
-        // 2. 批量查用户对这些群聊的 lastReadTime
+        // 2. 群 ID 列表；lastReadTime 不再单独查——它只用于算未读，而 unread 已由 recentGroupStats
+        //    / 快照在库里算好，这里原先那次 findByUserIdAndGroupIdIn 的返回值没有任何读取方。
         List<String> groupIds = new ArrayList<>();
         for (Group g : groups) groupIds.add(g.getGroupId());
-        Map<String, LocalDateTime> readTimeMap = new HashMap<>();
-        try {
-            List<com.qqai.entity.GroupReadState> readStates =
-                    groupReadStateRepository.findByUserIdAndGroupIdIn(userId, groupIds);
-            if (readStates != null) {
-                for (com.qqai.entity.GroupReadState rs : readStates) {
-                    readTimeMap.put(rs.getGroupId(), rs.getLastReadTime());
-                }
-            }
-        } catch (Exception e) {
-            log.warn("查询 group_read_state 失败: {}", e.getMessage());
-        }
 
         // 3. 群列表统计（lastRecvMs + unreadCount）：优先读定时刷新的快照，
         //    快照不可用时回退到实时聚合 SQL（行为与改造前一致）。
