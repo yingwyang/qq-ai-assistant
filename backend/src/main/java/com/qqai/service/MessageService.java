@@ -64,6 +64,10 @@ public class MessageService {
     @Autowired(required = false)
     private GroupPinService groupPinService;
 
+    /** 侧边栏群列表快照；未注入（单测）或不可用时回退实时聚合。 */
+    @Autowired(required = false)
+    private RecentGroupStatsService recentGroupStatsService;
+
     @Autowired
     private AstrBotService astrBotService;
 
@@ -469,11 +473,17 @@ public class MessageService {
             log.warn("查询 group_read_state 失败: {}", e.getMessage());
         }
 
-        // 3. 单条 SQL 批量查询 lastRecvMs + unreadCount（合并 2 次单独查询，消除 N+1）
+        // 3. 群列表统计（lastRecvMs + unreadCount）：优先读定时刷新的快照，
+        //    快照不可用时回退到实时聚合 SQL（行为与改造前一致）。
         Map<String, Long> lastRecvMsMap = new HashMap<>();
         Map<String, Long> unreadCountMap = new HashMap<>();
         try {
-            List<Object[]> stats = messageRepository.recentGroupStats(userId, groupIds);
+            List<Object[]> stats = recentGroupStatsService != null
+                    ? recentGroupStatsService.statsFor(userId, groupIds)
+                    : null;
+            if (stats == null) {
+                stats = messageRepository.recentGroupStats(userId, groupIds);
+            }
             if (stats != null) {
                 for (Object[] row : stats) {
                     String gid = (String) row[0];
@@ -616,11 +626,19 @@ public class MessageService {
         Map<String, Long> officialLastRecv = new HashMap<>();
         Map<String, Long> officialUnread = new HashMap<>();
         try {
-            for (Object[] stat : messageRepository.recentGroupStats(userId, officialGroupIds)) {
-                if (stat == null || stat.length < 3 || stat[0] == null) continue;
-                String gid = String.valueOf(stat[0]);
-                officialLastRecv.put(gid, stat[1] == null ? 0L : ((Number) stat[1]).longValue());
-                officialUnread.put(gid, stat[2] == null ? 0L : ((Number) stat[2]).longValue());
+            List<Object[]> officialStats = recentGroupStatsService != null
+                    ? recentGroupStatsService.statsFor(userId, officialGroupIds)
+                    : null;
+            if (officialStats == null) {
+                officialStats = messageRepository.recentGroupStats(userId, officialGroupIds);
+            }
+            if (officialStats != null) {
+                for (Object[] stat : officialStats) {
+                    if (stat == null || stat.length < 3 || stat[0] == null) continue;
+                    String gid = String.valueOf(stat[0]);
+                    officialLastRecv.put(gid, stat[1] == null ? 0L : ((Number) stat[1]).longValue());
+                    officialUnread.put(gid, stat[2] == null ? 0L : ((Number) stat[2]).longValue());
+                }
             }
         } catch (Exception e) {
             log.warn("官方群未读统计失败 userId={}: {}", userId, e.getMessage());

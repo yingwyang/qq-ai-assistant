@@ -233,6 +233,13 @@ archive:
     batch-size: ${ARCHIVE_COLD_BATCH_SIZE:1000}
     max-batches: ${ARCHIVE_COLD_MAX_BATCHES:200}
 
+# 群列表预聚合快照：把侧边栏的“最后消息时间 + 未读数”从每请求扫消息历史改成定时算一次
+messages:
+  recent-groups:
+    snapshot-enabled: ${MESSAGES_RECENT_GROUPS_SNAPSHOT_ENABLED:true}
+    # 刷新间隔=未读与最后消息时间的最大滞后；调小更实时、更耗 CPU
+    refresh-ms: ${MESSAGES_RECENT_GROUPS_REFRESH_MS:5000}
+
 # JWT配置
 jwt:
   secret: ${JWT_SECRET:}

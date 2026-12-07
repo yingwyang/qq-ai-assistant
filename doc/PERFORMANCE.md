@@ -66,6 +66,20 @@
 
 与既有 `MessageArchiveService` 的关系：后者是**逻辑归档**（`archived=true` + 导出 JSON），只改可见性；冷表是**物理搬迁**，减少热表体积与深分页扫描面。两段串成一条链，冷备只搬已归档的行，不会越过逻辑归档把仍算在线的消息搬走。
 
+### 1.9 侧边栏群列表预聚合快照（recent-groups 不再扫历史）
+
+`GET /api/messages/recent-groups` 原来每个请求都要跑一次 `MessageRepository.recentGroupStats`：按群 `LEFT JOIN messages` 算 `MAX(server_recv_ms)` 和未读数，20.7k 条消息时单次 54–68ms、扫 4400+ 行/群。命中频率又很高（进首页、切群都刷），是全站最贵的读接口。
+
+改成「后台定时算一次、请求只读快照」：
+
+- `RecentGroupStatsService` 每 `messages.recent-groups.refresh-ms`（默认 5000ms）跑两条语句：`UPDATE chat_groups ... SET last_recv_ms = COALESCE(MAX(m.server_recv_ms),0)` 和 `REPLACE INTO group_list_stats SELECT ... COUNT(...) GROUP BY user_id, group_id`。实测两条合计 96–130ms，占空比约 2.5%（50 个有已读记录的群）。
+- 读路径 `statsFor(userId, groupIds)` 变成一次 `LEFT JOIN` 点查：61 个群 1.1ms，不再碰 `messages`。
+- 口径与原 SQL 逐列对齐：只算 `archived = 0 AND deleted = 0`；未读按 `server_recv_ms > CAST(UNIX_TIMESTAMP(last_read_time)*1000 AS SIGNED)`；没有 `group_read_state` 的群不进快照表，读侧 `COALESCE(s.unread_count,0)` 等价于原来 `CASE WHEN MAX(last_read_epoch) IS NULL THEN 0`。
+- 表结构：启动时 `ensureSchema()` 查 `information_schema` 给 `chat_groups` 补 `last_recv_ms BIGINT NULL`，并 `CREATE TABLE IF NOT EXISTS group_list_stats(user_id, group_id, unread_count, refreshed_at, PRIMARY KEY(user_id, group_id))`。
+- 降级：开关 `messages.recent-groups.snapshot-enabled=false`、建表失败或快照尚未就绪时 `statsFor` 返回 `null`，`MessageService` 回退原实时 SQL；单测里未注入服务时走同一条回退。刷新失败只记日志，保留上一份快照，不会把未读刷成 0。
+
+代价：最后消息时间与未读数最多滞后一个刷新周期（默认 5 秒）。
+
 ## 2. 实测
 
 环境：本地 MySQL 8，群 `1121567934` 约 4 万条消息。
@@ -89,6 +103,23 @@ FULLTEXT 执行计划：
 -> Full-text index search on messages using ft_messages_content (content = '"qqai"')
 ```
 
+### 2.1 群列表快照的 A/B（2026-12-08）
+
+同一份 jar、同一份脚本 `python bench/baseline.py --runs 3 --sessions 20 --pages 4`（20 会话 × 6 请求，取 3 轮中位数），同一时段跑两次，唯一差别是 `--messages.recent-groups.snapshot-enabled=false`：
+
+| 场景 | 改造前（实时聚合） | 改造后（快照） |
+|---|---|---|
+| 120 请求总耗时（中位） | **1.966s**（1.933–1.983） | **0.715s**（0.710–0.807） |
+| `recent-groups` p50 / p95（并发） | 67.5ms / 83.6ms | 5.8ms / 7.6ms |
+| `recent-groups` p50（串行 micro） | 58.6ms | 5.4ms |
+| `paged` / `before` p50 | 5.3ms / 4.8ms | 5.6ms / 5.5ms（噪声内） |
+| `Innodb_rows_read`（120 请求） | 460,579 | 10,603 |
+| `Handler_read_next`（120 请求） | 450,733 | 760 |
+
+两端区间不重叠：改造后最慢 0.807s 仍快于改造前最快 1.933s。两个翻页端点没有变化，说明收益全部来自 `recent-groups`。同一事务内逐群比对 61 个群的 `last_recv` 与 `unread`，与旧 SQL 差异均为 0。
+
+代价是 5 秒滞后：截图/刷新时未读数与最后消息时间最多晚一个刷新周期；要更实时就把 `MESSAGES_RECENT_GROUPS_REFRESH_MS` 调小（刷新成本线性上升）。
+
 ## 3. 复杂度对照
 
 | 路径 | 优化前 | 优化后 |
@@ -107,6 +138,7 @@ FULLTEXT 执行计划：
 - **按月分区不做**：MySQL 要求分区表的所有唯一键包含分区列，现有 `uk_group_msgid(group_id, message_id)` 不含 `send_time`。已改用 §1.8 的归档表方案达到同样目的（控制热表体积），不再计划分区。
 - **冷表读取是补位式**：只有热表不够一页时才查冷表，单页跨冷热边界会多一次查询；冷表本身没有额外索引优化（沿用 `LIKE messages` 的结构）。
 - **FULLTEXT 的边界**：ngram 对单字/符号不友好，已保留 LIKE 回退；搜索结果排序按 `send_time`，不是相关度。
+- **群列表快照是最终一致的**：未读与最后消息时间滞后一个刷新周期（默认 5s）。多实例部署时每个实例都会各自刷新同一张 `group_list_stats`，以最后写入为准；当前单实例没有问题，水平扩容前应改成由一个调度者刷新或加分布式锁。
 
 ## 5. 复现与验证
 
@@ -117,4 +149,15 @@ mvn -o -B -ntp -Dtest=MessageServiceSearchWindowTest,FrontendMessageWebSocketBro
 # 深分页对比
 curl -H "Cookie: qqai_token=<JWT>" ".../paged?page=1000&size=50" -w '%{time_total}\n'
 curl -H "Cookie: qqai_token=<JWT>" ".../before?beforeRecvMs=<ms>&beforeId=<id>&size=50" -w '%{time_total}\n'
+```
+
+群列表快照的 A/B（同 jar、同脚本，只切开关）：
+
+```bash
+# 开（默认）：recent-groups p50 ≈ 5.8ms，120 请求 ≈ 0.71s
+python bench/baseline.py --runs 3 --sessions 20 --pages 4
+
+# 关：走原来的实时聚合，recent-groups p50 ≈ 67.5ms，120 请求 ≈ 1.97s
+java -jar backend/target/qq-ai-assistant-1.0-SNAPSHOT.jar --messages.recent-groups.snapshot-enabled=false
+python bench/baseline.py --runs 3 --sessions 20 --pages 4
 ```
