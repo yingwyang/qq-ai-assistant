@@ -63,12 +63,88 @@ public class MessageColdArchiveService {
         try {
             // LIKE 会连索引一起复制，冷表保留与热表一致的查询能力（含 FULLTEXT）
             jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS messages_archive LIKE messages");
+            String repaired = repairSchemaDrift();
             available = true;
-            log.info("消息冷表已就绪：messages_archive（保留 {} 天，开关 {}）", retentionDays, enabled);
+            log.info("消息冷表已就绪：messages_archive（保留 {} 天，开关 {}）{}", retentionDays, enabled, repaired);
         } catch (Exception e) {
             available = false;
             log.warn("消息冷表不可用（非 MySQL 或权限不足），冷热分离已停用：{}", e.getMessage());
         }
+    }
+
+    /**
+     * 补齐冷表相对热表缺的列。
+     *
+     * <p>{@code CREATE TABLE IF NOT EXISTS ... LIKE} 只在**第一次**建表时复制结构，
+     * 热表以后加的列不会自动跟进。实测（2026-12-07 真实库）：messages 39 列、
+     * messages_archive 38 列，缺 {@code media_duration}，于是
+     * {@code INSERT INTO messages_archive SELECT * FROM messages} 直接报
+     * {@code 1136 Column count doesn't match value count}，冷热分离一开就失败；
+     * 而 {@code SELECT *} 读回来的行也缺字段，Hibernate 映射同样会炸。</p>
+     *
+     * <p>这里只做加法修复（ADD COLUMN），不做删除/改类型；修不干净就抛异常让
+     * init() 把冷表标成不可用——宁可功能停用，也不要带着错位结构搬数据。</p>
+     *
+     * @return 供日志拼接的说明；无缺列时返回空串
+     */
+    private String repairSchemaDrift() {
+        List<Map<String, Object>> missing = jdbcTemplate.queryForList(
+                "SELECT h.column_name AS name, h.column_type AS type, h.is_nullable AS nullable, "
+                        + "h.column_default AS def, h.extra AS extra "
+                        + "FROM information_schema.columns h "
+                        + "WHERE h.table_schema = DATABASE() AND h.table_name = 'messages' "
+                        + "AND NOT EXISTS (SELECT 1 FROM information_schema.columns c "
+                        + "WHERE c.table_schema = h.table_schema AND c.table_name = 'messages_archive' "
+                        + "AND c.column_name = h.column_name) "
+                        + "ORDER BY h.ordinal_position");
+        if (missing.isEmpty()) {
+            return "";
+        }
+        StringBuilder applied = new StringBuilder();
+        for (Map<String, Object> col : missing) {
+            String ddl = buildAddColumnDdl(col);
+            jdbcTemplate.execute(ddl);
+            applied.append(' ').append(col.get("name"));
+            log.warn("冷表缺列已补齐: {} ← {}", col.get("name"), ddl);
+        }
+        Integer remain = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns h "
+                        + "WHERE h.table_schema = DATABASE() AND h.table_name = 'messages' "
+                        + "AND NOT EXISTS (SELECT 1 FROM information_schema.columns c "
+                        + "WHERE c.table_schema = h.table_schema AND c.table_name = 'messages_archive' "
+                        + "AND c.column_name = h.column_name)", Integer.class);
+        if (remain != null && remain > 0) {
+            throw new IllegalStateException("messages_archive 与 messages 列仍不一致（缺 " + remain + " 列），冷热分离停用");
+        }
+        return "，已补齐缺列:" + applied;
+    }
+
+    /** 由 information_schema 的一行列定义拼 ALTER TABLE ... ADD COLUMN */
+    private static String buildAddColumnDdl(Map<String, Object> col) {
+        String name = String.valueOf(col.get("name"));
+        String type = String.valueOf(col.get("type"));
+        boolean notNull = "NO".equalsIgnoreCase(String.valueOf(col.get("nullable")));
+        Object def = col.get("def");
+        String extra = col.get("extra") == null ? "" : String.valueOf(col.get("extra"))
+                // MySQL 8 的 DEFAULT_GENERATED 是标记而非 DDL 片段，拼进去会语法错误
+                .replace("DEFAULT_GENERATED", "").trim();
+
+        StringBuilder ddl = new StringBuilder("ALTER TABLE messages_archive ADD COLUMN `")
+                .append(name).append("` ").append(type);
+        if (notNull) {
+            ddl.append(" NOT NULL");
+        } else {
+            ddl.append(" NULL");
+        }
+        if (def != null) {
+            String text = String.valueOf(def);
+            boolean expression = text.contains("(") || text.equalsIgnoreCase("CURRENT_TIMESTAMP");
+            ddl.append(expression ? " DEFAULT " + text : " DEFAULT '" + text.replace("'", "''") + "'");
+        }
+        if (!extra.isEmpty()) {
+            ddl.append(' ').append(extra);
+        }
+        return ddl.toString();
     }
 
     public boolean isAvailable() {
