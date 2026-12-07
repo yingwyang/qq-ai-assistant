@@ -80,6 +80,18 @@
 
 代价：最后消息时间与未读数最多滞后一个刷新周期（默认 5 秒）。
 
+### 1.10 删掉 `readTimeMap` 死查询（recent-groups）
+
+`MessageService.getRecentGroupsForUser` 第 2 步原本按群批量查 `group_read_state` 填一个 `readTimeMap`，注释写「批量查用户对这些群聊的 lastReadTime」——但全文件只有声明和写入，**没有任何读取方**（未读已由 §1.9 的快照/原 SQL 在库里算好）。这段查完就丢，纯多一次往返。
+
+删掉后同一接口的服务器计数从 `Com_select +11 / Questions +13` 降到 `+10 / +12`；回归测试 `MessageServiceRecentGroupsPinTest#recentGroupsDoesNotQueryReadStateTable` 用 `verify(readStateRepository, never())` 钉住，防止被顺手加回来。
+
+### 1.11 群 ACL 拆出 `hasOwnerQqAccess`（同一请求不再查两遍官方绑定）
+
+`paged` / `before` / `since` 先算 `officialAccess = officialBindingService.hasAccess(userId, groupId)`，再调 `securityHelper.hasGroupAccess(groupId, userQqList)`；而后者内部**又查了一次**同一个 `official_group_bindings`。官方绑定在一次请求内不可能变化，第二次纯属重复。
+
+给 `SecurityHelper` 加 `hasOwnerQqAccess(groupId, userQqList)`（只查 `chat_groups` 的 owner_qq ACL），四处「已经算过 officialAccess」的调用点改用它；`hasGroupAccess` 保留给没预判官方权限的调用方，语义不变。`paged` 单请求服务器查询数 8 → 7，403 语义实测不变（不存在的群仍返回 403）。
+
 ## 2. 实测
 
 环境：本地 MySQL 8，群 `1121567934` 约 4 万条消息。
@@ -120,6 +132,20 @@ FULLTEXT 执行计划：
 
 代价是 5 秒滞后：截图/刷新时未读数与最后消息时间最多晚一个刷新周期；要更实时就把 `MESSAGES_RECENT_GROUPS_REFRESH_MS` 调小（刷新成本线性上升）。
 
+### 2.2 第 2、3 条的每请求查询数（2026-12-08）
+
+这两条省的是「同一请求里的重复/无用查询」，对 wall 时间影响在噪声内，所以用**服务器侧计数**验收（`SHOW GLOBAL STATUS LIKE 'Com_select'` 单请求前后差）：
+
+| 端点 | 改前 | 改后 | 说明 |
+|---|---|---|---|
+| `GET /group/{id}/paged?page=0&size=50` | 8 | **7** | 去掉重复的官方绑定查询（§1.11） |
+| `GET /recent-groups` | 11 | **10** | 去掉死查询 `readTimeMap`（§1.10） |
+| `GET /group/{id}/before` | 8 | 7 | 同 §1.11 |
+
+整轮 120 请求的合计：`Com_select` 907 → **787**（-120），`Questions` 1439 → **1303**；`bench/baseline.py --runs 3 --sessions 20 --pages 4` 两次复测总耗时 0.799s / 0.785s（0.693–0.838），p50 与 §2.1 的改造后数字一致。
+
+顺带反证一条：`/before` 偶尔量到 24+ 次 SELECT，曾疑似 `enrichReactions` N+1。用 `general_log` 抓单请求真实语句：只有 8 条（users / user_qq_bindings / official_group_bindings / chat_groups count / messages / 反应批量查询 + 事务控制语句），**没有逐条查询**；24 的读数来自并发客户端（前端轮询、QQ 侧入库）污染全局计数。`enrichReactions` 是批量 `findByMessageDbIdIn`，保持原样。
+
 ## 3. 复杂度对照
 
 | 路径 | 优化前 | 优化后 |
@@ -131,6 +157,7 @@ FULLTEXT 执行计划：
 | 媒体重复 | 每次重复落盘 | 同群同哈希复用旧文件 |
 | 热表体积 | 随历史线性增长 | 超保留期整行迁到 `messages_archive`，热表只留在役数据 |
 | 单次响应空间 | O(k) | O(k)，k≤500 |
+| 单请求 SQL 条数 | 8–11（含重复/无用查询） | 7–10，重复的官方绑定判定与死查询已去掉 |
 
 ## 4. 仍未解决
 
@@ -161,3 +188,13 @@ python bench/baseline.py --runs 3 --sessions 20 --pages 4
 java -jar backend/target/qq-ai-assistant-1.0-SNAPSHOT.jar --messages.recent-groups.snapshot-enabled=false
 python bench/baseline.py --runs 3 --sessions 20 --pages 4
 ```
+
+单请求 SQL 条数（第 2、3 条用的是这个口径）：
+
+```bash
+mysql -uroot -p -N -B -e "SHOW GLOBAL STATUS LIKE 'Com_select'"   # 调用前
+curl -s -o /dev/null -H "Authorization: Bearer <JWT>" "http://127.0.0.1:8081/api/messages/group/1121567934/paged?page=0&size=50"
+mysql -uroot -p -N -B -e "SHOW GLOBAL STATUS LIKE 'Com_select'"   # 调用后，差值即该请求的 SELECT 数
+```
+
+计数是全局的，旁边有前端轮询/QQ 入库时会偏高；要单请求准确值就临时开 `general_log` 抓语句（见 §2.2 对 `enrichReactions` 的反证）。
