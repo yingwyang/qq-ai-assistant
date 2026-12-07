@@ -36,21 +36,44 @@ public class GptSovitsService {
     private static final Logger log = LoggerFactory.getLogger(GptSovitsService.class);
 
     /**
-     * TTS 合成互斥锁。
+     * TTS 端点池：每端点一把锁，锁内完成「切换权重 → 合成 → 落盘」。
      *
      * <p>GPT-SoVITS 的 /set_gpt_weights、/set_sovits_weights 是**服务端全局状态**，
      * 而「切换权重 → 调用 /tts 合成」是两步。若两个用户并发要不同音色：
      * A 切到 Eustia → B 切到 Kisaki → A 的合成请求用的是 Kisaki 的权重（声音串台）。
-     * switchCharacter 上的 synchronized 只保证切换本身互斥，挡不住这个跨步竞态，
-     * 所以这里把「解析角色 → 切换 → 合成 → 落盘」整段串行化。</p>
+     * 单端点时只能把整段串行化（原实现），吞吐恒为 1。</p>
      *
-     * <p>代价：TTS 请求被串行处理（单次约 1~5 秒）。对本项目这种单实例、
-     * 低频语音合成的场景是正确性优先的合理取舍。</p>
+     * <p>多端点（gpt-sovits.api-urls=8000,8001）时，同一进程内并行调用多个
+     * GPT-SoVITS 实例：角色按配置顺序轮转固定到端点（角色→端点稳定，不来回搬运权重），
+     * 不同角色的请求落在不同端点，可真正并行；同角色的请求仍在端点内串行，声音不会串台。
+     * 端点数量为 1 时行为与旧实现完全一致（全局串行）。</p>
      */
-    private final java.util.concurrent.locks.ReentrantLock ttsLock = new java.util.concurrent.locks.ReentrantLock();
+    private final List<TtsEndpoint> endpoints = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** 角色名 → 端点下标；init 时按角色配置顺序轮转分配，未配置的角色按哈希兜底 */
+    private final Map<String, Integer> characterEndpointIndex = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 单个 GPT-SoVITS 实例：一把锁 + 自己当前加载的角色（权重是实例内的全局状态） */
+    static final class TtsEndpoint {
+        final String baseUrl;
+        final java.util.concurrent.locks.ReentrantLock lock = new java.util.concurrent.locks.ReentrantLock();
+        volatile String loadedCharacter;
+        final java.util.concurrent.atomic.AtomicLong switches = new java.util.concurrent.atomic.AtomicLong();
+
+        TtsEndpoint(String baseUrl) {
+            this.baseUrl = baseUrl;
+        }
+    }
 
     @Value("${gpt-sovits.api-url}")
     private String gptSovitsApiUrl;
+
+    /**
+     * 多端点池：逗号分隔的 base URL（如 http://127.0.0.1:8000,http://127.0.0.1:8001）。
+     * 留空 = 只用 api-url 单端点，等价于旧的全局串行行为。
+     */
+    @Value("${gpt-sovits.api-urls:}")
+    private String gptSovitsApiUrls;
 
     @Value("${gpt-sovits.token}")
     private String gptSovitsToken;
@@ -130,6 +153,7 @@ public class GptSovitsService {
 
     @PostConstruct
     public void init() {
+        buildEndpoints();
         // 不在启动时立即切换模型（GPT-SoVITS 可能还没启动）
         // 仅记录默认角色，首次 TTS 请求时按需切换
         String def = gptSovitsConfig.getDefaultCharacter();
@@ -137,6 +161,66 @@ public class GptSovitsService {
             currentCharacter = def;
             log.info("GPT-SoVITS 默认角色: {}", def);
         }
+    }
+
+    /**
+     * 按 api-urls 建端点池，并把配置里的角色按顺序轮转分配到端点。
+     * 单端点时角色全部映射到 0，行为与旧的全局串行一致。
+     */
+    private void buildEndpoints() {
+        List<String> urls = new ArrayList<>();
+        String raw = gptSovitsApiUrls;
+        if (raw != null && !raw.isBlank()) {
+            for (String part : raw.split(",")) {
+                String u = part.trim();
+                if (!u.isEmpty()) {
+                    urls.add(u.endsWith("/") ? u.substring(0, u.length() - 1) : u);
+                }
+            }
+        }
+        if (urls.isEmpty() && gptSovitsApiUrl != null && !gptSovitsApiUrl.isBlank()) {
+            String u = gptSovitsApiUrl.trim();
+            urls.add(u.endsWith("/") ? u.substring(0, u.length() - 1) : u);
+        }
+        if (urls.isEmpty()) {
+            throw new IllegalStateException("gpt-sovits.api-url / api-urls 均未配置，无法初始化 TTS 端点池");
+        }
+        endpoints.clear();
+        for (String u : urls) {
+            endpoints.add(new TtsEndpoint(u));
+        }
+        characterEndpointIndex.clear();
+        List<CharacterConfig> chars = gptSovitsConfig.getCharacters();
+        for (int i = 0; i < chars.size(); i++) {
+            characterEndpointIndex.put(chars.get(i).getName(), i % endpoints.size());
+        }
+        log.info("TTS 端点池: {}（角色按顺序轮转分配：{}）", urls,
+                endpoints.size() == 1 ? "单端点=全局串行" : characterEndpointIndex);
+    }
+
+    /** 角色 → 端点：已配置角色用 init 时的固定分配，未知角色按哈希兜底 */
+    TtsEndpoint endpointFor(String character) {
+        if (endpoints.isEmpty()) {
+            buildEndpoints();
+        }
+        Integer idx = character == null ? null : characterEndpointIndex.get(character);
+        if (idx == null) {
+            idx = Math.floorMod(character == null ? 0 : character.hashCode(), endpoints.size());
+        }
+        return endpoints.get(idx % endpoints.size());
+    }
+
+    /** 诊断用：每个端点当前加载的角色与切换次数 */
+    public List<Map<String, Object>> endpointStatus() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (TtsEndpoint ep : endpoints) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("baseUrl", ep.baseUrl);
+            item.put("loadedCharacter", ep.loadedCharacter);
+            item.put("switches", ep.switches.get());
+            out.add(item);
+        }
+        return out;
     }
 
     /**
@@ -176,15 +260,28 @@ public class GptSovitsService {
      * 注意：GPT-SoVITS API 的 /set_gpt_weights 和 /set_sovits_weights 是全局状态的，
      * 切换会影响所有并发请求。当前实现按用户记录选择，实际合成时用全局状态。
      */
-    public synchronized String switchCharacter(String characterName) throws Exception {
+    public String switchCharacter(String characterName) throws Exception {
+        TtsEndpoint ep = endpointFor(characterName);
+        ep.lock.lock();
+        try {
+            return switchWeightsOn(ep, characterName);
+        } finally {
+            ep.lock.unlock();
+        }
+    }
+
+    /**
+     * 把某个端点的权重切到指定角色；**调用方必须持有该端点的锁**。
+     */
+    private String switchWeightsOn(TtsEndpoint ep, String characterName) throws Exception {
         CharacterConfig cc = gptSovitsConfig.findCharacter(characterName);
         if (cc == null) {
             throw new IllegalArgumentException("未知角色: " + characterName);
         }
 
-        // 已加载相同角色则跳过
-        if (characterName.equals(currentCharacter)) {
-            log.info("角色 {} 已是当前角色，跳过切换", characterName);
+        // 该端点已加载相同角色则跳过（判断粒度从「全局」变成「端点」）
+        if (characterName.equals(ep.loadedCharacter)) {
+            log.debug("端点 {} 已是角色 {}，跳过切换", ep.baseUrl, characterName);
             return characterName;
         }
 
@@ -192,13 +289,14 @@ public class GptSovitsService {
         String gptFullPath = modelRoot + "/" + cc.getGptPath();
         String sovitsFullPath = modelRoot + "/" + cc.getSovitsPath();
 
-        // 调用 GPT-SoVITS API 切换 GPT 权重
-        callSetWeights(gptSovitsApiUrl + "/set_gpt_weights", gptFullPath);
-        // 调用 GPT-SoVITS API 切换 SoVITS 权重
-        callSetWeights(gptSovitsApiUrl + "/set_sovits_weights", sovitsFullPath);
+        callSetWeights(ep.baseUrl + "/set_gpt_weights", gptFullPath);
+        callSetWeights(ep.baseUrl + "/set_sovits_weights", sovitsFullPath);
 
+        ep.loadedCharacter = characterName;
+        ep.switches.incrementAndGet();
         currentCharacter = characterName;
-        log.info("GPT-SoVITS 角色已切换: {} (GPT={}, SoVITS={})", characterName, cc.getGptPath(), cc.getSovitsPath());
+        log.info("GPT-SoVITS 角色已切换: {} @ {} (GPT={}, SoVITS={})",
+                characterName, ep.baseUrl, cc.getGptPath(), cc.getSovitsPath());
         return characterName;
     }
 
@@ -232,32 +330,30 @@ public class GptSovitsService {
      * @param characterName 指定角色名（null 则用用户偏好/默认）
      */
     public String generateVoice(String text, Long userId, String characterName) throws Exception {
-        // 必须全局串行：GPT-SoVITS 的权重是服务端全局状态，按角色分锁会让不同角色并发时声音串台。
-        // 想提高并发只能改成「每次请求带权重/多实例」，不是换锁粒度能解决的。
-        ttsLock.lock();
-        try {
-            return generateVoiceLocked(text, userId, characterName);
-        } finally {
-            ttsLock.unlock();
-        }
-    }
-
-    /**
-     * generateVoice 的实际实现；**调用方必须持有 ttsLock**（见该字段注释）。
-     */
-    private String generateVoiceLocked(String text, Long userId, String characterName) throws Exception {
-        if (text == null || text.trim().isEmpty()) {
-            throw new IllegalArgumentException("合成文本不能为空");
-        }
-
-        // 角色选择：优先参数 > 用户偏好 > 全局默认
+        // 角色先解析出来再定点：端点由角色固定分配，同角色永远落到同一端点，
+        // 因此「同角色串行、异角色并行」；单端点时退化为原来的全局串行。
         String targetChar = characterName;
         if (targetChar == null || targetChar.isBlank()) {
             targetChar = getUserCharacter(userId);
         }
-        // 如果指定了角色且与当前全局角色不同，先切换
-        if (targetChar != null && !targetChar.equals(currentCharacter)) {
-            switchCharacter(targetChar);
+        TtsEndpoint ep = endpointFor(targetChar);
+        ep.lock.lock();
+        try {
+            if (targetChar != null && !targetChar.isBlank() && !targetChar.equals(ep.loadedCharacter)) {
+                switchWeightsOn(ep, targetChar);
+            }
+            return generateVoiceLocked(text, userId, targetChar, ep);
+        } finally {
+            ep.lock.unlock();
+        }
+    }
+
+    /**
+     * generateVoice 的实际实现；**调用方必须持有端点 {@code ep} 的锁**（见该字段注释）。
+     */
+    private String generateVoiceLocked(String text, Long userId, String targetChar, TtsEndpoint ep) throws Exception {
+        if (text == null || text.trim().isEmpty()) {
+            throw new IllegalArgumentException("合成文本不能为空");
         }
 
         // 获取角色配置（用于参考音频和 prompt）
@@ -319,7 +415,7 @@ public class GptSovitsService {
             if (segments.size() > 1) {
                 log.info("TTS 合成片段 {}/{}（{} 字）", i + 1, segments.size(), segments.get(i).length());
             }
-            parts.add(synthesize(segments.get(i), useRefAudio, usePromptText, usePromptLang, useTextLang));
+            parts.add(synthesize(ep.baseUrl, segments.get(i), useRefAudio, usePromptText, usePromptLang, useTextLang));
         }
         byte[] audio = parts.size() == 1 ? parts.get(0) : TtsAudioUtil.concatWav(parts, fragmentIntervalMs);
 
@@ -327,8 +423,8 @@ public class GptSovitsService {
         // 同一文本第一次与后续调用拿到的是同一个地址，前端也能直接复用。
         if (cacheEnabled) {
             try {
-                if (!cacheDir.exists() && !cacheDir.mkdirs()) {
-                    throw new IOException("无法创建 TTS 缓存目录");
+                if (!cacheDir.exists()) {
+                    ensureDir(cacheDir, "无法创建 TTS 缓存目录");
                 }
                 Files.write(cacheFile.toPath(), audio);
                 return "/uploads/tts/" + userIdStr + "/cache/" + cacheKey + ".wav";
@@ -338,8 +434,8 @@ public class GptSovitsService {
         }
 
         File dateDir = new File(userDir, dateStr);
-        if (!dateDir.exists() && !dateDir.mkdirs()) {
-            throw new IOException("无法创建 TTS 输出目录: " + dateDir.getAbsolutePath());
+        if (!dateDir.exists()) {
+            ensureDir(dateDir, "无法创建 TTS 输出目录");
         }
         String fileName = UUID.randomUUID().toString() + ".wav";
         File outFile = new File(dateDir, fileName);
@@ -348,13 +444,29 @@ public class GptSovitsService {
     }
 
     /**
+     * 幂等建目录。
+     *
+     * <p>不要写成 {@code if (!dir.exists() && !dir.mkdirs()) throw}：两个并发请求同时看到
+     * 「不存在」，其中一个 mkdirs 成功后，另一个的 mkdirs 返回 false 就被误判为失败
+     * （端点池并行后这是必然触发的竞态，TtsEndpointPoolTest 起先就是这么挂的）。
+     * {@link Files#createDirectories} 对「已存在」是容忍的。</p>
+     */
+    private static void ensureDir(File dir, String errorMessage) throws IOException {
+        try {
+            Files.createDirectories(dir.toPath());
+        } catch (IOException e) {
+            throw new IOException(errorMessage + ": " + dir.getAbsolutePath(), e);
+        }
+    }
+
+    /**
      * 单段合成：调用 GPT-SoVITS /tts，返回 wav 字节（不分片、不落盘）。
      */
-    private byte[] synthesize(String text, String refAudio, String promptText, String promptLangForRequest,
-                              String textLangForRequest) throws Exception {
+    private byte[] synthesize(String baseUrl, String text, String refAudio, String promptText,
+                              String promptLangForRequest, String textLangForRequest) throws Exception {
         // 共享的长超时客户端：带连接/读取超时（原先 HttpClients.createDefault() 无超时，
         // 每次调用还会新建一个连接池且 close 掉，既无上界又浪费）
-        HttpPost httpPost = new HttpPost(gptSovitsApiUrl + "/tts");
+        HttpPost httpPost = new HttpPost(baseUrl + "/tts");
         httpPost.setHeader("Content-Type", "application/json");
 
         // 构建请求体 - 参考 GPT-SoVITS api_v2.py 的接口规范

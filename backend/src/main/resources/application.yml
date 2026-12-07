@@ -97,6 +97,10 @@ napcat:
 # GPT-SoVITS配置
 gpt-sovits:
   api-url: ${GPT_SOVITS_API_URL:http://127.0.0.1:8000}
+  # 多实例端点池：逗号分隔（如 http://127.0.0.1:8000,http://127.0.0.1:8001）。
+  # 角色按 characters 顺序轮转绑定到端点：同一角色的请求仍串行（要切权重），
+  # 不同角色落在不同实例上才能真正并行。留空 = 退回 api-url 单端点（旧的全局串行行为）。
+  api-urls: ${GPT_SOVITS_API_URLS:}
   token: ${GPT_SOVITS_TOKEN:}
   ref-audio-path: ${GPT_SOVITS_REF_AUDIO_PATH:D:/ai/Documents/qq-web/GPT-SoVITS-v5/reference/ref_01.wav}
   prompt-text: ${GPT_SOVITS_PROMPT_TEXT:大家好，今天是个美好的日子。}

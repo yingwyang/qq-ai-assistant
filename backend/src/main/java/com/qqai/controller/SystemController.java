@@ -100,6 +100,21 @@ public class SystemController {
     }
 
     /**
+     * 诊断：TTS 端点池分配情况（每个实例当前加载哪个角色、切过几次）。
+     *
+     * <p>多实例并行后最常见的抱怨是「配了两个实例还是排队」——先看这里：
+     * 如果两个角色都落在同一个 baseUrl，说明 characters 顺序把它们分给了同一端点。</p>
+     */
+    @GetMapping("/tts/endpoints")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> ttsEndpoints() {
+        if (!securityHelper.isAdmin()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error(403, "仅管理员可查看 TTS 端点分配"));
+        }
+        return ResponseEntity.ok(ApiResponse.success(gptSovitsService.endpointStatus()));
+    }
+
+    /**
      * 切换 TTS 角色（为当前用户设置偏好）
      */
     @PostMapping("/tts/switch-character")
@@ -141,6 +156,10 @@ public class SystemController {
 
     @Autowired
     private com.qqai.capability.tts.TtsProvider ttsProvider;
+
+    /** 端点池诊断端点要读具体实现的状态（TtsProvider 接口上没有） */
+    @Autowired
+    private GptSovitsService gptSovitsService;
 
     @Autowired
     private MediaDownloadService mediaDownloadService;
