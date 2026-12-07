@@ -1251,6 +1251,37 @@ public class MessageController {
         }
     }
 
+    /**
+     * 从冷表回搬消息回热表：回滚冷热分离、或把某段消息临时搬回热表时用。
+     * 与 /archive/cold 方向相反，同样只做 ADMIN。
+     */
+    @PostMapping("/archive/cold/restore")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> restoreColdMessages(
+            @RequestParam(defaultValue = "1000") int batchSize,
+            @RequestParam(defaultValue = "200") int maxBatches) {
+        try {
+            if (!"ADMIN".equalsIgnoreCase(securityHelper.getCurrentUserRole())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "需要管理员权限"));
+            }
+            Map<String, Object> before = messageService.coldArchiveStats();
+            if (!Boolean.TRUE.equals(before.get("available"))) {
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                        .body(ApiResponse.error(503, "冷表不可用（需要 MySQL）"));
+            }
+            int effectiveBatch = batchSize > 0 ? batchSize : ((Number) before.get("batchSize")).intValue();
+            int effectiveMax = maxBatches > 0 ? maxBatches : 200;
+            int restored = messageService.restoreCold(effectiveBatch, effectiveMax);
+            Map<String, Object> data = new HashMap<>(messageService.coldArchiveStats());
+            data.put("restored", restored);
+            return ResponseEntity.ok(ApiResponse.success(data));
+        } catch (com.qqai.exception.BizException biz) {
+            throw biz;
+        } catch (Exception e) {
+            log.error("冷表回搬失败", e);
+            throw new com.qqai.exception.BizException(500, "COLD_RESTORE_FAILED", "冷表回搬失败，请稍后重试");
+        }
+    }
+
     /** 冷热分离开关与行数统计（只读） */
     @GetMapping("/archive/cold/stats")
     public ResponseEntity<ApiResponse<Map<String, Object>>> coldArchiveStats() {

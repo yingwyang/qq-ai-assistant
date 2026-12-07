@@ -103,6 +103,73 @@ class MessageColdArchiveSchemaTest {
         verify(jdbcTemplate, never()).queryForObject(anyString(), eq(Integer.class));
     }
 
+    /**
+     * 第二类漂移：列都在、但热表把 int 放宽成 bigint。INSERT ... SELECT * 不报错，
+     * 但超范围的值被静默截断，所以启动时必须按主表定义 MODIFY。
+     */
+    @Test
+    void alignsColumnTypeDriftWithModify() {
+        when(jdbcTemplate.queryForList(org.mockito.ArgumentMatchers.contains("NOT EXISTS")))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForList(org.mockito.ArgumentMatchers.contains("h.column_type <> c.column_type")))
+                .thenReturn(List.of(column("like_count", "bigint", "NO", "0", "")));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class))).thenReturn(0);
+
+        service.init();
+
+        assertTrue(service.isAvailable());
+        verify(jdbcTemplate).execute(
+                "ALTER TABLE messages_archive MODIFY COLUMN `like_count` bigint NOT NULL DEFAULT '0'");
+    }
+
+    /** varchar 列必须连字符集/排序规则一起对齐，否则主表与冷表比较/去重规则不一致 */
+    @Test
+    void modifyKeepsCharsetAndCollationForTextColumns() {
+        Map<String, Object> col = column("content", "varchar(2048)", "YES", null, "");
+        col.put("charset", "utf8mb4");
+        col.put("collation", "utf8mb4_unicode_ci");
+        when(jdbcTemplate.queryForList(org.mockito.ArgumentMatchers.contains("NOT EXISTS")))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForList(org.mockito.ArgumentMatchers.contains("h.column_type <> c.column_type")))
+                .thenReturn(List.of(col));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class))).thenReturn(0);
+
+        service.init();
+
+        verify(jdbcTemplate).execute(
+                "ALTER TABLE messages_archive MODIFY COLUMN `content` varchar(2048) "
+                        + "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL");
+    }
+
+    /** 类型改不动（例如冷表已有超范围数据，严格模式拒绝截断）时宁可停用 */
+    @Test
+    void disablesFeatureWhenTypeDriftCannotBeAligned() {
+        when(jdbcTemplate.queryForList(org.mockito.ArgumentMatchers.contains("NOT EXISTS")))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForList(org.mockito.ArgumentMatchers.contains("h.column_type <> c.column_type")))
+                .thenReturn(List.of(column("like_count", "bigint", "NO", "0", "")));
+        org.mockito.Mockito.doThrow(new RuntimeException("Data truncated for column 'like_count'"))
+                .when(jdbcTemplate).execute(org.mockito.ArgumentMatchers.startsWith("ALTER TABLE messages_archive MODIFY"));
+
+        service.init();
+
+        assertFalse(service.isAvailable(), "类型对不齐就不能搬数据");
+    }
+
+    /** 改完复查仍有差异（并发 DDL 或权限受限）也停用 */
+    @Test
+    void disablesFeatureWhenTypeDriftRemains() {
+        when(jdbcTemplate.queryForList(org.mockito.ArgumentMatchers.contains("NOT EXISTS")))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForList(org.mockito.ArgumentMatchers.contains("h.column_type <> c.column_type")))
+                .thenReturn(List.of(column("like_count", "bigint", "NO", "0", "")));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class))).thenReturn(1);
+
+        service.init();
+
+        assertFalse(service.isAvailable());
+    }
+
     @Test
     void unavailableWhenCreateTableFails() {
         org.mockito.Mockito.doThrow(new RuntimeException("Table 'messages' doesn't exist"))

@@ -129,6 +129,15 @@ public class GptSovitsService {
     @Value("${gpt-sovits.fragment-interval-ms:120}")
     private int fragmentIntervalMs;
 
+    /**
+     * 单端点排队上限（毫秒）。同一角色落到同一端点串行推理，请求数超过实例承载能力后
+     * 会堆在该端点的锁上；锁本身没有超时，排在后面的请求会一直等到前面全部跑完
+     * （一个 10s 的合成就把后面 10 个请求拖成 100s）。超过这里设的上限直接失败，
+     * 让前端收到明确错误，而不是无限期挂着。
+     */
+    @Value("${gpt-sovits.queue-timeout-ms:60000}")
+    private long queueTimeoutMs;
+
     @Autowired
     private ProcessManager processManager;
 
@@ -337,7 +346,10 @@ public class GptSovitsService {
             targetChar = getUserCharacter(userId);
         }
         TtsEndpoint ep = endpointFor(targetChar);
-        ep.lock.lock();
+        if (!awaitEndpoint(ep, targetChar)) {
+            throw new IllegalStateException("TTS 端点繁忙（角色 " + targetChar + " @ " + ep.baseUrl
+                    + " 排队超过 " + queueTimeoutMs + "ms），请稍后重试");
+        }
         try {
             // 「跳过切换」是建立在本端点已加载该角色的内存记忆上的。记忆可能陈旧：
             // 实例在背后重启过（进程被 manual kill / 崩溃重启）就什么都没加载，而这里以为已加载。
@@ -390,6 +402,27 @@ public class GptSovitsService {
         }
         log.info("TTS 端点记忆已清空: {} 个端点（下次请求将强制重新切换权重）", cleared);
         return cleared;
+    }
+
+    /**
+     * 在端点队列里等一个位置：拿不到返回 false（调用方抛错），拿到则由调用方负责解锁。
+     *
+     * <p>不能再用裸 {@code lock()}：同角色请求全部排在同一端点上，锁没有超时，
+     * 一旦上游一次性发十几个朗读请求，队尾要等到所有前序推理跑完（可长达数分钟），
+     * 而 HTTP 客户端只约束单次调用、约束不了排队等待。这里给排队设上限，
+     * 超时就快速失败并保持队列不继续膨胀。</p>
+     */
+    private boolean awaitEndpoint(TtsEndpoint ep, String character) {
+        try {
+            boolean acquired = ep.lock.tryLock(queueTimeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+            if (!acquired) {
+                log.warn("TTS 端点排队超时: 角色={} @ {}（上限 {}ms）", character, ep.baseUrl, queueTimeoutMs);
+            }
+            return acquired;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("TTS 排队被中断: 角色=" + character + " @" + ep.baseUrl, e);
+        }
     }
 
     /**

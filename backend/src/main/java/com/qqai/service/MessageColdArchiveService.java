@@ -73,7 +73,7 @@ public class MessageColdArchiveService {
     }
 
     /**
-     * 补齐冷表相对热表缺的列。
+     * 补齐冷表相对热表缺的列，并对齐同名但类型不同的列。
      *
      * <p>{@code CREATE TABLE IF NOT EXISTS ... LIKE} 只在**第一次**建表时复制结构，
      * 热表以后加的列不会自动跟进。实测（2026-12-07 真实库）：messages 39 列、
@@ -82,41 +82,131 @@ public class MessageColdArchiveService {
      * {@code 1136 Column count doesn't match value count}，冷热分离一开就失败；
      * 而 {@code SELECT *} 读回来的行也缺字段，Hibernate 映射同样会炸。</p>
      *
-     * <p>这里只做加法修复（ADD COLUMN），不做删除/改类型；修不干净就抛异常让
-     * init() 把冷表标成不可用——宁可功能停用，也不要带着错位结构搬数据。</p>
+     * <p>补列之后还有第二类漂移：列都在、但**类型不同**（例如热表把某个计数列从
+     * {@code int} 放宽到 {@code bigint}，冷表仍是 {@code int}）。这时 INSERT ... SELECT *
+     * 不会报列数错误，但超范围的值在非严格 sql_mode 下被截断、在严格模式（本机实测
+     * {@code STRICT_TRANS_TABLES}）下直接抛 1264 让整批归档失败——两种结果都不可接受。
+     * 这里按主表定义做 MODIFY（含字符集/排序规则），改不动就抛异常让 init() 停用冷表。</p>
      *
-     * @return 供日志拼接的说明；无缺列时返回空串
+     * <p>只做加列与改类型，不删列；修不干净就抛异常——宁可功能停用，也不要带着错位结构搬数据。</p>
+     *
+     * @return 供日志拼接的说明；无漂移时返回空串
      */
     private String repairSchemaDrift() {
+        StringBuilder applied = new StringBuilder();
+
         List<Map<String, Object>> missing = jdbcTemplate.queryForList(
                 "SELECT h.column_name AS name, h.column_type AS type, h.is_nullable AS nullable, "
-                        + "h.column_default AS def, h.extra AS extra "
+                        + "h.column_default AS def, h.extra AS extra, h.character_set_name AS charset, "
+                        + "h.collation_name AS collation "
                         + "FROM information_schema.columns h "
                         + "WHERE h.table_schema = DATABASE() AND h.table_name = 'messages' "
                         + "AND NOT EXISTS (SELECT 1 FROM information_schema.columns c "
                         + "WHERE c.table_schema = h.table_schema AND c.table_name = 'messages_archive' "
                         + "AND c.column_name = h.column_name) "
                         + "ORDER BY h.ordinal_position");
-        if (missing.isEmpty()) {
-            return "";
-        }
-        StringBuilder applied = new StringBuilder();
         for (Map<String, Object> col : missing) {
             String ddl = buildAddColumnDdl(col);
             jdbcTemplate.execute(ddl);
             applied.append(' ').append(col.get("name"));
             log.warn("冷表缺列已补齐: {} ← {}", col.get("name"), ddl);
         }
-        Integer remain = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns h "
-                        + "WHERE h.table_schema = DATABASE() AND h.table_name = 'messages' "
-                        + "AND NOT EXISTS (SELECT 1 FROM information_schema.columns c "
-                        + "WHERE c.table_schema = h.table_schema AND c.table_name = 'messages_archive' "
-                        + "AND c.column_name = h.column_name)", Integer.class);
-        if (remain != null && remain > 0) {
-            throw new IllegalStateException("messages_archive 与 messages 列仍不一致（缺 " + remain + " 列），冷热分离停用");
+        if (!missing.isEmpty()) {
+            Integer remain = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.columns h "
+                            + "WHERE h.table_schema = DATABASE() AND h.table_name = 'messages' "
+                            + "AND NOT EXISTS (SELECT 1 FROM information_schema.columns c "
+                            + "WHERE c.table_schema = h.table_schema AND c.table_name = 'messages_archive' "
+                            + "AND c.column_name = h.column_name)", Integer.class);
+            if (remain != null && remain > 0) {
+                throw new IllegalStateException("messages_archive 与 messages 列仍不一致（缺 " + remain + " 列），冷热分离停用");
+            }
+            applied.insert(0, "，已补齐缺列:");
         }
-        return "，已补齐缺列:" + applied;
+
+        // 第二类漂移：同名不同型（或字符集/排序规则不同）——INSERT ... SELECT 会静默截断
+        List<Map<String, Object>> drifted = jdbcTemplate.queryForList(
+                "SELECT h.column_name AS name, h.column_type AS type, h.is_nullable AS nullable, "
+                        + "h.column_default AS def, h.extra AS extra, h.character_set_name AS charset, "
+                        + "h.collation_name AS collation "
+                        + "FROM information_schema.columns h "
+                        + "JOIN information_schema.columns c "
+                        + "  ON c.table_schema = h.table_schema AND c.table_name = 'messages_archive' "
+                        + " AND c.column_name = h.column_name "
+                        + "WHERE h.table_schema = DATABASE() AND h.table_name = 'messages' "
+                        + "AND (h.column_type <> c.column_type "
+                        + "  OR (h.collation_name IS NOT NULL AND c.collation_name IS NOT NULL "
+                        + "      AND h.collation_name <> c.collation_name)) "
+                        + "ORDER BY h.ordinal_position");
+        StringBuilder retyped = new StringBuilder();
+        for (Map<String, Object> col : drifted) {
+            String ddl = buildModifyColumnDdl(col);
+            try {
+                jdbcTemplate.execute(ddl);
+                retyped.append(' ').append(col.get("name"));
+                log.warn("冷表列类型已对齐: {} ← {}", col.get("name"), ddl);
+            } catch (Exception e) {
+                throw new IllegalStateException("messages_archive 列 " + col.get("name")
+                        + " 类型及其字符集无法对齐主表，冷热分离停用: " + e.getMessage(), e);
+            }
+        }
+        if (!drifted.isEmpty()) {
+            Integer remain = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.columns h "
+                            + "JOIN information_schema.columns c "
+                            + "  ON c.table_schema = h.table_schema AND c.table_name = 'messages_archive' "
+                            + " AND c.column_name = h.column_name "
+                            + "WHERE h.table_schema = DATABASE() AND h.table_name = 'messages' "
+                            + "AND (h.column_type <> c.column_type "
+                            + "  OR (h.collation_name IS NOT NULL AND c.collation_name IS NOT NULL "
+                            + "      AND h.collation_name <> c.collation_name))", Integer.class);
+            if (remain != null && remain > 0) {
+                throw new IllegalStateException("messages_archive 仍有 " + remain + " 列类型与主表不一致，冷热分离停用");
+            }
+            applied.append("，已对齐类型:").append(retyped);
+        }
+
+        return applied.toString();
+    }
+
+    /**
+     * 由 information_schema 的一行列定义拼 {@code ALTER TABLE ... MODIFY COLUMN}。
+     *
+     * <p>MODIFY 会重写整列定义，所以字符集/排序规则必须一起带上（varchar 列漏掉会和
+     * 主表的 COLLATE 不一致，连接串按二进制比较时排序/去重行为就变了）；
+     * {@code auto_increment} 只属于热表自增主键，冷表保留同一属性即可，但为了避免
+     * 冷表出现第二个自增列，这里主动剥掉。</p>
+     */
+    private static String buildModifyColumnDdl(Map<String, Object> col) {
+        String name = String.valueOf(col.get("name"));
+        String type = String.valueOf(col.get("type"));
+        boolean notNull = "NO".equalsIgnoreCase(String.valueOf(col.get("nullable")));
+        Object def = col.get("def");
+        Object charset = col.get("charset");
+        Object collation = col.get("collation");
+        String extra = col.get("extra") == null ? "" : String.valueOf(col.get("extra"))
+                .replace("DEFAULT_GENERATED", "")
+                .replace("auto_increment", "")
+                .trim();
+
+        StringBuilder ddl = new StringBuilder("ALTER TABLE messages_archive MODIFY COLUMN `")
+                .append(name).append("` ").append(type);
+        if (charset != null && !String.valueOf(charset).isEmpty()) {
+            ddl.append(" CHARACTER SET ").append(charset);
+        }
+        if (collation != null && !String.valueOf(collation).isEmpty()) {
+            ddl.append(" COLLATE ").append(collation);
+        }
+        ddl.append(notNull ? " NOT NULL" : " NULL");
+        if (def != null) {
+            String text = String.valueOf(def);
+            boolean expression = text.contains("(") || text.equalsIgnoreCase("CURRENT_TIMESTAMP");
+            ddl.append(expression ? " DEFAULT " + text : " DEFAULT '" + text.replace("'", "''") + "'");
+        }
+        if (!extra.isEmpty()) {
+            ddl.append(' ').append(extra);
+        }
+        return ddl.toString();
     }
 
     /** 由 information_schema 的一行列定义拼 ALTER TABLE ... ADD COLUMN */
@@ -217,16 +307,71 @@ public class MessageColdArchiveService {
         return total;
     }
 
+    /**
+     * 把冷表里最新的一批行搬回热表（按 id 倒序，先回填最近的消息）。
+     *
+     * <p>用 INSERT IGNORE：热表里若已有同 id 行（上次搬迁中途失败留下的重复）就跳过。
+     * 删除只针对「确实已在热表里的 id」，所以与热表唯一键冲突的冷表行会留在原地，
+     * 由 {@link #stats()} 的 duplicates 暴露，而不是被悄悄丢掉。</p>
+     */
+    public int restoreBatch(int batch) {
+        if (!available || batch <= 0) {
+            return 0;
+        }
+        List<Long> ids = jdbcTemplate.queryForList(
+                "SELECT id FROM messages_archive ORDER BY id DESC LIMIT ?", Long.class, batch);
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        Integer restored = transactionTemplate.execute(status -> {
+            String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
+            Object[] args = ids.toArray();
+            int inserted = jdbcTemplate.update(
+                    "INSERT IGNORE INTO messages SELECT * FROM messages_archive WHERE id IN (" + placeholders + ")", args);
+            int deleted = jdbcTemplate.update(
+                    "DELETE a FROM messages_archive a JOIN messages m ON m.id = a.id WHERE a.id IN (" + placeholders + ")", args);
+            if (inserted != deleted) {
+                log.warn("冷表回搬批次不一致：inserted={}, deleted={}（冷表有与热表冲突的重复行，已保留待排查）",
+                        inserted, deleted);
+            }
+            return deleted;
+        });
+        return restored == null ? 0 : restored;
+    }
+
+    /**
+     * 反复回搬直到冷表为空或达到 maxBatches，返回总行数。用于回滚冷热分离、
+     * 或把某个时间段的消息临时搬回热表。
+     */
+    public int restoreNewest(int batch, int maxBatches) {
+        int total = 0;
+        for (int i = 0; i < maxBatches; i++) {
+            int moved = restoreBatch(batch);
+            if (moved <= 0) {
+                break;
+            }
+            total += moved;
+        }
+        if (total > 0) {
+            log.info("冷表回搬完成：{} 条回到 messages", total);
+        }
+        return total;
+    }
+
     public Map<String, Object> stats() {
         if (!available) {
             return Map.of("available", false);
         }
         Long hot = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM messages", Long.class);
         Long cold = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM messages_archive", Long.class);
+        Long duplicates = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM messages_archive a JOIN messages m ON m.id = a.id", Long.class);
         return Map.of(
                 "available", true,
                 "hot", hot == null ? 0 : hot,
                 "cold", cold == null ? 0 : cold,
+                // 同 id 同时存在于冷热两表 = 上次搬迁中途失败的残留；读取以热表为准，可安全清理
+                "duplicates", duplicates == null ? 0 : duplicates,
                 "retentionDays", retentionDays,
                 "batchSize", batchSize,
                 "enabled", enabled

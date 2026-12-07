@@ -294,6 +294,14 @@ public class MessageService {
         return coldArchiveService.archiveOlderThan(days, batch, maxBatches);
     }
 
+    /** 从冷表回搬最新的一批/多批消息回热表，返回实际回搬行数 */
+    public int restoreCold(int batch, int maxBatches) {
+        if (coldArchiveService == null) {
+            throw new BizException(500, "COLD_ARCHIVE_UNAVAILABLE", "冷表不可用，无法回搬");
+        }
+        return coldArchiveService.restoreNewest(batch, maxBatches);
+    }
+
     public List<Message> getMessagesSinceId(String groupId, List<String> selfQqList, Long afterId) {
         return messageRepository.findNewMessagesAfterId(groupId, selfQqList, afterId);
     }

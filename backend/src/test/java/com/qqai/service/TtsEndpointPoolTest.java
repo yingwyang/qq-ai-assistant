@@ -91,6 +91,7 @@ class TtsEndpointPoolTest {
         ReflectionTestUtils.setField(svc, "cacheEnabled", false);
         ReflectionTestUtils.setField(svc, "chunkMaxChars", 400);
         ReflectionTestUtils.setField(svc, "fragmentIntervalMs", 0);
+        ReflectionTestUtils.setField(svc, "queueTimeoutMs", 60000L);
         ReflectionTestUtils.setField(svc, "gptSovitsConfig", config());
         ReflectionTestUtils.setField(svc, "httpClient", httpClient);
         svc.init();
@@ -228,6 +229,39 @@ class TtsEndpointPoolTest {
         service.generateVoice("甲二", null, "A");
         assertEquals(2, switchesOf(0), "清空后 A 必须重新切一次");
         assertEquals(1, switchesOf(1), "未被请求的端点不受影响");
+    }
+
+    /**
+     * 3+ 请求挤同一端点：排队超过 queue-timeout-ms 的请求快速失败，而不是无限等待。
+     * 一个端点上同角色串行，第一个请求占住锁 400ms，第二个只等 150ms → 必须抛错。
+     */
+    @Test
+    void queuedRequestFailsFastWhenTimeoutExceeded() throws Exception {
+        StubTts s1 = stub();
+        service = buildService(s1.baseUrl(), "");
+        ReflectionTestUtils.setField(service, "queueTimeoutMs", 150L);
+
+        ExecutorService pool = Executors.newFixedThreadPool(1);
+        try {
+            Future<String> first = pool.submit(() -> service.generateVoice("占住端点", null, "A"));
+            // 等第一个请求真正拿到锁（/tts 桩延迟 400ms，足够覆盖这里的等待）
+            long deadline = System.currentTimeMillis() + 2000;
+            while (s1.ttsCalls.get() == 0 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10);
+            }
+            long begin = System.currentTimeMillis();
+            IllegalStateException err = org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalStateException.class,
+                    () -> service.generateVoice("排在后面", null, "A"));
+            long waited = System.currentTimeMillis() - begin;
+
+            assertTrue(err.getMessage().contains("排队超过"), "错误要说明是排队超时: " + err.getMessage());
+            assertTrue(waited >= 120 && waited < 350, "应在 150ms 左右快速失败，实际 " + waited + "ms");
+            assertEquals(1, s1.ttsCalls.get(), "超时的请求不应打到实例上");
+            assertNotNull(first.get(5, TimeUnit.SECONDS), "先到的请求照常完成");
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private int switchesOf(int index) {
