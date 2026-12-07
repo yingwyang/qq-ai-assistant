@@ -92,6 +92,14 @@
 
 给 `SecurityHelper` 加 `hasOwnerQqAccess(groupId, userQqList)`（只查 `chat_groups` 的 owner_qq ACL），四处「已经算过 officialAccess」的调用点改用它；`hasGroupAccess` 保留给没预判官方权限的调用方，语义不变。`paged` 单请求服务器查询数 8 → 7，403 语义实测不变（不存在的群仍返回 403）。
 
+### 1.12 recent-groups 的官方群合并只算一次（9 → 7 条语句）
+
+`getRecentGroupsForUser(userId, ownerQqList, officialGroupIds)` 的 3 参重载犯了跟 §1.11 同一类错：先调 2 参重载（它内部结尾会 `applyPinsAndSort` → 查 `group_pins`），再单独查官方群、**再算一次** `recentGroupStats`、**再** `applyPinsAndSort` 一次。用 `general_log` 抓单请求语句，实际是 9 条业务 SELECT：`users` / `user_qq_bindings` / `official_group_bindings` / `chat_groups`(owner IN) / 快照统计 / `group_pins` / `chat_groups`(官方 IN) / 快照统计（第二遍）/ `group_pins`（第二遍）。
+
+改成：两个来源各收集成行 → `owner∪official` 的 id 并集只调一次 `recentGroupStats`（快照优先，缺失才回退原 SQL）→ 只调一次 `applyPinsAndSort`；`applyPinsAndSort` 在 `rows` 为空时直接返回，空群列表不再查置顶。回归测试 `MessageServiceRecentGroupsMergeTest` 用 `verify(recentGroupStatsService, times(1))` / `verify(groupPinService, times(1))` 钉住「只算一次」，另有一条断言官方群只有在传入 `officialGroupIds` 时才进同一次统计。
+
+同一份数据（uid2：62 个自有群 + 2 个官方群）上 `general_log` 数语句：**9 → 7**，响应语义不变（64 行、6 个置顶在前、非置顶按 `lastMessageTime` 降序、官方群 `official=true` 排在尾部、23 个群未读 >0）。
+
 ## 2. 实测
 
 环境：本地 MySQL 8，群 `1121567934` 约 4 万条消息。
@@ -139,12 +147,33 @@ FULLTEXT 执行计划：
 | 端点 | 改前 | 改后 | 说明 |
 |---|---|---|---|
 | `GET /group/{id}/paged?page=0&size=50` | 8 | **7** | 去掉重复的官方绑定查询（§1.11） |
-| `GET /recent-groups` | 11 | **10** | 去掉死查询 `readTimeMap`（§1.10） |
+| `GET /recent-groups` | 11 | **10** | 去掉死查询 `readTimeMap`（§1.10）；按业务 SELECT 数 9 → 7，见 §2.3 |
 | `GET /group/{id}/before` | 8 | 7 | 同 §1.11 |
 
 整轮 120 请求的合计：`Com_select` 907 → **787**（-120），`Questions` 1439 → **1303**；`bench/baseline.py --runs 3 --sessions 20 --pages 4` 两次复测总耗时 0.799s / 0.785s（0.693–0.838），p50 与 §2.1 的改造后数字一致。
 
 顺带反证一条：`/before` 偶尔量到 24+ 次 SELECT，曾疑似 `enrichReactions` N+1。用 `general_log` 抓单请求真实语句：只有 8 条（users / user_qq_bindings / official_group_bindings / chat_groups count / messages / 反应批量查询 + 事务控制语句），**没有逐条查询**；24 的读数来自并发客户端（前端轮询、QQ 侧入库）污染全局计数。`enrichReactions` 是批量 `findByMessageDbIdIn`，保持原样。
+
+### 2.3 第 4 条（官方群合并）的 A/B（2026-12-08）
+
+用 `general_log` 抓**单请求**真实语句（先 `TRUNCATE mysql.general_log`，再发一次请求，再关日志），同一份数据（uid2：62 个自有群 + 2 个官方群）跑 3 次，语句数稳定：
+
+| 端点 | 旧代码 | 新代码 | 说明 |
+|---|---|---|---|
+| `GET /recent-groups` | 9 条业务 SELECT | **7** | 少一遍快照统计、少一遍 `group_pins`（§1.12） |
+
+延迟不承诺收益：把新代码热身后 300 次 p50 是 10.92ms，旧代码同法 7.65ms；但同一时段**没改过的** `paged` 也从 7.74ms 漂到 11.26ms（-45%），说明这台机器上的 wall 噪声大于两条轻查询的差异（`p50` 比值：旧 recent-groups/paged = 0.99，新 = 0.97，相对成本没变）。所以这条的验收用语句数，不用耗时。
+
+要复现这套计数：
+
+```bash
+# 1) 开日志到表
+mysql -uroot -p qq_chat -e "SET GLOBAL log_output='TABLE'; TRUNCATE mysql.general_log; SET GLOBAL general_log=1"
+# 2) 发一次请求
+curl -s -o /dev/null -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8081/api/messages/recent-groups
+# 3) 关日志并读语句（argument 是 binary 字符集，别套 REGEXP_REPLACE，会报 3995）
+mysql -uroot -p qq_chat -e "SET GLOBAL general_log=0; SELECT thread_id, LEFT(argument,90) FROM mysql.general_log WHERE command_type='Query'"
+```
 
 ## 3. 复杂度对照
 
@@ -157,7 +186,7 @@ FULLTEXT 执行计划：
 | 媒体重复 | 每次重复落盘 | 同群同哈希复用旧文件 |
 | 热表体积 | 随历史线性增长 | 超保留期整行迁到 `messages_archive`，热表只留在役数据 |
 | 单次响应空间 | O(k) | O(k)，k≤500 |
-| 单请求 SQL 条数 | 8–11（含重复/无用查询） | 7–10，重复的官方绑定判定与死查询已去掉 |
+| 单请求 SQL 条数 | 8–11（含重复/无用查询） | 7–10，重复的官方绑定判定、死查询、官方群重复统计/置顶都已去掉 |
 
 ## 4. 仍未解决
 
