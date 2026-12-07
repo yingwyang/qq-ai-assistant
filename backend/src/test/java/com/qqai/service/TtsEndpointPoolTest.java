@@ -27,6 +27,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -185,6 +187,49 @@ class TtsEndpointPoolTest {
         assertEquals(3, s1.ttsCalls.get());
     }
 
+    /**
+     * 端点记忆陈旧（实例在背后重启过、实际什么都没加载）：
+     * 跳过切换 → 合成失败 → 清空记忆、强制重切一次权重后重试成功。
+     */
+    @Test
+    void staleMemoryIsRepairedByForcedSwitchRetry() throws Exception {
+        StubTts s1 = stub();
+        service = buildService(s1.baseUrl(), "");
+
+        service.generateVoice("第一句", null, "A");
+        assertEquals(1, switchesOf(0));
+        assertEquals(2, s1.weightCalls.get(), "首次加载：GPT + SoVITS 各一次");
+
+        s1.failNextTts.set(1); // 模拟实例被重启：权重不在了，/tts 直接失败
+        String url = service.generateVoice("第二句", null, "A");
+
+        assertNotNull(url, "重试后必须拿到音频");
+        assertEquals(3, s1.ttsCalls.get(), "首次成功 + 一次失败 + 一次重试");
+        assertEquals(4, s1.weightCalls.get(), "重试必须真的重新切权重（再 2 次调用）");
+        assertEquals(2, switchesOf(0), "切权重计数要反映这次补切");
+    }
+
+    /** 运维恢复：清空记忆后，下一次请求必须强制重新切换权重 */
+    @Test
+    void resetEndpointMemoryForcesNextSwitch() throws Exception {
+        StubTts s1 = stub();
+        StubTts s2 = stub();
+        service = buildService(s1.baseUrl(), s1.baseUrl() + "," + s2.baseUrl());
+
+        service.generateVoice("甲一", null, "A");
+        service.generateVoice("乙一", null, "B");
+        assertEquals(1, switchesOf(0));
+        assertEquals(1, switchesOf(1));
+
+        assertEquals(2, service.resetEndpointMemory(), "两个端点都记了已加载角色");
+        assertNull(service.endpointStatus().get(0).get("loadedCharacter"));
+        assertNull(service.endpointStatus().get(1).get("loadedCharacter"));
+
+        service.generateVoice("甲二", null, "A");
+        assertEquals(2, switchesOf(0), "清空后 A 必须重新切一次");
+        assertEquals(1, switchesOf(1), "未被请求的端点不受影响");
+    }
+
     private int switchesOf(int index) {
         List<Map<String, Object>> status = service.endpointStatus();
         return ((Number) status.get(index).get("switches")).intValue();
@@ -221,6 +266,8 @@ class TtsEndpointPoolTest {
         final HttpServer server;
         final AtomicInteger ttsCalls = new AtomicInteger();
         final AtomicInteger weightCalls = new AtomicInteger();
+        /** 让接下来 n 次 /tts 返回 500，用于模拟「实例重启后权重丢失」 */
+        final AtomicInteger failNextTts = new AtomicInteger();
         final long delayMs;
 
         StubTts(long delayMs) throws IOException {
@@ -235,6 +282,11 @@ class TtsEndpointPoolTest {
                 respond(ex, 200, "ok");
             });
             server.createContext("/tts", ex -> {
+                if (failNextTts.getAndUpdate(n -> n > 0 ? n - 1 : 0) > 0) {
+                    ttsCalls.incrementAndGet();
+                    respond(ex, 500, "weights lost");
+                    return;
+                }
                 int now = ACTIVE.incrementAndGet();
                 PEAK.accumulateAndGet(now, Math::max);
                 ttsCalls.incrementAndGet();

@@ -115,6 +115,26 @@ public class SystemController {
     }
 
     /**
+     * 运维：清空端点池的「已加载角色」记忆，让下一次合成强制重新切换权重。
+     *
+     * <p>GPT-SoVITS 没有「当前加载了哪套权重」的查询接口，实例在背后被重启（手工 kill、
+     * 崩溃后由 orchestrator 拉起）时后端无从感知，会误以为权重已就绪而跳过切换，导致
+     * 发错音色或报错。重启实例后调一次这里即可，不必重启后端。</p>
+     */
+    @PostMapping("/tts/endpoints/reset")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> resetTtsEndpoints() {
+        if (!securityHelper.isAdmin()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error(403, "仅管理员可重置 TTS 端点记忆"));
+        }
+        int cleared = gptSovitsService.resetEndpointMemory();
+        Map<String, Object> data = new HashMap<>();
+        data.put("cleared", cleared);
+        data.put("endpoints", gptSovitsService.endpointStatus());
+        return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    /**
      * 切换 TTS 角色（为当前用户设置偏好）
      */
     @PostMapping("/tts/switch-character")

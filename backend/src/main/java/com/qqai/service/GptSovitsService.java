@@ -339,13 +339,57 @@ public class GptSovitsService {
         TtsEndpoint ep = endpointFor(targetChar);
         ep.lock.lock();
         try {
-            if (targetChar != null && !targetChar.isBlank() && !targetChar.equals(ep.loadedCharacter)) {
-                switchWeightsOn(ep, targetChar);
+            // 「跳过切换」是建立在本端点已加载该角色的内存记忆上的。记忆可能陈旧：
+            // 实例在背后重启过（进程被 manual kill / 崩溃重启）就什么都没加载，而这里以为已加载。
+            boolean skippedSwitch = targetChar != null && !targetChar.isBlank()
+                    && targetChar.equals(ep.loadedCharacter);
+            try {
+                if (targetChar != null && !targetChar.isBlank() && !targetChar.equals(ep.loadedCharacter)) {
+                    switchWeightsOn(ep, targetChar);
+                }
+                return generateVoiceLocked(text, userId, targetChar, ep);
+            } catch (Exception first) {
+                if (!skippedSwitch) {
+                    throw first;
+                }
+                // 只在「因记忆而跳过切换」时才重试：清空记忆、强制重切一次权重，让实例真正加载后再来一遍。
+                log.warn("TTS 合成在疑似陈旧的端点记忆上失败（角色={} @ {}），清空记忆并强制切换后重试一次: {}",
+                        targetChar, ep.baseUrl, first.toString());
+                ep.loadedCharacter = null;
+                try {
+                    switchWeightsOn(ep, targetChar);
+                    return generateVoiceLocked(text, userId, targetChar, ep);
+                } catch (Exception second) {
+                    second.addSuppressed(first);
+                    throw second;
+                }
             }
-            return generateVoiceLocked(text, userId, targetChar, ep);
         } finally {
             ep.lock.unlock();
         }
+    }
+
+    /**
+     * 清空所有端点的「已加载角色」记忆，让下一次请求强制重新 set_gpt_weights/set_sovits_weights。
+     *
+     * <p>用于实例在背后被重启、而后端无法感知的场景（GPT-SoVITS 没有「当前权重」查询接口）：
+     * 运维重启实例后调一次这里，不必重启后端。返回被清空记忆的端点数。</p>
+     */
+    public int resetEndpointMemory() {
+        int cleared = 0;
+        for (TtsEndpoint ep : endpoints) {
+            ep.lock.lock();
+            try {
+                if (ep.loadedCharacter != null) {
+                    ep.loadedCharacter = null;
+                    cleared++;
+                }
+            } finally {
+                ep.lock.unlock();
+            }
+        }
+        log.info("TTS 端点记忆已清空: {} 个端点（下次请求将强制重新切换权重）", cleared);
+        return cleared;
     }
 
     /**
