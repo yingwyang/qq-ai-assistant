@@ -13,7 +13,7 @@ export function useMaintenance({ showSystemMsg } = {}) {
   /** 归档预检结果（只统计不执行） */
   const archivePreview = ref(null);
   const archivePreviewLoading = ref(false);
-  /** 物理冷归档（messages_archive）：与逻辑归档是两套机制 */
+  /** 物理冷归档（messages_archive）：下架链第二段，只搬已逻辑归档的行 */
   const coldStats = ref(null);
   const coldDays = ref(180);
   const isColdArchiving = ref(false);

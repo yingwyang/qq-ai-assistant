@@ -5,7 +5,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -245,18 +244,27 @@ public class MessageColdArchiveService {
         return retentionDays;
     }
 
-    /** 每天 2:30 执行；开关关闭时直接返回，不产生任何查询 */
-    @Scheduled(cron = "${archive.cold.cron:0 30 2 * * ?}")
-    public void scheduledArchive() {
-        if (!enabled) {
-            log.debug("冷热分离未启用，跳过本次归档");
-            return;
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    /**
+     * 逻辑归档（{@link MessageArchiveService}）完成后接力执行，构成唯一一条下架链：
+     * 90 天前 → 标记 archived + JSON 导出 → 180 天前且 archived=1 → 搬进 messages_archive。
+     *
+     * <p>不再自带 cron：两套 cron 各扫一遍 messages，窗口错开也可能互相抢行
+     * （逻辑归档刚标记、冷备已把它搬走，导致 JSON 与冷表对不上）。</p>
+     */
+    public int archiveAfterLogicalArchive() {
+        if (!enabled || !available) {
+            return 0;
         }
         try {
-            archiveOlderThan(retentionDays, batchSize, maxBatches);
+            return archiveOlderThan(retentionDays, batchSize, maxBatches);
         } catch (Exception e) {
-            // 定时任务异常不能逃逸，否则调度线程记一次失败且没有可读上下文
+            // 接力任务异常不能逃逸到调度线程
             log.error("冷热分离执行失败（本次已搬迁的批次仍然有效）", e);
+            return 0;
         }
     }
 
@@ -268,8 +276,10 @@ public class MessageColdArchiveService {
             return 0;
         }
         LocalDateTime cutoff = LocalDateTime.now().minusDays(Math.max(days, 0));
+        // 只搬「已逻辑归档」的行：archived=1 是下架的唯一入口（JSON 已导出），
+        // 冷表只承担物理瘦身。缺这个谓词，冷备会越过逻辑归档把仍算在线的行搬走。
         List<Long> ids = jdbcTemplate.queryForList(
-                "SELECT id FROM messages WHERE send_time < ? ORDER BY id LIMIT ?",
+                "SELECT id FROM messages WHERE archived = 1 AND send_time < ? ORDER BY id LIMIT ?",
                 Long.class, cutoff, batch);
         if (ids.isEmpty()) {
             return 0;

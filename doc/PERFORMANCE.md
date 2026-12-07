@@ -59,12 +59,12 @@
 按月分区被唯一键挡住（见 §4），改用「热表 + 冷表」两段式：
 
 - 冷表 `messages_archive` 由 `MessageColdArchiveService.init()` 用 `CREATE TABLE IF NOT EXISTS messages_archive LIKE messages` 建出，连同索引、唯一键、FULLTEXT 一起复制；非 MySQL / 建表失败则 `available=false`，功能自动降级。
-- 搬迁：按 `send_time < cutoff` 取一批 id（默认 1000/批，最多 200 批），同一事务内 `INSERT INTO messages_archive SELECT * ... WHERE id IN (...)` 后 `DELETE` 同批 id。失败最多产生重复行，不会丢消息；重复行靠冷表唯一键报错暴露。
+- 搬迁：只搬**已逻辑归档**的行（`WHERE archived = 1 AND send_time < cutoff`，默认 1000/批，最多 200 批），同一事务内 `INSERT INTO messages_archive SELECT * ... WHERE id IN (...)` 后 `DELETE` 同批 id。失败最多产生重复行，不会丢消息；重复行靠冷表唯一键报错暴露，并由 `stats` 的 `duplicates` 计数点名。实测（2026-12-07）：同一时刻插两条对照行，`archived=0` 留在热表、`archived=1` 移入冷表（`moved=1`、`hot=20707`、`cold=1`），清理后 hot/cold 回到 20706/0。
 - 读取：`MessageService.getMessagesBefore` 先查热表（多取 1 条判断是否够），不够且冷表可用时用 `findBeforeCursorArchive` 补位，合并后按 `(serverRecvMs, id)` 降序重排再截断。对前端完全透明，翻页游标不变。
-- 调度与开关：`archive.cold.enabled`（默认 false）、`retention-days=180`、`batch-size=1000`、`max-batches=200`、`cron="0 30 2 * * ?"`（与逻辑归档的 2:00 错开）。
-- 管理端：`GET /api/messages/archive/cold/stats`、`POST /api/messages/archive/cold?days=&batchSize=&maxBatches=`（ADMIN），页面在「数据维护 → 冷热分离（物理归档）」。
+- 调度与开关：`archive.cold.enabled`（默认 false）、`retention-days=180`、`batch-size=1000`、`max-batches=200`。**没有独立 cron**：2:00 逻辑归档标完 `archived=true` 后在同一任务里接力跑冷备；手动 `archiveOldMessages` 同样接力。开关关闭或冷表不可用时链为空操作。
+- 管理端：`GET /api/messages/archive/cold/stats`（含 `hot/cold/duplicates`）、`POST /api/messages/archive/cold?days=&batchSize=&maxBatches=`、`POST /api/messages/archive/cold/restore?batchSize=&maxBatches=`（均 ADMIN），页面在「数据维护 → 冷热分离（物理归档）」。
 
-与既有 `MessageArchiveService` 的区别：后者是**逻辑归档**（`archived=true` + 导出 JSON），只改可见性不搬行；冷表是**物理搬迁**，减少热表体积与深分页扫描面。两者可同时开。
+与既有 `MessageArchiveService` 的关系：后者是**逻辑归档**（`archived=true` + 导出 JSON），只改可见性；冷表是**物理搬迁**，减少热表体积与深分页扫描面。两段串成一条链，冷备只搬已归档的行，不会越过逻辑归档把仍算在线的消息搬走。
 
 ## 2. 实测
 

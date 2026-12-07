@@ -133,7 +133,7 @@
 - 缓解：拆 composable（`useChatMessages`/`useComposer`/`useGroupDigest`）。
 
 ### 20. 归档与保留策略存在但需按部署确认
-- `MessageArchiveService`（每天 2:00 逻辑归档 90 天前，只改可见性）、`MessageColdArchiveService`（每天 2:30 物理搬迁，默认关闭）、`MediaRetentionScheduler`（每天 4:00）、订阅过期任务（2:00）均已实现。两套归档语义不同：逻辑归档影响「聊天界面是否显示」，物理冷表影响「行在哪张表」，不要互相替代。
+- `MessageArchiveService`（每天 2:00 逻辑归档 90 天前，只改可见性，标完 `archived=true` 后**当场接力**物理冷备）、`MessageColdArchiveService`（默认关闭，只搬 `archived=1` 且超保留期的行）、`MediaRetentionScheduler`（每天 4:00）、订阅过期任务（2:00）均已实现。两段是**一条链**：`archived=1` 是下架的唯一入口，冷表只做物理瘦身，不再有独立的冷备 cron，也不会删任何消息（旧的「归档 N 天后真删」任务已移除）。
 - 风险：默认 cron 在生产是否需要调整、归档后查询是否覆盖历史，需在部署文档中明确。
 
 ## 六、答辩时的建议讲法

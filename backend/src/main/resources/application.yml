@@ -219,6 +219,9 @@ file:
     cron: "${FILE_RETENTION_CRON:0 0 4 * * ?}"
 
 # 消息归档配置
+# 下架链只有一条：每天 2:00 逻辑归档（archived=1 + JSON 导出，不删行）→ 紧接着物理冷备
+# （只搬 archived=1 且超过冷备保留期的行）。冷备没有独立 cron，避免两个任务各扫一遍、
+# 在窗口边界互相抢行。
 archive:
   # 逻辑归档：把 archived 置 true 并导出 JSON 到 uploads/archive
   days-before: 90
@@ -229,8 +232,6 @@ archive:
     retention-days: ${ARCHIVE_COLD_RETENTION_DAYS:180}
     batch-size: ${ARCHIVE_COLD_BATCH_SIZE:1000}
     max-batches: ${ARCHIVE_COLD_MAX_BATCHES:200}
-    # 与逻辑归档（2:00）错开，避免同一时刻两个任务扫 messages
-    cron: "${ARCHIVE_COLD_CRON:0 30 2 * * ?}"
 
 # JWT配置
 jwt:
