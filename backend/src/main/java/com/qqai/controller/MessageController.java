@@ -249,7 +249,7 @@ public class MessageController {
                     .body(ApiResponse.error(403, "请先绑定QQ账号"));
         }
 
-        boolean hasAccess = officialAccess || securityHelper.hasGroupAccess(groupId, userQqList);
+        boolean hasAccess = officialAccess || securityHelper.hasOwnerQqAccess(groupId, userQqList);
         if (!hasAccess) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error(403, "无权访问该群聊"));
@@ -299,7 +299,7 @@ public class MessageController {
                     .body(ApiResponse.error(403, "请先绑定QQ账号"));
         }
 
-        boolean hasAccess = officialAccess || securityHelper.hasGroupAccess(groupId, userQqList);
+        boolean hasAccess = officialAccess || securityHelper.hasOwnerQqAccess(groupId, userQqList);
         if (!hasAccess) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error(403, "无权访问该群聊"));
@@ -358,7 +358,7 @@ public class MessageController {
         if (userQqList.isEmpty() && !officialAccess) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "请先绑定QQ账号"));
         }
-        if (!officialAccess && !securityHelper.hasGroupAccess(groupId, userQqList)) {
+        if (!officialAccess && !securityHelper.hasOwnerQqAccess(groupId, userQqList)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "无权访问该群聊"));
         }
 
@@ -396,7 +396,7 @@ public class MessageController {
                     .body(ApiResponse.error(403, "请先绑定QQ账号"));
         }
 
-        boolean hasAccess = officialAccess || securityHelper.hasGroupAccess(groupId, userQqList);
+        boolean hasAccess = officialAccess || securityHelper.hasOwnerQqAccess(groupId, userQqList);
         if (!hasAccess) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error(403, "无权访问该群聊"));

@@ -61,6 +61,14 @@ public class SecurityHelper {
         if (currentUserId != null && officialBindingService.hasAccess(currentUserId, groupId)) {
             return true;
         }
+        return hasOwnerQqAccess(groupId, userQqList);
+    }
+
+    /**
+     * 只查 owner_qq ACL，不再查官方群绑定。
+     * 调用方已经自行算过 officialAccess 时用它，避免同一个请求把官方绑定查两遍。
+     */
+    public boolean hasOwnerQqAccess(String groupId, List<String> userQqList) {
         if (userQqList == null || userQqList.isEmpty()) {
             return false;
         }
