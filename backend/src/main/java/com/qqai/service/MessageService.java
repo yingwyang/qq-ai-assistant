@@ -439,89 +439,7 @@ public class MessageService {
      * @return 群聊列表，每个项包含：groupId/groupName/ownerQq/avatar/unreadCount/lastMessageTime
      */
     public List<Map<String, Object>> getRecentGroupsForUser(Long userId, List<String> ownerQqList) {
-        List<Map<String, Object>> allGroups = new ArrayList<>();
-        if (userId == null || ownerQqList == null || ownerQqList.isEmpty()) {
-            return allGroups;
-        }
-
-        // 1. 找到用户所有绑定 QQ 号下的群聊（一次 IN 批量查询，替代逐 QQ 查询的 N+1）
-        List<Group> groups = groupRepository.findByOwnerQqInAndActiveTrue(ownerQqList);
-        if (groups == null) {
-            groups = new ArrayList<>();
-        }
-        // 同一个群可能被多个绑定 QQ 都看到：必须按 (groupId, ownerQq) 去重。
-        // 只按 groupId 去重会保留任意一条 owner_qq，导致群只在某一个 QQ 分组下出现，
-        // 另一个 QQ 下“看起来没有这个群”。
-        groups = dedupeByGroupAndOwner(groups);
-        if (groups.isEmpty()) {
-            return allGroups;
-        }
-
-        // 2. 群 ID 列表；lastReadTime 不再单独查——它只用于算未读，而 unread 已由 recentGroupStats
-        //    / 快照在库里算好，这里原先那次 findByUserIdAndGroupIdIn 的返回值没有任何读取方。
-        List<String> groupIds = new ArrayList<>();
-        for (Group g : groups) groupIds.add(g.getGroupId());
-
-        // 3. 群列表统计（lastRecvMs + unreadCount）：优先读定时刷新的快照，
-        //    快照不可用时回退到实时聚合 SQL（行为与改造前一致）。
-        Map<String, Long> lastRecvMsMap = new HashMap<>();
-        Map<String, Long> unreadCountMap = new HashMap<>();
-        try {
-            List<Object[]> stats = recentGroupStatsService != null
-                    ? recentGroupStatsService.statsFor(userId, groupIds)
-                    : null;
-            if (stats == null) {
-                stats = messageRepository.recentGroupStats(userId, groupIds);
-            }
-            if (stats != null) {
-                for (Object[] row : stats) {
-                    String gid = (String) row[0];
-                    Long lastMs = row[1] != null ? ((Number) row[1]).longValue() : 0L;
-                    Long unread = row[2] != null ? ((Number) row[2]).longValue() : 0L;
-                    if (gid != null) {
-                        if (lastMs > 0) lastRecvMsMap.put(gid, lastMs);
-                        unreadCountMap.put(gid, unread);
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.warn("批量查询群聊统计（最后时间+未读数）失败: {}", e.getMessage());
-        }
-
-        // 4. 组装每个群的结果
-        for (Group group : groups) {
-            Map<String, Object> groupMap = new HashMap<>();
-            String gid = group.getGroupId();
-            groupMap.put("groupId", gid);
-            groupMap.put("groupName",
-                    group.getGroupName() != null ? group.getGroupName() : "群聊 " + gid);
-            groupMap.put("ownerQq", group.getOwnerQq() != null ? group.getOwnerQq() : "");
-            groupMap.put("avatar",
-                    group.getAvatar() != null ? group.getAvatar()
-                            : "https://q.qlogo.cn/headimg_dl?dst_uin=" + gid + "&spec=100");
-
-            Long unreadCount = unreadCountMap.getOrDefault(gid, 0L);
-            groupMap.put("unreadCount", unreadCount);
-
-            // 注入群类型（用于前端展示群类型徽章和匹配融入型分析模板）
-            try {
-                // chat_groups.groupType 是 VARCHAR，直接存枚举名
-                groupMap.put("groupType", group.getGroupType());
-            } catch (Exception ignored) {
-                groupMap.put("groupType", null);
-            }
-
-            Long lastRecvMs = lastRecvMsMap.get(gid);
-            LocalDateTime lastMessageTime = epochMsToLocalDateTime(lastRecvMs);
-            groupMap.put("lastMessageTime",
-                    lastMessageTime != null ? lastMessageTime.toString()
-                            : group.getJoinedTime() != null ? group.getJoinedTime().toString() : null);
-
-            allGroups.add(groupMap);
-        }
-
-        // 4. 置顶优先，其余按最新消息时间倒序
-        return applyPinsAndSort(userId, allGroups);
+        return applyPinsAndSort(userId, collectRecentGroups(userId, ownerQqList, new ArrayList<>()));
     }
 
     /**
@@ -530,6 +448,7 @@ public class MessageService {
      */
     private List<Map<String, Object>> applyPinsAndSort(Long userId, List<Map<String, Object>> rows) {
         if (rows == null) return new ArrayList<>();
+        if (rows.isEmpty()) return rows;   // 没有群时不必查置顶
         Map<String, String> pinnedAtMap = new HashMap<>();
         if (userId != null && groupPinService != null) {
             try {
@@ -603,55 +522,115 @@ public class MessageService {
     /** 在 QQ 绑定群之外，补上当前用户通过 openid 绑定的官方群。 */
     public List<Map<String, Object>> getRecentGroupsForUser(Long userId, List<String> ownerQqList,
                                                            List<String> officialGroupIds) {
-        List<Map<String, Object>> result = getRecentGroupsForUser(userId, ownerQqList);
-        log.info("官方群合并 officialIds={} base={}", officialGroupIds, result.size());
-        if (officialGroupIds == null || officialGroupIds.isEmpty()) return result;
-        java.util.Set<String> existing = new java.util.HashSet<>();
-        for (Map<String, Object> row : result) existing.add(String.valueOf(row.get("groupId")));
-        List<Group> groups = groupRepository.findByGroupIdIn(officialGroupIds);
-        if (groups == null) return result;
+        return applyPinsAndSort(userId, collectRecentGroups(userId, ownerQqList, officialGroupIds));
+    }
 
-        // 官方群也要走 group_read_state 计算未读，否则侧边栏永远没有小红点
-        Map<String, Long> officialLastRecv = new HashMap<>();
-        Map<String, Long> officialUnread = new HashMap<>();
-        try {
-            List<Object[]> officialStats = recentGroupStatsService != null
-                    ? recentGroupStatsService.statsFor(userId, officialGroupIds)
-                    : null;
-            if (officialStats == null) {
-                officialStats = messageRepository.recentGroupStats(userId, officialGroupIds);
+    /**
+     * 组装群列表行（不排序、不补置顶）：
+     * 一次群查询拿 owner 群，一次 IN 查询拿官方群，一次统计查询覆盖两者，
+     * 最后统一由 {@link #applyPinsAndSort} 补置顶并排序——置顶查询每个请求只跑一次。
+     */
+    private List<Map<String, Object>> collectRecentGroups(Long userId, List<String> ownerQqList,
+                                                          List<String> officialGroupIds) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        if (userId == null) return rows;
+
+        // 1. 用户绑定 QQ 下的群（同一群被多个绑定 QQ 看到时按 (groupId, ownerQq) 去重）
+        List<Group> ownerGroups = new ArrayList<>();
+        if (ownerQqList != null && !ownerQqList.isEmpty()) {
+            List<Group> found = groupRepository.findByOwnerQqInAndActiveTrue(ownerQqList);
+            if (found != null) ownerGroups = dedupeByGroupAndOwner(found);
+        }
+
+        // 2. 官方群：一次 IN 查询
+        List<Group> officialGroups = new ArrayList<>();
+        if (officialGroupIds != null && !officialGroupIds.isEmpty()) {
+            List<Group> found = groupRepository.findByGroupIdIn(officialGroupIds);
+            if (found != null) officialGroups = found;
+        }
+        if (ownerGroups.isEmpty() && officialGroups.isEmpty()) return rows;
+
+        // 3. 一次统计查询覆盖 owner + 官方群（快照优先，不可用回退实时聚合）
+        java.util.Set<String> allIds = new java.util.LinkedHashSet<>();
+        for (Group g : ownerGroups) {
+            if (g != null && g.getGroupId() != null) allIds.add(g.getGroupId());
+        }
+        if (officialGroupIds != null) {
+            for (String gid : officialGroupIds) {
+                if (gid != null) allIds.add(gid);
             }
-            if (officialStats != null) {
-                for (Object[] stat : officialStats) {
-                    if (stat == null || stat.length < 3 || stat[0] == null) continue;
-                    String gid = String.valueOf(stat[0]);
-                    officialLastRecv.put(gid, stat[1] == null ? 0L : ((Number) stat[1]).longValue());
-                    officialUnread.put(gid, stat[2] == null ? 0L : ((Number) stat[2]).longValue());
-                }
+        }
+        Map<String, Long> lastRecvMsMap = new HashMap<>();
+        Map<String, Long> unreadCountMap = new HashMap<>();
+        if (!allIds.isEmpty()) {
+            fillRecentGroupStats(userId, new ArrayList<>(allIds), lastRecvMsMap, unreadCountMap);
+        }
+
+        // 4. 先 owner 行，再补官方行（已在 owner 列表里的群跳过）
+        for (Group group : ownerGroups) {
+            rows.add(recentGroupRow(group, lastRecvMsMap, unreadCountMap, false));
+        }
+        if (!officialGroups.isEmpty()) {
+            log.info("官方群合并 officialIds={} base={}", officialGroupIds, rows.size());
+            java.util.Set<String> existing = new java.util.HashSet<>();
+            for (Map<String, Object> row : rows) existing.add(String.valueOf(row.get("groupId")));
+            for (Group group : officialGroups) {
+                if (group == null || group.getGroupId() == null || existing.contains(group.getGroupId())) continue;
+                rows.add(recentGroupRow(group, lastRecvMsMap, unreadCountMap, true));
+            }
+        }
+        return rows;
+    }
+
+    /** 群列表统计（lastRecvMs + unreadCount）：快照优先，不可用/异常时回退实时聚合。 */
+    private void fillRecentGroupStats(Long userId, List<String> groupIds,
+                                      Map<String, Long> lastRecvMsMap, Map<String, Long> unreadCountMap) {
+        try {
+            List<Object[]> stats = recentGroupStatsService != null
+                    ? recentGroupStatsService.statsFor(userId, groupIds)
+                    : null;
+            if (stats == null) {
+                stats = messageRepository.recentGroupStats(userId, groupIds);
+            }
+            if (stats == null) return;
+            for (Object[] row : stats) {
+                if (row == null || row.length < 3 || row[0] == null) continue;
+                String gid = String.valueOf(row[0]);
+                long lastMs = row[1] == null ? 0L : ((Number) row[1]).longValue();
+                long unread = row[2] == null ? 0L : ((Number) row[2]).longValue();
+                if (lastMs > 0) lastRecvMsMap.put(gid, lastMs);
+                unreadCountMap.put(gid, unread);
             }
         } catch (Exception e) {
-            log.warn("官方群未读统计失败 userId={}: {}", userId, e.getMessage());
+            log.warn("批量查询群聊统计（最后时间+未读数）失败: {}", e.getMessage());
         }
+    }
 
-        for (Group group : groups) {
-            if (group == null || group.getGroupId() == null || existing.contains(group.getGroupId())) continue;
-            Map<String, Object> row = new HashMap<>();
-            row.put("groupId", group.getGroupId());
-            row.put("groupName", group.getGroupName() != null ? group.getGroupName() : "官方群 " + group.getGroupId());
-            row.put("ownerQq", group.getOwnerQq() != null ? group.getOwnerQq() : "");
-            row.put("avatar", group.getAvatar() != null ? group.getAvatar() : "/images/default-avatar.svg");
-            row.put("unreadCount", officialUnread.getOrDefault(group.getGroupId(), 0L));
+    /** 单行群信息；官方群的默认头像/群名文案与 owner 群不同。 */
+    private Map<String, Object> recentGroupRow(Group group, Map<String, Long> lastRecvMsMap,
+                                               Map<String, Long> unreadCountMap, boolean official) {
+        String gid = group.getGroupId();
+        Map<String, Object> row = new HashMap<>();
+        row.put("groupId", gid);
+        row.put("groupName", group.getGroupName() != null ? group.getGroupName()
+                : (official ? "官方群 " + gid : "群聊 " + gid));
+        row.put("ownerQq", group.getOwnerQq() != null ? group.getOwnerQq() : "");
+        row.put("avatar", group.getAvatar() != null ? group.getAvatar()
+                : (official ? "/images/default-avatar.svg"
+                            : "https://q.qlogo.cn/headimg_dl?dst_uin=" + gid + "&spec=100"));
+        row.put("unreadCount", unreadCountMap.getOrDefault(gid, 0L));
+        try {
             row.put("groupType", group.getGroupType());
-            Long lastRecv = officialLastRecv.get(group.getGroupId());
-            LocalDateTime lastTime = (lastRecv != null && lastRecv > 0)
-                    ? epochMsToLocalDateTime(lastRecv)
-                    : group.getJoinedTime();
-            row.put("lastMessageTime", lastTime != null ? lastTime.toString() : null);
-            row.put("official", true);
-            result.add(row);
+        } catch (Exception ignored) {
+            row.put("groupType", null);
         }
-        // 官方群同样支持置顶，合并后统一补标记并重排
-        return applyPinsAndSort(userId, result);
+        Long lastRecvMs = lastRecvMsMap.get(gid);
+        LocalDateTime lastTime = (lastRecvMs != null && lastRecvMs > 0)
+                ? epochMsToLocalDateTime(lastRecvMs)
+                : group.getJoinedTime();
+        row.put("lastMessageTime", lastTime != null ? lastTime.toString() : null);
+        if (official) row.put("official", true);
+        return row;
     }
 
     public List<Message> getMessagesByGroupIdAndUserQqList(String groupId, List<String> selfQqList) {
