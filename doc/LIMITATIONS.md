@@ -154,3 +154,15 @@
 2. **给出演进路径**：Redis 化状态 → Flyway 迁移 → 密钥加密 → 官方 resume → 多实例。
 3. **强调已解决的难点**：官方协议适配（openid/引用/转发/TTS 两步上传/msg_seq）、媒体 ACL、计费归属可证、消息去重维度修正。
 4. **用证据说话**：402 项测试、真实群联调日志、DB 回填结果、Playwright 截图。
+
+## 七、外部供应商地址约定（2026-12-08 补）
+
+- **OpenCode 有两个互不相通的端点**：`https://opencode.ai/inference/openai/v1` 是 Console（按量付费、扣余额），
+  `https://opencode.ai/inference/go/v1` 才是 Go 订阅（$10/月）；把 Go 的 key 发到 Console 端点会拿到
+  `402 ... billed from your balance, not your Go subscription`。面板已内置「常见供应商」预设，
+  选 OpenCode Go 会直接填对地址，并在备注里写清两者差别。
+- Go 端点还强制要求请求带稳定会话头，否则 `400 Request is missing x-opencode-session`。
+  后端在 Base URL 命中 `opencode.ai/inference/go` 时自动给 provider-source 补
+  `custom_headers: {x-opencode-session: qqai-astrbot, User-Agent: qqai-astrbot/1.0}`（用户自配的同名字段不覆盖）。
+- Base URL 校验放行**本机回环**（Ollama / LM Studio / vLLM 常见用法，AstrBot 就在本机）；
+  内网段、链路本地（含 169.254.169.254）与非 http(s) 仍然拒绝。

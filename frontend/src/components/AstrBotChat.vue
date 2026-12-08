@@ -206,9 +206,15 @@
               </button>
             </div>
             <div v-if="showAddProvider" class="provider-add-form">
+              <select v-model="newProviderPreset" class="provider-preset-select" @change="onNewProviderPresetChange">
+                <option value="">选择常见供应商（自动填地址）…</option>
+                <option v-for="p in PROVIDER_PRESETS" :key="p.key" :value="p.key">{{ p.label }}</option>
+                <option value="custom">自定义（手填地址）</option>
+              </select>
               <input v-model="newProviderName" type="text" placeholder="输入提供商名称" @keyup.enter="addProvider">
+              <input v-if="newProviderBaseUrlPreview" :value="newProviderBaseUrlPreview" type="text" readonly class="provider-preset-url">
               <button class="btn-provider-confirm" @click="addProvider">确定</button>
-              <button class="btn-provider-cancel" @click="showAddProvider = false; newProviderName = ''">取消</button>
+              <button class="btn-provider-cancel" @click="showAddProvider = false; newProviderName = ''; newProviderPreset = ''">取消</button>
             </div>
             <div class="provider-list">
               <div 
@@ -408,7 +414,12 @@
                   <div class="form-item">
                     <label class="form-label">API Base URL</label>
                     <span class="form-hint">自定义 API 端点 URL</span>
+                    <select v-model="editPresetKey" class="form-input provider-preset-inline">
+                      <option value="">常见供应商（选填，自动填地址）…</option>
+                      <option v-for="p in PROVIDER_PRESETS" :key="p.key" :value="p.key">{{ p.label }} · {{ p.baseUrl }}</option>
+                    </select>
                     <input v-model="currentProvider.baseUrl" type="text" class="form-input" placeholder="输入 API 地址，例如 https://api.openai.com/v1">
+                    <p v-if="baseUrlHint" class="provider-url-hint" :class="{ danger: baseUrlHint.startsWith('⚠') }">{{ baseUrlHint }}</p>
                   </div>
                   <p class="model-source-note">
                     点「保存配置」会把这个提供商同步进 AstrBot（provider_sources），并把已拉取的模型登记为可选模型；
@@ -1161,17 +1172,83 @@ export default {
     });
 
     // 添加提供商
+    /**
+     * 常见供应商预设：选一下就填 name + Base URL，避免手打地址填错。
+     * 地址都按各家官方文档的「OpenAI 兼容」前缀写；OpenCode 的 Go/Console 是两个不同端点，
+     * 填错就是 402/401（本会话真实踩过），所以单独列两项并在备注里写清楚。
+     */
+    const PROVIDER_PRESETS = [
+      { key: 'opencode-go', label: 'OpenCode Go（$10/月订阅）', name: 'opencodego', baseUrl: 'https://opencode.ai/inference/go/v1',
+        note: 'Go 订阅专用：聊天走 /go/v1/chat/completions，模型列表在 /go/v1/models。不要填 Console 的 /inference/openai/v1，那是按量付费余额，会报 402。' },
+      { key: 'opencode-console', label: 'OpenCode Console（按量付费）', name: 'opencode', baseUrl: 'https://opencode.ai/inference/openai/v1',
+        note: '按量付费（用 Console 余额）。订的是 Go 却填这个地址会 402（余额为空），Go 请选上一项。' },
+      { key: 'deepseek', label: 'DeepSeek', name: 'deepseek', baseUrl: 'https://api.deepseek.com/v1' },
+      { key: 'siliconflow', label: '硅基流动 SiliconFlow', name: 'siliconflow', baseUrl: 'https://api.siliconflow.cn/v1' },
+      { key: 'openai', label: 'OpenAI', name: 'openai', baseUrl: 'https://api.openai.com/v1' },
+      { key: 'openrouter', label: 'OpenRouter', name: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1' },
+      { key: 'moonshot', label: '月之暗面 Kimi', name: 'moonshot', baseUrl: 'https://api.moonshot.cn/v1' },
+      { key: 'zhipu', label: '智谱 GLM', name: 'zhipu', baseUrl: 'https://open.bigmodel.cn/api/paas/v4' },
+      { key: 'dashscope', label: '阿里百炼 Qwen', name: 'dashscope', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1' },
+      { key: 'volcengine', label: '火山方舟', name: 'volcengine', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3' },
+      { key: 'hunyuan', label: '腾讯混元', name: 'hunyuan', baseUrl: 'https://api.hunyuan.cloud.tencent.com/v1' },
+      { key: 'qianfan', label: '百度千帆', name: 'qianfan', baseUrl: 'https://qianfan.baidubce.com/v2' },
+      { key: 'spark', label: '讯飞星火', name: 'spark', baseUrl: 'https://spark-api-open.xf-yun.com/v1' },
+      { key: 'groq', label: 'Groq', name: 'groq', baseUrl: 'https://api.groq.com/openai/v1' },
+      { key: 'xai', label: 'xAI Grok', name: 'xai', baseUrl: 'https://api.x.ai/v1' },
+      { key: 'mistral', label: 'Mistral', name: 'mistral', baseUrl: 'https://api.mistral.ai/v1' },
+      { key: 'gemini-openai', label: 'Gemini（OpenAI 兼容）', name: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' },
+      { key: 'ollama', label: '本机 Ollama', name: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1',
+        note: 'AstrBot 与 Ollama 在同一台机器时可用；内网其它机器请填它的 http://IP:11434/v1。' }
+    ];
+
+    const newProviderPreset = ref('');
+    const newProviderBaseUrl = ref('');
+    const newProviderBaseUrlPreview = computed(() => newProviderBaseUrl.value || '');
+    const onNewProviderPresetChange = () => {
+      const preset = PROVIDER_PRESETS.find(p => p.key === newProviderPreset.value);
+      if (!preset) return;
+      newProviderName.value = preset.name;
+      newProviderBaseUrl.value = preset.baseUrl;
+    };
+
+    /** 编辑区：按当前 Base URL 反查预设，供下拉回显 */
+    const editPreset = computed(() => {
+      const url = (currentProvider.value && currentProvider.value.baseUrl || '').trim().replace(/\/+$/, '');
+      return PROVIDER_PRESETS.find(p => p.baseUrl.replace(/\/+$/, '') === url) || null;
+    });
+    const editPresetKey = computed({
+      get: () => (editPreset.value ? editPreset.value.key : ''),
+      set: (key) => {
+        const preset = PROVIDER_PRESETS.find(p => p.key === key);
+        const target = currentProvider.value;
+        if (!preset || !target) return;
+        target.baseUrl = preset.baseUrl;
+        if (!target.name) target.name = preset.name;
+      }
+    });
+    const baseUrlHint = computed(() => {
+      const provider = currentProvider.value || {};
+      const url = String(provider.baseUrl || '');
+      if (/opencode\.ai\/inference\/openai\/v1/.test(url) && /go/i.test(provider.name || '')) {
+        return '⚠ 这是 OpenCode Console（按量付费）地址，Go 订阅会 402；请改成 https://opencode.ai/inference/go/v1';
+      }
+      if (editPreset.value && editPreset.value.note) return editPreset.value.note;
+      return '';
+    });
+
     const addProvider = () => {
       const name = newProviderName.value.trim();
       if (!name) return;
       providers.value.push({
         name,
         apiKey: '',
-        baseUrl: '',
+        baseUrl: newProviderBaseUrl.value || '',
         showApiKey: false
       });
       currentProviderIndex.value = providers.value.length - 1;
       newProviderName.value = '';
+      newProviderBaseUrl.value = '';
+      newProviderPreset.value = '';
       showAddProvider.value = false;
     };
 
@@ -2502,6 +2579,12 @@ export default {
       currentModelProvider,
       modelGroups,
       modelSelectionMissing,
+      PROVIDER_PRESETS,
+      newProviderPreset,
+      newProviderBaseUrlPreview,
+      onNewProviderPresetChange,
+      editPresetKey,
+      baseUrlHint,
       availableModels,
       modelLoading,
       modelError,
@@ -3069,6 +3152,47 @@ export default {
   border: 1px solid var(--border-color, #ddd);
   border-radius: 4px;
   font-size: 13px;
+}
+
+/* 新增提供商：先选供应商，自动填 name + Base URL（避免手打地址填错） */
+.provider-add-form {
+  flex-wrap: wrap;
+}
+
+.provider-preset-select {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color, #ddd);
+  border-radius: 4px;
+  font-size: 12px;
+  background: #fff;
+}
+
+.provider-preset-url {
+  flex: 1 1 100%;
+  color: #64748b;
+  background: #f8fafc;
+}
+
+.provider-preset-inline {
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.provider-url-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #64748b;
+}
+
+.provider-url-hint.danger {
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 6px;
+  padding: 5px 8px;
 }
 
 .btn-provider-confirm,

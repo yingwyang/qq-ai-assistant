@@ -39,7 +39,10 @@ class AstrBotAdminConfigServiceInjectTest {
                 mock(ConfigService.class), mock(Environment.class));
         set("astrBotApiUrl", "http://127.0.0.1:6185");
         set("astrBotToken", "abk_test");
+        stubRestTemplate();
+    }
 
+    private void stubRestTemplate() {
         when(restTemplate.exchange(any(URI.class), any(HttpMethod.class), any(HttpEntity.class), eq(String.class)))
                 .thenAnswer(invocation -> {
                     URI uri = invocation.getArgument(0);
@@ -108,14 +111,20 @@ class AstrBotAdminConfigServiceInjectTest {
     }
 
     @Test
-    void rejectsPrivateLoopbackAndNonHttpBaseUrl() {
-        assertThrows(BizException.class,
-                () -> service.injectProvider("x", "http://127.0.0.1:6185/v1", "sk-k", List.of()));
+    void rejectsPrivateAndNonHttpBaseUrlButAllowsLoopback() {
+        // 本机模型（Ollama 等）合法：AstrBot 就在本机，回环不是 SSRF
+        sourceExists = false;
+        service.injectProvider("ollama", "http://127.0.0.1:11434/v1", "sk-local", List.of());
+        Map<String, Object> created = bodyOf(find("POST", "/api/v1/provider-sources"));
+        assertNotNull(created, "本机 Base URL 应被接受");
+        assertEquals("http://127.0.0.1:11434/v1", created.get("api_base"));
+
         assertThrows(BizException.class,
                 () -> service.injectProvider("x", "http://10.0.0.8/v1", "sk-k", List.of()));
         assertThrows(BizException.class,
+                () -> service.injectProvider("x", "http://169.254.169.254/latest", "sk-k", List.of()));
+        assertThrows(BizException.class,
                 () -> service.injectProvider("x", "file:///etc/passwd", "sk-k", List.of()));
-        verifyNoInteractions(restTemplate);
     }
 
     @Test
@@ -124,6 +133,35 @@ class AstrBotAdminConfigServiceInjectTest {
         assertEquals("my-vendor-2", AstrBotAdminConfigService.normalizeSourceId("  My Vendor 2  "));
         assertEquals("opencode.ai", AstrBotAdminConfigService.normalizeSourceId("opencode.ai/"));
         assertEquals("", AstrBotAdminConfigService.normalizeSourceId("   "));
+    }
+
+    /**
+     * OpenCode Go 端点不带 x-opencode-session 会直接 400
+     * （"Request is missing x-opencode-session and cannot be routed efficiently"），
+     * 所以只要 Base URL 指向 opencode.ai/inference/go 就必须补头；别的来源不能乱加。
+     */
+    @Test
+    void opencodeGoSourceGetsSessionHeader() {
+        sourceExists = false;
+        modelExists = false;
+
+        service.injectProvider("opencodego", "https://opencode.ai/inference/go/v1", "sk-go-key", List.of());
+
+        Map<String, Object> sourcePost = bodyOf(find("POST", "/api/v1/provider-sources"));
+        assertNotNull(sourcePost);
+        Object headers = sourcePost.get("custom_headers");
+        assertTrue(headers instanceof Map<?, ?>, "Go 来源必须带 custom_headers");
+        Map<?, ?> headerMap = (Map<?, ?>) headers;
+        assertEquals("qqai-astrbot", headerMap.get("x-opencode-session"));
+        assertEquals("qqai-astrbot/1.0", headerMap.get("User-Agent"));
+
+        // 普通来源不应被塞头
+        sourceExists = false;
+        calls.clear();
+        service.injectProvider("plain", "https://8.8.8.8/v1", "sk-plain", List.of());
+        Map<String, Object> plainPost = bodyOf(find("POST", "/api/v1/provider-sources"));
+        assertNotNull(plainPost);
+        assertFalse(plainPost.containsKey("custom_headers"));
     }
 
     // ---------- helpers ----------

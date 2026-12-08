@@ -169,6 +169,7 @@ public class AstrBotAdminConfigService {
         payload.put("key", apiKey.isEmpty() ? List.of() : List.of(apiKey));
         payload.put("enable", body.get("enable") == null || Boolean.parseBoolean(String.valueOf(body.get("enable"))));
         payload.put("timeout", body.get("timeout") == null ? 120 : Integer.parseInt(String.valueOf(body.get("timeout"))));
+        applyOpencodeGoHeaders(payload, apiBase, null);
         call(HttpMethod.POST, "/api/v1/provider-sources", payload);
     }
 
@@ -193,7 +194,29 @@ public class AstrBotAdminConfigService {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("source_id", id);
         payload.putAll(objectMapper.convertValue(current, Map.class));
+        applyOpencodeGoHeaders(payload, text(payload.get("api_base")), current.get("custom_headers"));
         call(HttpMethod.PUT, "/api/v1/provider-sources/by-id", payload);
+    }
+
+    /**
+     * OpenCode Go 端点强制要求客户端带稳定会话头，否则直接 400：
+     * "Request is missing x-opencode-session and cannot be routed efficiently"。
+     * 这里给 opencode.ai/inference/go 的来源补上，并留一个能识别出来的 UA；
+     * 用户自己配过的同名字段不覆盖。
+     */
+    private void applyOpencodeGoHeaders(Map<String, Object> payload, String apiBase, Object existingHeaders) {
+        if (apiBase == null || !apiBase.contains("opencode.ai/inference/go")) {
+            return;
+        }
+        Map<String, Object> headers = new LinkedHashMap<>();
+        if (existingHeaders instanceof Map<?, ?> map) {
+            map.forEach((k, v) -> {
+                if (k != null && v != null) headers.put(String.valueOf(k), v);
+            });
+        }
+        headers.putIfAbsent("x-opencode-session", "qqai-astrbot");
+        headers.putIfAbsent("User-Agent", "qqai-astrbot/1.0");
+        payload.put("custom_headers", headers);
     }
 
     /** 删除提供商：仍被模型引用时拒绝（避免一删就把所有模型打挂） */
@@ -376,10 +399,18 @@ public class AstrBotAdminConfigService {
         if (host == null || host.isBlank()) {
             throw new BizException(400, "Base URL 缺少主机名");
         }
+        // 本机模型（Ollama / LM Studio / vLLM）是常见用法：AstrBot 就跑在本机，
+        // 回环地址不是 SSRF，放行；内网段与链路本地（含 169.254.169.254 元数据）仍然拦。
+        boolean loopbackHost = host.equalsIgnoreCase("localhost")
+                || host.equalsIgnoreCase("127.0.0.1")
+                || host.equalsIgnoreCase("::1")
+                || host.equalsIgnoreCase("[::1]");
         try {
             for (java.net.InetAddress addr : java.net.InetAddress.getAllByName(host)) {
-                if (addr.isLoopbackAddress() || addr.isSiteLocalAddress() || addr.isLinkLocalAddress()
-                        || addr.isAnyLocalAddress()) {
+                if (addr.isAnyLocalAddress() || addr.isLinkLocalAddress()) {
+                    throw new BizException(400, "Base URL 不允许指向链路本地/通配地址");
+                }
+                if (!loopbackHost && (addr.isLoopbackAddress() || addr.isSiteLocalAddress())) {
                     throw new BizException(400, "Base URL 不允许指向内网/回环地址");
                 }
             }
