@@ -70,11 +70,6 @@ public class JwtUtil {
         return claims.getSubject();
     }
     
-    public String getRoleFromToken(String token) {
-        Claims claims = parseToken(token);
-        return claims.get("role", String.class);
-    }
-
     public Long getUserIdFromToken(String token) {
         Claims claims = parseToken(token);
         return claims.get("uid", Long.class);

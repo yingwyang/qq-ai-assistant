@@ -103,14 +103,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Long userId = claims.get("uid", Long.class);
             Integer tvClaim = claims.get("tv", Integer.class);
             String username = claims.getSubject();
-            String role = claims.get("role", String.class);
 
             if (userId == null) {
                 reject(response);
                 return;
             }
 
-            // 只查「是否启用 + tokenVersion」两个字段：鉴权每请求都要走这一步，用投影避免加载整实体
+            // 只查「是否启用 + tokenVersion + role」三个字段：鉴权每请求都要走这一步，用投影避免加载整实体
             UserRepository.AuthSnapshot snapshot = userRepository.findAuthSnapshotById(userId).orElse(null);
             if (snapshot == null || !Boolean.TRUE.equals(snapshot.getActive())) {
                 reject(response);
@@ -122,6 +121,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 reject(response);
                 return;
             }
+
+            // 角色以库为准，不信 token 里的 role 声明：降权后即便没 bump tokenVersion、
+            // 或 token 由别的签发方按旧角色签出，这里也不会沿用声明里的 ADMIN。
+            String role = snapshot.getRole() != null && !snapshot.getRole().isBlank()
+                    ? snapshot.getRole() : "USER";
 
             AuthPrincipal principal = new AuthPrincipal(userId, username, role, tvClaim);
 

@@ -22,9 +22,11 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
         Boolean getActive();
 
         Integer getTokenVersion();
+
+        String getRole();
     }
 
-    @Query("SELECT u.active AS active, u.tokenVersion AS tokenVersion FROM User u WHERE u.id = :id")
+    @Query("SELECT u.active AS active, u.tokenVersion AS tokenVersion, u.role AS role FROM User u WHERE u.id = :id")
     Optional<AuthSnapshot> findAuthSnapshotById(@Param("id") Long id);
 
     /**

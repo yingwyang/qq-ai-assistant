@@ -248,7 +248,9 @@ public class FileStorageService {
      */
     public FileRecord getFileRecord(String fileId) {
         return fileRecordRepository.findByFileId(fileId)
-            .orElseThrow(() -> new RuntimeException("文件不存在"));
+            // 抛类型化的 404，而不是裸 RuntimeException：调用方/全局处理器才能把「文件不存在」
+            // 和真正的内部错误区分开（曾经一律被吞成 404，500 也被报成「文件不存在」）
+            .orElseThrow(() -> new com.qqai.exception.NotFoundException("文件不存在"));
     }
 
     /**

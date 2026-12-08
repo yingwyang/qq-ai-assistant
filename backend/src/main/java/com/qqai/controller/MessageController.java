@@ -647,6 +647,9 @@ public class MessageController {
             }
 
             FileRecord fr = fileStorageService.getFileRecord(fileId);
+            if (fr == null) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(404, "文件不存在"));
+            }
 
             if (fr.getUploaderId() != null) {
                 if (!fr.getUploaderId().equals(currentUserId)) {
@@ -667,8 +670,14 @@ public class MessageController {
             }
 
             return ResponseEntity.ok(ApiResponse.success(fr));
+        } catch (com.qqai.exception.BizException biz) {
+            // 查不到文件走 404（NotFoundException 是 BizException），交给 GlobalExceptionHandler
+            throw biz;
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(404, "文件不存在"));
+            // 其余异常不能吞成 404：否则库/存储故障会被误报成「文件不存在」
+            log.error("查询文件信息失败 fileId={}", fileId, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error(500, "查询文件信息失败，请稍后重试"));
         }
     }
 
