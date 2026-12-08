@@ -674,7 +674,8 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
         </svg>
-        <span>本次消耗 {{ lastCost }} 积分，剩余 {{ lastBalance }}</span>
+        <span v-if="lastBilling === 'byok'">自带 Key · 本次不扣积分（剩余 {{ lastBalance }}）</span>
+        <span v-else>本次消耗 {{ lastCost }} 积分，剩余 {{ lastBalance }}</span>
       </div>
     </Transition>
 
@@ -792,6 +793,7 @@ export default {
     const showCreditHint = ref(false);
     const lastCost = ref(0);
     const lastBalance = ref(0);
+    const lastBilling = ref('platform');
     let _creditHintTimer = null;
 
     // 路由跳转
@@ -815,9 +817,10 @@ export default {
       }
     };
 
-    const showCreditHintBriefly = (cost, balance) => {
+    const showCreditHintBriefly = (cost, balance, billing = 'platform') => {
       lastCost.value = cost;
       lastBalance.value = balance;
+      lastBilling.value = billing;
       showCreditHint.value = true;
       if (_creditHintTimer) clearTimeout(_creditHintTimer);
       _creditHintTimer = setTimeout(() => {
@@ -2033,7 +2036,7 @@ export default {
           });
           // 扣费成功：轻量提示
           if (typeof response.cost === 'number' && typeof response.balance === 'number') {
-            showCreditHintBriefly(response.cost, response.balance);
+            showCreditHintBriefly(response.cost, response.balance, response.billing);
           }
         }
       } catch (error) {
@@ -2543,6 +2546,7 @@ export default {
       showCreditHint,
       lastCost,
       lastBalance,
+      lastBilling,
       goToSignIn,
       goToUpgrade,
       sendMessage,

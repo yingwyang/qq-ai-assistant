@@ -172,3 +172,20 @@
   `modalities: [text, tool_use]`；多模态模型（如 `gemini-4-argon`）需手动补 `image/audio`。
 - **失效 key 的来源要禁用**：`deepseek` 的 key 报 401 后仍会参与回退，最省事的做法是先 `enable=false`，
   换到有效 key 再打开，否则「文字正常、发图 401」这种间歇性故障很难定位。
+
+## 八、积分制与自带 Key（BYOK）的边界（2026-12-08 补）
+
+两套计费并存时的**唯一规则**：看模型 ID 的 `<providerSource>` 前缀是不是这个用户在
+「AstrBot 设置 → 提供商」里填过**完整 Key** 的来源。
+
+| 场景 | 计费 |
+|---|---|
+| 模型属于用户自己填了 Key 的来源（如 `opencodego/xxx`） | **不扣积分**，不校验余额/配额，响应 `billing="byok"` |
+| 平台来源（管理员在后台配的来源、或用户只填了掩码） | 按原积分规则扣费，响应 `billing="platform"` |
+| 模型是 `default`（由配置档案决定） | 归属不明，按平台计费 |
+
+- 开关：`credits.byok.free=false` 可整体关掉 BYOK 免费，回到纯积分制。
+- 前端提示：BYOK 时显示「自带 Key · 本次不扣积分（剩余 N）」，不再出现「本次消耗 0 积分」这种误导文案。
+- 判定实现：`ByokService.isByok(userId, model)`（来源名归一化与 `AstrBotAdminConfigService.normalizeSourceId` 同口径）。
+- **已知限制**：`/analyze`、`/analyze-selected` 不携带模型信息，仍按平台计费；
+  AstrBot 的 provider-source 是**全局**的（单机单租户），多用户场景需要给来源加用户前缀，否则 A 建的来源 B 选了会按平台计费。

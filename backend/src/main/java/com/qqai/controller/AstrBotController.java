@@ -75,6 +75,10 @@ public class AstrBotController {
     @Autowired
     private CreditService creditService;
 
+    /** 判断这次请求是不是用户在花自己填的 Key（BYOK 不扣积分） */
+    @Autowired
+    private com.qqai.service.ByokService byokService;
+
     @Autowired
     private CreditRuleService creditRuleService;
 
@@ -1068,12 +1072,19 @@ public class AstrBotController {
             // 用于前端显示预估消耗；实际扣费放在成功拿到 AstrBot 回复之后，失败时不扣费。
             Integer estimateCost = null;
             Integer balanceBefore = null;
-            if (userId != null) {
+            // 自带 Key（用户自己填的提供商）不参与平台积分：费用由用户直接付给上游，
+            // 否则会出现「用自己的 key 还在扣积分 / 积分不足导致自己的 key 也用不了」。
+            boolean byok = byokService.isByok(userId, model);
+            if (userId != null && !byok) {
                 // 仅预估，不扣费
                 CreditService.CreditCostResult estimated = creditService.estimateChatCost(
                         userId, model, null, null, 0, context.size(), securityHelper.isAdmin());
                 estimateCost = estimated.getCost();
                 balanceBefore = estimated.getBalanceAfter();
+            }
+            else if (userId != null) {
+                estimateCost = 0;
+                balanceBefore = creditService.ensureAccount(userId).getBalance();
             }
 
             // 4. 调用 AstrBot（传输/模型/人格/会话统一由 ChatProvider 适配器负责）
@@ -1110,11 +1121,18 @@ public class AstrBotController {
             Integer balanceAfter = null;
 
             if (userId != null) {
-                CreditService.CreditCostResult chatResult = creditService.spendForChat(
-                        userId, model, promptTokens, completionTokens, 0, context.size(),
-                        currentConversationId, securityHelper.isAdmin());
-                costDeducted = chatResult.getCost();
-                balanceAfter = chatResult.getBalanceAfter();
+                if (byok) {
+                    // 自带 Key：不扣积分，只回当前余额（前端据此显示「不计积分」）
+                    costDeducted = 0;
+                    balanceAfter = creditService.ensureAccount(userId).getBalance();
+                }
+                else {
+                    CreditService.CreditCostResult chatResult = creditService.spendForChat(
+                            userId, model, promptTokens, completionTokens, 0, context.size(),
+                            currentConversationId, securityHelper.isAdmin());
+                    costDeducted = chatResult.getCost();
+                    balanceAfter = chatResult.getBalanceAfter();
+                }
             }
 
             // 8. 如果是新对话，自动生成标题
@@ -1134,6 +1152,7 @@ public class AstrBotController {
             if (costDeducted != null) {
                 result.put("cost", costDeducted);
             }
+            result.put("billing", byok ? "byok" : "platform");
             if (balanceAfter != null) {
                 result.put("balance", balanceAfter);
             }
