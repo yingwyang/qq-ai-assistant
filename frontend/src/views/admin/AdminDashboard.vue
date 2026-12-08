@@ -130,10 +130,7 @@
       <div class="chart-card chart-large">
         <div class="chart-header">
           <h4>消息趋势（{{ rangeLabel }}）</h4>
-          <div class="chart-controls">
-            <button class="chart-btn" :class="{ active: trendInterval === 'hour' }" @click="setInterval('hour')">24小时</button>
-            <button class="chart-btn" :class="{ active: trendInterval === 'day' }" @click="setInterval('day')">按天</button>
-          </div>
+
         </div>
         <div v-if="errorOf('trend')" class="chart-error">
           加载失败：{{ errorOf('trend') }}
@@ -153,7 +150,7 @@
       </div>
 
       <div class="chart-card">
-        <h4>活跃QQ账号排行 TOP5（{{ rangeLabel }}）</h4>
+        <h4>接收消息的绑定 QQ 排行 TOP5（{{ rangeLabel }}）</h4>
         <div v-if="errorOf('qqRanking')" class="chart-error">
           加载失败：{{ errorOf('qqRanking') }}
           <button class="btn-link" @click="retrySection('qqRanking')">重试</button>
@@ -238,10 +235,6 @@ export default {
       await loadCashSummary();
     };
 
-    const setInterval = (interval) => {
-      dashboard.trendInterval.value = interval;
-      dashboard.loadTrend();
-    };
 
     const money = (v) => Number(v || 0).toFixed(2);
     const rangeLabel = computed(() => `近 ${dashboard.rangeDays.value} 天`);
@@ -263,7 +256,6 @@ export default {
       aiTrendChartOption: dashboard.aiTrendChartOption,
       groupRanking: dashboard.groupRanking,
       qqRanking: dashboard.qqRanking,
-      trendInterval: dashboard.trendInterval,
       diskUsage: dashboard.diskUsage,
       loading: dashboard.loading,
       lastLoadedAt: dashboard.lastLoadedAt,
@@ -271,7 +263,6 @@ export default {
       retrySection: dashboard.retrySection,
       loadAll,
       setRangeDays,
-      setInterval,
       cashSummary,
       cashError,
       loadCashSummary,

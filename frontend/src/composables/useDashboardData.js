@@ -22,7 +22,6 @@ export function useDashboardData() {
     rangeAiMessages: 0,
   });
   const messageTrend = ref([]);
-  const trendInterval = ref('day');
   /** 概览页全局时间范围（7/30/90 天），驱动统计卡与全部图表 */
   const rangeDays = ref(7);
   const groupRanking = ref([]);
@@ -63,7 +62,8 @@ export function useDashboardData() {
   });
 
   const loadTrend = () => loadSection('trend', async () => {
-    messageTrend.value = await dashboardApi.getMessageTrend(rangeDays.value, trendInterval.value);
+    // 粒度固定按天：小时维度由「今日消息时段分布」负责，两套范围并存会让人以为切换无效
+    messageTrend.value = await dashboardApi.getMessageTrend(rangeDays.value, 'day');
   });
 
   const setRangeDays = (days) => {
@@ -190,7 +190,7 @@ export function useDashboardData() {
     };
   });
 
-  const buildRankingOption = (data) => {
+  const buildRankingOption = (data, valueLabel = '消息数') => {
     const names = data.map(item => item.groupName || item.nickname || item.name || '未知');
     const values = data.map(item => item.messageCount || item.count || 0);
     return {
@@ -203,7 +203,7 @@ export function useDashboardData() {
         formatter: (params) => {
           const p = params[0];
           return `<div style="font-weight:600">${p.name}</div>
-                  消息数: <b>${p.value}</b>`;
+                  ${valueLabel}: <b>${p.value}</b>`;
         }
       },
       grid: { left: '2%', right: '12%', bottom: '2%', top: '8%', containLabel: true },
@@ -219,12 +219,14 @@ export function useDashboardData() {
         data: names.reverse(),
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: '#666', fontSize: 12, width: 80, overflow: 'truncate' }
+        axisLabel: { color: '#666', fontSize: 12, width: 110, overflow: 'truncate' }
       },
       series: [{
         type: 'bar',
         data: values.reverse(),
         barWidth: '60%',
+        // 只有一个绑定账号时，60% 宽度会变成一堵墙；限制最大高度更耐看
+        barMaxWidth: 26,
         itemStyle: {
           borderRadius: [0, 4, 4, 0],
           // 排名已经由长度表达，再用彩虹色只会制造噪声：统一用主题色
@@ -244,7 +246,7 @@ export function useDashboardData() {
   };
 
   const groupRankingOption = computed(() => buildRankingOption(groupRanking.value));
-  const qqRankingOption = computed(() => buildRankingOption(qqRanking.value));
+  const qqRankingOption = computed(() => buildRankingOption(qqRanking.value, '接收消息数'));
 
   const hourlyChartOption = computed(() => {
     const hours = hourlyDistribution.value.map(item => item.hour);
@@ -427,7 +429,7 @@ export function useDashboardData() {
   });
 
   return {
-    stats, messageTrend, rangeDays, trendInterval,
+    stats, messageTrend, rangeDays,
     groupRanking, qqRanking, messageTypeDistribution, diskUsage,
     hourlyDistribution, aiTrend, sectionErrors, loading, lastLoadedAt,
     loadStats, loadTrend, setRangeDays, errorOf, retrySection,

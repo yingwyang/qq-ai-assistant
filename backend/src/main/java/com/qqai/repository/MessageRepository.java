@@ -309,6 +309,27 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
     List<Object[]> findTopQQByMessageCount();
 
     /**
+     * 按「接收消息的机器人 QQ」（self_qq）统计区间内消息量。
+     *
+     * <p>仪表盘的「活跃 QQ 账号排行」要反映的是**我们自己的绑定账号各收了多少消息**，
+     * 而不是群里谁最话痨（那是 user_qq）。两者含义完全不同，之前的实现取错了列。
+     */
+    @Query("SELECT m.selfQq, COUNT(m) FROM Message m "
+            + "WHERE m.sendTime >= :start AND m.sendTime < :end AND m.archived = false AND m.deleted = false "
+            + "AND m.selfQq IS NOT NULL AND m.selfQq <> '' "
+            + "GROUP BY m.selfQq ORDER BY COUNT(m) DESC")
+    List<Object[]> findTopSelfQqBetween(@Param("start") LocalDateTime start,
+                                        @Param("end") LocalDateTime end,
+                                        org.springframework.data.domain.Pageable pageable);
+
+    /** 全量口径的绑定账号接收量排行 */
+    @Query("SELECT m.selfQq, COUNT(m) FROM Message m "
+            + "WHERE m.archived = false AND m.deleted = false "
+            + "AND m.selfQq IS NOT NULL AND m.selfQq <> '' "
+            + "GROUP BY m.selfQq ORDER BY COUNT(m) DESC")
+    List<Object[]> findTopSelfQqAll(org.springframework.data.domain.Pageable pageable);
+
+    /**
      * 获取指定 ID 之后的新消息（增量拉取，同时排除已被用户删除）
      */
     @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.selfQq IN :selfQqList AND m.archived = false AND m.deleted = false AND m.id > :afterId ORDER BY m.serverRecvMs ASC, m.id ASC")

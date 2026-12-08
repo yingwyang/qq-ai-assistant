@@ -297,18 +297,23 @@ public class DashboardService {
     public List<Map<String, Object>> getQQRanking(int days) {
         List<Map<String, Object>> ranking = new ArrayList<>();
         try {
+            // 口径是「我们绑定的机器人 QQ 各收了多少消息」（messages.self_qq），
+            // 不是「群里谁发得最多」（user_qq）——后者是发言排行，标题容易被误读。
             List<Object[]> results = normalizeDaysOrZero(days) > 0
-                    ? messageRepository.findTopQQBetween(rangeStart(days), rangeEnd(),
+                    ? messageRepository.findTopSelfQqBetween(rangeStart(days), rangeEnd(),
                             org.springframework.data.domain.PageRequest.of(0, 5))
-                    : messageRepository.findTopQQByMessageCount();
+                    : messageRepository.findTopSelfQqAll(
+                            org.springframework.data.domain.PageRequest.of(0, 5));
             for (Object[] row : results) {
-                String qq = row[0] != null ? row[0].toString() : "";
-                String nickname = row[1] != null ? row[1].toString() : null;
-                Long count = row[2] != null ? ((Number) row[2]).longValue() : 0L;
-
+                String selfQq = row[0] != null ? row[0].toString() : "";
+                Long count = row[1] != null ? ((Number) row[1]).longValue() : 0L;
+                if (selfQq.isBlank()) {
+                    continue;
+                }
                 Map<String, Object> qqData = new HashMap<>();
-                qqData.put("qq", qq);
-                qqData.put("nickname", nickname != null ? nickname : qq);
+                qqData.put("qq", selfQq);
+                // 绑定账号没有昵称，显示成「账号 123456」比空白直观
+                qqData.put("nickname", "账号 " + selfQq);
                 qqData.put("messageCount", count);
                 ranking.add(qqData);
             }
