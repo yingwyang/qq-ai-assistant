@@ -906,6 +906,9 @@ export default {
     const astrbotApiKey = ref('');
     const llmModel = ref('');
     const llmModels = ref([]);
+    // 每个提供商「自己拉取到的」模型列表：注入 AstrBot 时必须只发自己那份，
+    // 否则保存 siliconflow 会把 opencodego 的模型也塞进去（之前就是这么串味的）
+    const providerModels = ref({});
     const showAstrbotKey = ref(false);
     const newModelName = ref('');
     const showCustomModel = ref(false);
@@ -1353,6 +1356,8 @@ export default {
         if (result.status === 'ok') {
           const newModels = result.models || [];
           llmModels.value = newModels;
+          // 记住「这个提供商自己拉到的」清单：注入 AstrBot 时只发这份
+          providerModels.value = { ...providerModels.value, [provider.name]: newModels };
           // 同步到聊天界面的下拉框（{id, label} 格式）
           const toModelObj = (fullId) => {
             if (!fullId) return null;
@@ -1475,7 +1480,8 @@ export default {
         try {
           const res = await userApi.injectProvider({
             provider: { id: provider.name, baseUrl: provider.baseUrl, apiKey: provider.apiKey },
-            models: Array.isArray(llmModels.value) ? llmModels.value : []
+            // 只注入「当前提供商自己拉到的」模型；没拉过就是空数组，避免把别的提供商的模型灌进来
+            models: Array.isArray(providerModels.value[provider.name]) ? providerModels.value[provider.name] : []
           });
           const data = res?.data || res;
           if (data && (data.id || data.sourceAction)) {
@@ -2418,6 +2424,7 @@ export default {
       astrbotApiKey,
       llmModel,
       llmModels,
+      providerModels,
       showAstrbotKey,
       showSettings,
       headerSubtitle,
@@ -2492,6 +2499,9 @@ export default {
       setAsCurrentModel,
       currentModel,
       currentModelLabel,
+      currentModelProvider,
+      modelGroups,
+      modelSelectionMissing,
       availableModels,
       modelLoading,
       modelError,
