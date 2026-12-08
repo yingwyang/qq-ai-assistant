@@ -571,7 +571,7 @@ export default {
 .inline-note { margin-top: 12px; padding: 9px 12px; border-radius: 6px; font-size: 12px; line-height: 1.6; color: var(--text-secondary, #666); background: var(--bg-tertiary, #f8f9fa); }
 
 /* 试算器 */
-.preview-card { border-left: 3px solid var(--accent-color, #3498db); }
+
 .preview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 1200px) { .preview-grid { grid-template-columns: 1fr; } }
 .preview-inputs { display: flex; flex-direction: column; gap: 10px; }

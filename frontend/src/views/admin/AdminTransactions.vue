@@ -494,12 +494,12 @@ export default {
 
 /* KPI */
 .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
-.kpi-card { padding: 14px 16px; border-radius: 10px; background: var(--card-bg, #fff); border: 1px solid var(--border-color, #e8e8e8); border-left: 3px solid #90a4ae; }
-.kpi-card.in { border-left-color: #4caf50; }
-.kpi-card.out { border-left-color: #f44336; }
-.kpi-card.net { border-left-color: #2196f3; }
-.kpi-card.points { border-left-color: #9c27b0; }
-.kpi-card.count { border-left-color: #ff9800; }
+.kpi-card { padding: 14px 16px; border-radius: 10px; background: var(--card-bg, #fff); border: 1px solid var(--border-color, #e8e8e8); }
+
+
+
+
+
 .kpi-label { font-size: 12px; color: var(--text-muted, #888); }
 .kpi-value { font-size: 22px; font-weight: 700; margin: 4px 0 2px; color: var(--text-primary, #333); font-variant-numeric: tabular-nums; }
 .kpi-value.up { color: #4caf50; }
