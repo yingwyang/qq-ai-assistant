@@ -673,7 +673,11 @@
           <Icon name="bot" :size="14" />
           <select v-model="currentModel" @change="onCurrentModelChange" :disabled="isLoading || modelLoading">
             <option value="">默认模型</option>
-            <option v-for="m in availableModels" :key="m.id" :value="m.id">{{ m.label }}</option>
+            <!-- 按提供商分组：列表里混着 siliconflow / deepseek / opencode 的模型时，
+                 不分组根本看不出用的是哪家，选错就是钱包和质量的差别 -->
+            <optgroup v-for="group in modelGroups" :key="group.key" :label="group.label">
+              <option v-for="m in group.models" :key="m.id" :value="m.id">{{ m.label }}</option>
+            </optgroup>
           </select>
           <span v-if="modelLoading" class="model-loading">加载中...</span>
           <Icon v-else-if="modelError" name="warning" :size="14" class="model-error" :title="modelError" />
@@ -682,7 +686,7 @@
           </button>
         </div>
         <div class="model-tip" v-if="currentModel">
-          当前会话使用：<b>{{ currentModelLabel }}</b>
+          当前会话使用：<b>{{ currentModelLabel }}</b><span v-if="currentModelProvider" class="model-provider-tag">{{ currentModelProvider }}</span>
         </div>
         <div class="model-tip model-empty-tip" v-else-if="!modelLoading && availableModels.length === 0">
           <span v-if="modelError">模型加载失败，请检查 AstrBot 或点击 <Icon name="refresh" :size="12" /> 重试</span>
@@ -921,6 +925,38 @@ export default {
         return parts[parts.length - 1];
       }
       return currentModel.value;
+    });
+
+    /** 当前模型的提供商标识（给「当前会话使用」加个来源，避免同名模型分不清） */
+    const currentModelProvider = computed(() => {
+      if (!currentModel.value) return '';
+      const found = availableModels.value.find(m => m.id === currentModel.value);
+      if (!found) return '';
+      return modelProviderKey(found);
+    });
+
+    /**
+     * 下拉框按提供商分组（原生 optgroup）。
+     * 之前是一长串扁平 option：GLM-4.5V、deepseek-flash、claude-sonnet-5-5……全混在一起，
+     * 用户没法判断哪个属于哪家。分组键沿用设置面板里的 modelProviderKey（provider 字段，
+     * 缺失时取完整 id 的第一段），组按模型数降序，组内按显示名排序。
+     */
+    const modelGroups = computed(() => {
+      const groups = new Map();
+      for (const m of availableModels.value) {
+        const key = modelProviderKey(m);
+        if (!groups.has(key)) {
+          groups.set(key, { key, label: key, models: [] });
+        }
+        groups.get(key).models.push(m);
+      }
+      const list = [...groups.values()];
+      list.sort((a, b) => b.models.length - a.models.length || a.key.localeCompare(b.key));
+      for (const group of list) {
+        group.models.sort((a, b) => String(a.label).localeCompare(String(b.label)));
+        group.label = `${group.key}（${group.models.length}）`;
+      }
+      return list;
     });
 
     // 设置弹窗
@@ -4383,6 +4419,18 @@ export default {
 
 .model-tip b {
   font-weight: 600;
+}
+
+/* 模型来源标签：与模型名并排，避免「同名模型分不清哪家」 */
+.model-provider-tag {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 16px;
+  color: #4f46e5;
+  background: rgba(79, 70, 229, 0.12);
+  border: 1px solid rgba(79, 70, 229, 0.25);
 }
 
 .input-wrapper.is-drop-target {
