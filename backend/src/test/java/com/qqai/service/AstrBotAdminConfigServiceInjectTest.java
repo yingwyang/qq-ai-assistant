@@ -79,6 +79,8 @@ class AstrBotAdminConfigServiceInjectTest {
         assertEquals(2, providerPosts.size());
         assertEquals("opencode", providerPosts.get(0).get("provider_source_id"));
         assertEquals("opencode/qwen3-coder", providerPosts.get(0).get("id"));
+        assertEquals(List.of("text", "tool_use"), providerPosts.get(0).get("modalities"),
+                "新建模型必须声明模态，否则带图请求会回退到别的来源");
     }
 
     @Test

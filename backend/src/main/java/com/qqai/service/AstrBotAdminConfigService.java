@@ -347,6 +347,9 @@ public class AstrBotAdminConfigService {
                 create.put("sourceId", id);
                 create.put("model", model);
                 create.put("enable", true);
+                // 不声明模态时 AstrBot 视为「只能文本」，带图请求会回退到别的来源
+                // （2026-12-08 实测：Go 模型缺 modalities → 回退到 key 已失效的 deepseek → 401）
+                create.put("modalities", List.of("text", "tool_use"));
                 createProvider(create);
                 existing.add(providerId);
                 added.add(model);

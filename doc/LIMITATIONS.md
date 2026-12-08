@@ -166,3 +166,9 @@
   `custom_headers: {x-opencode-session: qqai-astrbot, User-Agent: qqai-astrbot/1.0}`（用户自配的同名字段不覆盖）。
 - Base URL 校验放行**本机回环**（Ollama / LM Studio / vLLM 常见用法，AstrBot 就在本机）；
   内网段、链路本地（含 169.254.169.254）与非 http(s) 仍然拒绝。
+
+- **模态声明**：AstrBot 按 `modalities` 决定谁能接图；缺省等于「只能文本」，带图会回退到别家
+  （本会话就因此回退到 key 失效的 deepseek → `401 Token is invalid`）。`injectProvider` 新建模型默认写
+  `modalities: [text, tool_use]`；多模态模型（如 `gemini-4-argon`）需手动补 `image/audio`。
+- **失效 key 的来源要禁用**：`deepseek` 的 key 报 401 后仍会参与回退，最省事的做法是先 `enable=false`，
+  换到有效 key 再打开，否则「文字正常、发图 401」这种间歇性故障很难定位。
