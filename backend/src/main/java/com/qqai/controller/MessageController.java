@@ -306,8 +306,14 @@ public class MessageController {
         }
 
         int fetch = Math.min(Math.max(size, 1), 200);
-        // 默认不跑 COUNT：多取 1 条判断 hasMore，大表翻页不再线性扫描计数
-        Pageable pageable = PageRequest.of(page, withTotal ? fetch : fetch + 1);
+        if (page < 0) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(400, "page 不能为负"));
+        }
+        // 偏移量与 LIMIT 必须分开：默认多取 1 条判断 hasMore，若写成 PageRequest.of(page, fetch + 1)，
+        // 偏移量会变成 page*(fetch+1)，每翻一页整体后移一行（实测 680 条的群走 14 页只拿到 667 条）。
+        Pageable pageable = new com.qqai.common.OffsetLimitPageable((long) page * fetch,
+                withTotal ? fetch : fetch + 1);
         List<Message> messages;
         Long total = null;
         if (officialAccess) {
@@ -700,6 +706,20 @@ public class MessageController {
         } else if (path.startsWith("/uploads/")) {
             if (path.startsWith("/uploads/avatars/")) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            }
+            // 与 MediaAccessFilter 对齐：/uploads/tts/<uid>/ 只有生成者本人可取，
+            // archive / outbound / chat-tmp 等服务端中间产物只有管理员可取。
+            // 此前这里只校验「已登录」，任意用户能拉别人的合成语音与中间产物。
+            if (!securityHelper.isAdmin()) {
+                if (path.startsWith("/uploads/tts/")) {
+                    String[] parts = path.split("/");
+                    String owner = parts.length > 3 ? parts[3] : null;
+                    if (!String.valueOf(currentUserId).equals(owner)) {
+                        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+                    }
+                } else {
+                    return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+                }
             }
             file = new File("." + path);
         } else {
