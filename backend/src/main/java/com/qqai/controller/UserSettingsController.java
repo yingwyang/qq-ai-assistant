@@ -27,6 +27,9 @@ public class UserSettingsController {
     private UserSettingsService userSettingsService;
 
     @Autowired
+    private com.qqai.service.AstrBotAdminConfigService adminConfigService;
+
+    @Autowired
     private org.springframework.web.client.RestTemplate restTemplate;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -309,6 +312,103 @@ public class UserSettingsController {
             error.put("message", e.getMessage());
             return ResponseEntity.ok(error);
         }
+    }
+
+    /**
+     * 把聊天面板里配置的提供商注入 AstrBot（provider_sources + 可选模型）。
+     *
+     * <p>用户反馈（2026-12-08）：在「AstrBot 设置 → 提供商」里新增 opencode 之后，AstrBot 配置页
+     * 与模型列表里都没有它——因为面板只把 providers 存进 user_settings，仅供「从提供商拉模型」。
+     * 这里补上真正的注入：前端保存设置后再调本接口，AstrBot 侧热重载后模型可被选择。</p>
+     *
+     * <p>掩码 key（含 ****）只更新 Base URL；首次注入必须给完整 key。</p>
+     */
+    @PostMapping("/providers/inject")
+    public ResponseEntity<?> injectProvider(@RequestBody Map<String, Object> body) {
+        ObjectNode result = objectMapper.createObjectNode();
+        String userId = resolveUserId(null);
+        if ("default".equals(userId)) {
+            result.put("status", "error");
+            result.put("message", "未登录");
+            return ResponseEntity.status(401).body(result);
+        }
+        try {
+            Object raw = body.get("provider");
+            if (!(raw instanceof Map<?, ?> provider)) {
+                throw new com.qqai.exception.BizException(400, "缺少 provider");
+            }
+            String id = firstNonBlank(provider.get("id"), provider.get("name"));
+            String baseUrl = firstNonBlank(provider.get("baseUrl"), provider.get("base_url"));
+            String apiKey = firstNonBlank(provider.get("apiKey"), provider.get("key"));
+            // 面板回传的 apiKey 是掩码（sk-4****100e）：这里用库里保存的真实 key 兜底，
+            // 否则用户「已经填过 key」的提供商第二次保存就再也注入不进去了。
+            if (apiKey == null || apiKey.isBlank() || apiKey.contains("****") || apiKey.contains("…")) {
+                String storedKey = storedProviderKey(userId, id);
+                if (storedKey != null && !storedKey.isBlank()) {
+                    apiKey = storedKey;
+                }
+            }
+            List<String> models = new ArrayList<>();
+            Object modelsRaw = body.get("models");
+            if (modelsRaw instanceof List<?> list) {
+                for (Object item : list) {
+                    if (item != null) {
+                        models.add(String.valueOf(item));
+                    }
+                }
+            }
+
+            Map<String, Object> data = adminConfigService.injectProvider(id, baseUrl, apiKey, models);
+            log.info("用户 {} 注入提供商到 AstrBot: {} -> {}", userId, id, data);
+            result.put("status", "ok");
+            result.putPOJO("data", data);
+            return ResponseEntity.ok(result);
+        }
+        catch (com.qqai.exception.BizException e) {
+            result.put("status", "error");
+            result.put("message", e.getMessage());
+            return ResponseEntity.ok(result);
+        }
+        catch (Exception e) {
+            log.warn("注入提供商失败: {}", e.toString());
+            result.put("status", "error");
+            result.put("message", "注入失败：" + e.getClass().getSimpleName());
+            return ResponseEntity.ok(result);
+        }
+    }
+
+    private static String firstNonBlank(Object... values) {
+        if (values == null) return null;
+        for (Object v : values) {
+            if (v != null) {
+                String s = String.valueOf(v).trim();
+                if (!s.isEmpty()) return s;
+            }
+        }
+        return null;
+    }
+
+    /** 从该用户已保存的设置里取某个提供商的真实 key（GET 只回掩码）。 */
+    private String storedProviderKey(String userId, String providerName) {
+        if (providerName == null || providerName.isBlank()) {
+            return null;
+        }
+        try {
+            Optional<UserSettings> settings = userSettingsService.findByUserId(userId);
+            if (settings.isEmpty()) {
+                return null;
+            }
+            for (Map<String, Object> p : parseProviders(settings.get().getProviders())) {
+                String name = firstNonBlank(p.get("name"), p.get("id"));
+                if (name != null && name.equalsIgnoreCase(providerName)) {
+                    Object key = p.get("apiKey");
+                    return key == null ? null : String.valueOf(key);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("读取用户 {} 已存提供商 key 失败: {}", userId, e.toString());
+        }
+        return null;
     }
 
     private List<String> parseModels(String modelsJson) {

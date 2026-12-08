@@ -410,6 +410,10 @@
                     <span class="form-hint">自定义 API 端点 URL</span>
                     <input v-model="currentProvider.baseUrl" type="text" class="form-input" placeholder="输入 API 地址，例如 https://api.openai.com/v1">
                   </div>
+                  <p class="model-source-note">
+                    点「保存配置」会把这个提供商同步进 AstrBot（provider_sources），并把已拉取的模型登记为可选模型；
+                    之后点「从 AstrBot 刷新」即可在模型列表里选到它们。
+                  </p>
 
                 </div>
 
@@ -1394,6 +1398,30 @@ export default {
       } catch (error) {
         logger.error('保存用户设置到后端失败:', error);
         showToast('设置保存失败', 'error');
+      }
+
+      // 再把「当前提供商」真正注入 AstrBot：此前只写 user_settings，AstrBot 的模型列表里永远没有它，
+      // 选了也用不上（AstrBot 找不到 provider 来源）。失败不影响本地设置，只提示原因。
+      if (provider && provider.baseUrl) {
+        try {
+          const res = await userApi.injectProvider({
+            provider: { id: provider.name, baseUrl: provider.baseUrl, apiKey: provider.apiKey },
+            models: Array.isArray(llmModels.value) ? llmModels.value : []
+          });
+          const data = res?.data || res;
+          if (data && (data.id || data.sourceAction)) {
+            const added = Array.isArray(data.modelsAdded) ? data.modelsAdded.length : 0;
+            const skipped = Array.isArray(data.modelsSkipped) ? data.modelsSkipped.length : 0;
+            showToast(`已注入 AstrBot：${data.id}（${data.sourceAction}），新增模型 ${added} 个`
+              + (skipped ? `，已存在 ${skipped} 个` : ''), 'success');
+            await loadAvailableModels();
+          } else {
+            showToast('注入 AstrBot 失败：' + (res?.message || '未知原因'), 'error');
+          }
+        } catch (injectError) {
+          logger.warn('注入提供商到 AstrBot 失败:', injectError);
+          showToast('注入 AstrBot 失败：' + (injectError.message || injectError), 'error');
+        }
       }
 
       showSettings.value = false;

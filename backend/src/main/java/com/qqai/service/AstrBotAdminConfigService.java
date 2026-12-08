@@ -243,6 +243,152 @@ public class AstrBotAdminConfigService {
         call(HttpMethod.PATCH, "/api/v1/providers/" + encodePath(id) + "/enabled", payload);
     }
 
+    /**
+     * 把「聊天面板里用户自己加的提供商」注入 AstrBot（provider_sources + 可选 provider[]）。
+     *
+     * <p>背景（2026-12-08 用户反馈）：面板的提供商只存进 {@code user_settings.providers}，
+     * 只用于「从提供商拉取模型」，从没写进 AstrBot；于是 AstrBot 的模型列表里永远没有它，
+     * 选了也用不上（adapter 下发 selected_provider 时 AstrBot 找不到来源）。</p>
+     *
+     * <p>规则：id 由名称 slug 化（小写、非字母数字转 '-'）；已存在则更新 base/key（掩码 key 不写）；
+     * 不存在时必须有完整 key，否则拒绝——不往 AstrBot 里塞一个空 key 的坏来源。
+     * models 可选：按 {@code <sourceId>/<model>} 建模型条目，已存在的跳过。</p>
+     *
+     * @return 结构化结果给前端展示（新建/更新/新增模型数）
+     */
+    public Map<String, Object> injectProvider(String rawId, String apiBase, String apiKey, List<String> models) {
+        String id = normalizeSourceId(rawId);
+        if (id.isEmpty()) {
+            throw new BizException(400, "提供商 ID 不能为空（建议用全小写英文，如 opencode）");
+        }
+        if (apiBase == null || apiBase.isBlank()) {
+            throw new BizException(400, "Base URL 不能为空");
+        }
+        assertPublicHttpUrl(apiBase);
+
+        boolean maskedKey = apiKey != null && (apiKey.contains("****") || apiKey.contains("…"));
+        JsonNode sources = listProviderSources();
+        boolean sourceExists = false;
+        for (JsonNode node : sources) {
+            if (id.equals(node.path("id").asText())) {
+                sourceExists = true;
+                break;
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("id", id);
+        if (sourceExists) {
+            Map<String, Object> update = new LinkedHashMap<>();
+            update.put("id", id);
+            update.put("apiBase", apiBase);
+            if (!maskedKey) {
+                update.put("apiKey", apiKey);
+            }
+            updateSource(update);
+            result.put("sourceAction", maskedKey ? "updated(base only, key kept)" : "updated");
+        }
+        else {
+            if (apiKey == null || apiKey.isBlank() || maskedKey) {
+                throw new BizException(400, "首次注入需要填写完整的 API Key（当前是掩码值）");
+            }
+            Map<String, Object> create = new LinkedHashMap<>();
+            create.put("id", id);
+            create.put("type", "openai_chat_completion");
+            create.put("apiBase", apiBase);
+            create.put("apiKey", apiKey);
+            create.put("enable", true);
+            createSource(create);
+            result.put("sourceAction", "created");
+        }
+
+        JsonNode providers = listProviders();
+        java.util.Set<String> existing = new java.util.HashSet<>();
+        for (JsonNode node : providers) {
+            existing.add(node.path("id").asText());
+        }
+        List<String> added = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
+        if (models != null) {
+            for (String rawModel : models) {
+                String model = normalizeModel(rawModel, id);
+                if (model.isEmpty()) {
+                    continue;
+                }
+                String providerId = id + "/" + model;
+                if (existing.contains(providerId)) {
+                    skipped.add(model);
+                    continue;
+                }
+                Map<String, Object> create = new LinkedHashMap<>();
+                create.put("sourceId", id);
+                create.put("model", model);
+                create.put("enable", true);
+                createProvider(create);
+                existing.add(providerId);
+                added.add(model);
+                if (added.size() >= 50) {
+                    break;   // 防止一次把几百个模型灌进去
+                }
+            }
+        }
+        result.put("modelsAdded", added);
+        result.put("modelsSkipped", skipped);
+        result.put("modelsTotal", existing.size());
+        return result;
+    }
+
+    /** 提供商 id 归一化：AstrBot 的 provider id 参与 URL（`/providers/<id>/enabled`），必须可寻址。 */
+    static String normalizeSourceId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String id = raw.trim().toLowerCase().replaceAll("[^a-z0-9._-]+", "-");
+        id = id.replaceAll("^-+", "").replaceAll("-+$", "");
+        return id.length() > 40 ? id.substring(0, 40) : id;
+    }
+
+    private static String normalizeModel(String rawModel, String sourceId) {
+        if (rawModel == null) {
+            return "";
+        }
+        String model = rawModel.trim();
+        if (model.startsWith(sourceId + "/")) {
+            model = model.substring(sourceId.length() + 1);
+        }
+        return model.length() > 120 ? "" : model;
+    }
+
+    /** 出站地址校验：只允许公网 http/https，挡掉回环/内网（与「从提供商拉模型」同口径）。 */
+    private static void assertPublicHttpUrl(String url) {
+        java.net.URI uri;
+        try {
+            uri = java.net.URI.create(url.trim());
+        }
+        catch (Exception e) {
+            throw new BizException(400, "Base URL 不是合法 URL");
+        }
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+        if (!scheme.equals("http") && !scheme.equals("https")) {
+            throw new BizException(400, "Base URL 只允许 http/https");
+        }
+        String host = uri.getHost();
+        if (host == null || host.isBlank()) {
+            throw new BizException(400, "Base URL 缺少主机名");
+        }
+        try {
+            for (java.net.InetAddress addr : java.net.InetAddress.getAllByName(host)) {
+                if (addr.isLoopbackAddress() || addr.isSiteLocalAddress() || addr.isLinkLocalAddress()
+                        || addr.isAnyLocalAddress()) {
+                    throw new BizException(400, "Base URL 不允许指向内网/回环地址");
+                }
+            }
+        }
+        catch (java.net.UnknownHostException e) {
+            throw new BizException(400, "Base URL 主机名无法解析");
+        }
+    }
+
     /** 删除模型 */
     public void deleteProvider(String id) {
         if (id == null || id.isBlank()) throw new BizException(400, "模型 ID 不能为空");
@@ -401,6 +547,12 @@ public class AstrBotAdminConfigService {
 
     private JsonNode fetchProviderSource(String id) {
         JsonNode data = call(HttpMethod.GET, "/api/v1/provider-sources/by-id?source_id=" + encode(id), null).path("data");
+        // AstrBot 返回 {"provider_source": {...}}：取内层，否则 updateSource 会把整个包装对象当配置回写，
+        // 结果 provider_sources 里出现嵌套的 provider_source 字段（实测 PUT 直接 500、记录被写坏）。
+        JsonNode source = data.path("provider_source");
+        if (source.isObject()) {
+            return source;
+        }
         if (!data.isObject()) throw new BizException(404, "提供商不存在：" + id);
         return data;
     }

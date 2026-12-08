@@ -603,6 +603,11 @@ export const userApi = {
     method: 'POST',
     body: JSON.stringify(params),
   }),
+  // 把面板里的提供商真正写进 AstrBot（provider_sources + 可选模型），否则模型列表里永远没有它
+  injectProvider: (payload) => request('/user/providers/inject', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }),
   getProfile: () => request('/user/profile'),
   updateProfile: (params) => request('/user/profile', {
     method: 'PUT',
