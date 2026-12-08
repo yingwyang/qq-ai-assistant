@@ -184,22 +184,22 @@ export function useAdminCreditsRule({ showSystemMsg } = {}) {
   const snapshot = ref('');
 
   const planMeta = [
-    { key: 'LITE', name: '直购积分·2000', tier: 'LITE', priceField: 'planLitePrice', creditField: 'planLiteCredit', color: '#4caf50' },
-    { key: 'PRO', name: '直购积分·4000', tier: 'PRO', priceField: 'planProPrice', creditField: 'planProCredit', color: '#2196f3' },
-    { key: 'PROPLUS', name: '直购积分·12000', tier: 'PROPLUS', priceField: 'planProPlusPrice', creditField: 'planProPlusCredit', color: '#9c27b0' },
-    { key: 'ULTRA', name: '直购积分·40000', tier: 'ULTRA', priceField: 'planUltraPrice', creditField: 'planUltraCredit', color: '#ff9800' },
-    { key: 'MEGA', name: '直购积分·100000', tier: 'MEGA', priceField: 'planMegaPrice', creditField: 'planMegaCredit', color: '#e91e63' },
+    { key: 'LITE', name: '直购积分·2000', tier: 'LITE', priceField: 'planLitePrice', creditField: 'planLiteCredit' },
+    { key: 'PRO', name: '直购积分·4000', tier: 'PRO', priceField: 'planProPrice', creditField: 'planProCredit' },
+    { key: 'PROPLUS', name: '直购积分·12000', tier: 'PROPLUS', priceField: 'planProPlusPrice', creditField: 'planProPlusCredit' },
+    { key: 'ULTRA', name: '直购积分·40000', tier: 'ULTRA', priceField: 'planUltraPrice', creditField: 'planUltraCredit' },
+    { key: 'MEGA', name: '直购积分·100000', tier: 'MEGA', priceField: 'planMegaPrice', creditField: 'planMegaCredit' },
   ];
 
   /** 会员月卡：价格 / 赠送积分 / 每日签到加成（双持 = 两张卡相加） */
   const cardMeta = [
     {
-      key: 'SMALL_MONTH_CARD', name: '小月卡', tier: 'SMALL_MONTH_CARD', color: '#ffb300',
+      key: 'SMALL_MONTH_CARD', name: '小月卡', tier: 'SMALL_MONTH_CARD',
       priceField: 'planSmallMonthCardPrice', creditField: 'planSmallMonthCardCredit',
       bonusField: 'planSmallMonthCardDailyBonus', discountField: 'smallMonthCardDiscount',
     },
     {
-      key: 'LARGE_MONTH_CARD', name: '大月卡', tier: 'LARGE_MONTH_CARD', color: '#fb8c00',
+      key: 'LARGE_MONTH_CARD', name: '大月卡', tier: 'LARGE_MONTH_CARD',
       priceField: 'planLargeMonthCardPrice', creditField: 'planLargeMonthCardCredit',
       bonusField: 'planLargeMonthCardDailyBonus', discountField: 'largeMonthCardDiscount',
     },

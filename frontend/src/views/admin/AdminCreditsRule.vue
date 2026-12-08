@@ -196,7 +196,7 @@
             <span class="section-desc">客户端订阅页「直购积分」分组：按档购买，立即到账（名称按积分数展示）</span>
           </div>
           <div class="plans-grid">
-            <div v-for="plan in planMeta" :key="plan.key" class="plan-card" :style="{ borderTopColor: plan.color }">
+            <div v-for="plan in planMeta" :key="plan.key" class="plan-card">
               <div class="plan-name">{{ plan.name }}</div>
               <div class="plan-row">
                 <label>价格（元）</label>
@@ -220,7 +220,7 @@
             <span class="section-desc">客户端订阅页「会员月卡」分组：{{ form.planDurationDays }} 天权益，每日签到额外发积分</span>
           </div>
           <div class="plans-grid">
-            <div v-for="card in cardMeta" :key="card.key" class="plan-card" :style="{ borderTopColor: card.color }">
+            <div v-for="card in cardMeta" :key="card.key" class="plan-card">
               <div class="plan-name">{{ card.name }}</div>
               <div class="plan-row">
                 <label>价格（元）</label>
@@ -348,7 +348,7 @@
                   <li>档位 ×{{ ttsPreview.tierDiscount }}，阶梯 ×{{ ttsPreview.tiered }}</li>
                 </ul>
               </div>
-              <div class="result-card cash">
+              <div class="result-card">
                 <div class="result-title">折算成现金（模拟账）</div>
                 <div class="result-cost">¥{{ (chatPreview.cost * cashPerCredit).toFixed(2) }}</div>
                 <ul class="result-detail">
@@ -556,12 +556,12 @@ export default {
 
 /* 套餐 */
 .plans-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
-.plan-card { padding: 12px; border-radius: 8px; background: var(--bg-tertiary, #fafbfc); border: 1px solid var(--border-color, #e8e8e8); border-top: 3px solid #90a4ae; display: flex; flex-direction: column; gap: 8px; }
+.plan-card { padding: 12px; border-radius: 8px; background: var(--bg-tertiary, #fafbfc); border: 1px solid var(--border-color, #e8e8e8); display: flex; flex-direction: column; gap: 8px; }
 .plan-name { font-size: 13px; font-weight: 600; color: var(--text-primary, #333); }
 .plan-row { display: flex; flex-direction: column; gap: 4px; }
 .plan-row label { font-size: 12px; color: var(--text-secondary, #666); }
 .plan-meta { font-size: 11px; color: var(--text-muted, #999); }
-.combo-card { border-top-color: #607d8b; background: var(--card-bg, #fff); }
+.combo-card { background: var(--card-bg, #fff); }
 .combo-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12px; }
 .combo-label { color: var(--text-secondary, #666); min-width: 84px; }
 .combo-line strong { font-size: 15px; color: var(--accent-color, #3498db); font-variant-numeric: tabular-nums; }
@@ -582,7 +582,7 @@ export default {
 .preview-results { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 700px) { .preview-results { grid-template-columns: 1fr; } }
 .result-card { padding: 12px; border-radius: 8px; background: var(--bg-tertiary, #f8f9fa); border: 1px solid var(--border-color, #e8e8e8); }
-.result-card.cash { border-color: rgba(46, 204, 113, .4); }
+
 .result-title { font-size: 12px; color: var(--text-secondary, #666); }
 .result-cost { font-size: 22px; font-weight: 700; color: var(--accent-color, #3498db); margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
 .result-cost .unit { font-size: 12px; font-weight: 400; color: var(--text-muted, #999); }
