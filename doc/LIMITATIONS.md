@@ -5,6 +5,13 @@
 
 ## 〇、2026-11-24 / 11-25 已修复
 
+**2026-12-08 缺陷排查修复（commit `1c89cd6`）**
+
+- **`/group/{id}/paged` 分页吞行（已修）**：默认分支为了「多取 1 条判断 hasMore」把 `PageRequest` 写成 `of(page, size+1)`，偏移量变成 `page*(size+1)`，每翻一页整体后移一行。实测 680 条的群走 14 页只拿到 667 条，且从第 2 页起逐页与库不一致。改法：新增 `common/OffsetLimitPageable`（偏移量与 LIMIT 解耦，`offset=page*size`、`limit=size+1`），复验 680/680 逐页匹配；`page<0` 显式 400。回归测试 `MessageControllerPagedOffsetTest`(3) + `OffsetLimitPageableTest`(4)。
+- **`/api/messages/download` 的 `/uploads/**` 越权（已修）**：该分支只校验「已登录」，`/uploads/tts/<他人的 uid>/cache/*.wav` 与 `archive/outbound/chat-tmp` 等中间产物任意用户可下载（实测 uid25 读 uid3 的合成语音返回 200，而静态 `/uploads/**` 走 `MediaAccessFilter` 是 403）。改法：下载端点按 `MediaAccessFilter` 口径收紧——`/uploads/tts/<uid>/` 仅本人、其余 `/uploads/**` 仅 ADMIN、头像仍 403。回归测试 `MessageControllerDownloadAclTest`(5)。
+- **同时核对通过的项**：401/403 边界（未登录、过期 tv、他人群）、群 ACL 一致性（`members/unread/read/since/summarize` 对外群均 403）、登录限流（5 次后 429）、路径穿越（`..`/URL 编码/绝对路径均 400）、`search` 的 `%` `_` 已转义。
+- **仍未修（已记录）**：`JwtAuthenticationFilter` 直接信任 token 里的 `role` 声明（改角色会 bump `token_version` 使旧 token 失效，因此实际风险有限；更稳的做法是让 `AuthSnapshot` 带回 DB role 并覆盖声明）；`getFileInfo` 用 `catch (Exception)` 一律 404，会掩盖 500。
+
 **渠道能力补齐（11-25）**
 
 - **撤回同步**：`notice.group_recall` → `messages.recalled/recalled_at` 软标记 → WS `message_recalled`，前端显示「该消息已被撤回」；NapCat / SnowLuma 实测，官方无此事件。
