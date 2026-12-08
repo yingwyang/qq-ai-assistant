@@ -102,7 +102,7 @@
         <div class="stat-icon amber"><Icon name="sparkles" :size="28" /></div>
         <div class="stat-info">
           <div class="stat-value">{{ stats.totalAiMessages || 0 }}</div>
-          <div class="stat-label">AI消息总数</div>
+          <div class="stat-label">AI 消息总数</div>
           <div class="stat-today">近 7 天 {{ stats.weekAiMessages || 0 }}</div>
         </div>
       </div>
@@ -118,7 +118,7 @@
             <div class="disk-bar-fill" :style="{ width: diskUsage.usagePercent + '%' }"></div>
           </div>
           <div class="disk-bar-label">
-            <span>已用 {{ diskUsage.usedSpaceFormatted }}</span>
+            <span>整盘已用 {{ diskUsage.usedSpaceFormatted }}</span>
             <span>总计 {{ diskUsage.totalSpaceFormatted }}</span>
           </div>
         </div>

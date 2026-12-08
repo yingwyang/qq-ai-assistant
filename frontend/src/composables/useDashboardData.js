@@ -227,10 +227,8 @@ export function useDashboardData() {
         barWidth: '60%',
         itemStyle: {
           borderRadius: [0, 4, 4, 0],
-          color: (params) => {
-            const colors = chartColors.ranking;
-            return colors[params.dataIndex % colors.length];
-          }
+          // 排名已经由长度表达，再用彩虹色只会制造噪声：统一用主题色
+          color: chartColors.primary
         },
         label: {
           show: true,
@@ -361,6 +359,7 @@ export function useDashboardData() {
       name: item.type,
       value: item.count
     }));
+    const total = data.reduce((sum, item) => sum + (Number(item.value) || 0), 0) || 1;
     return {
       tooltip: {
         trigger: 'item',
@@ -406,6 +405,9 @@ export function useDashboardData() {
         },
         data: data.map(item => ({
           ...item,
+          // 小于 1% 的切片（语音 0.07%、文件 0.03% 这种）不画外标签，
+          // 否则标签和引导线会挤成一团；图例里仍然能看到它们。
+          label: { show: (Number(item.value) / total) >= 0.01 },
           itemStyle: { color: chartColors.messageTypes[item.name] || chartColors.primary }
         })),
         emphasis: {

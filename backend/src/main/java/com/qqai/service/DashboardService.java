@@ -224,7 +224,7 @@ public class DashboardService {
         boolean ranged = normalizeDaysOrZero(days) > 0;
         if (ranged) {
             recentGroups = messageRepository.findGroupRankingBetween(
-                    rangeStart(days), rangeEnd(), org.springframework.data.domain.PageRequest.of(0, 10));
+                    rangeStart(days), rangeEnd(), org.springframework.data.domain.PageRequest.of(0, 5));
         } else {
             recentGroups = messageRepository.findRecentGroups();
         }
@@ -269,8 +269,8 @@ public class DashboardService {
             return Long.compare(countB != null ? countB : 0, countA != null ? countA : 0);
         });
 
-        if (ranking.size() > 10) {
-            return ranking.subList(0, 10);
+        if (ranking.size() > 5) {
+            return ranking.subList(0, 5);
         }
         return ranking;
     }
@@ -299,7 +299,7 @@ public class DashboardService {
         try {
             List<Object[]> results = normalizeDaysOrZero(days) > 0
                     ? messageRepository.findTopQQBetween(rangeStart(days), rangeEnd(),
-                            org.springframework.data.domain.PageRequest.of(0, 10))
+                            org.springframework.data.domain.PageRequest.of(0, 5))
                     : messageRepository.findTopQQByMessageCount();
             for (Object[] row : results) {
                 String qq = row[0] != null ? row[0].toString() : "";
@@ -314,6 +314,9 @@ public class DashboardService {
             }
         } catch (Exception e) {
             // ignore
+        }
+        if (ranking.size() > 5) {
+            return ranking.subList(0, 5);
         }
         return ranking;
     }
