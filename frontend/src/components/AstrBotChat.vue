@@ -673,6 +673,11 @@
           <Icon name="bot" :size="14" />
           <select v-model="currentModel" @change="onCurrentModelChange" :disabled="isLoading || modelLoading">
             <option value="">默认模型</option>
+            <!-- 选中的模型不在当前列表里（典型：旧版存的是裸模型名，注入来源后 AstrBot 的 id
+                 变成 opencodego/xxx）时，补一条占位 option，否则 select 会显示成空白小方块 -->
+            <option v-if="modelSelectionMissing" :value="currentModel">
+              {{ currentModelLabel }}（不在当前列表）
+            </option>
             <!-- 按提供商分组：列表里混着 siliconflow / deepseek / opencode 的模型时，
                  不分组根本看不出用的是哪家，选错就是钱包和质量的差别 -->
             <optgroup v-for="group in modelGroups" :key="group.key" :label="group.label">
@@ -688,7 +693,7 @@
         <div class="model-tip" v-if="currentModel">
           当前会话使用：<b>{{ currentModelLabel }}</b><span v-if="currentModelProvider" class="model-provider-tag">{{ currentModelProvider }}</span>
         </div>
-        <div class="model-tip model-empty-tip" v-else-if="!modelLoading && availableModels.length === 0">
+        <div class="model-tip model-empty-tip" v-if="!modelLoading && availableModels.length === 0">
           <span v-if="modelError">模型加载失败，请检查 AstrBot 或点击 <Icon name="refresh" :size="12" /> 重试</span>
           <span v-else>暂无可用模型，请在 AstrBot 中配置后刷新</span>
         </div>
@@ -934,6 +939,15 @@ export default {
       if (!found) return '';
       return modelProviderKey(found);
     });
+
+    /**
+     * 选中的模型是否不在当前列表里。
+     * 旧版本把裸模型名（deepseek-v4.1-flash-ultra-fast）存进 localStorage，
+     * 而 AstrBot 注入来源后 id 是 `opencodego/deepseek-v4.1-flash-ultra-fast`；
+     * 不补占位 option 的话 select 会渲染成空白（截图里那个小方块）。
+     */
+    const modelSelectionMissing = computed(() =>
+      !!currentModel.value && !availableModels.value.some(m => m.id === currentModel.value));
 
     /**
      * 下拉框按提供商分组（原生 optgroup）。
@@ -1182,6 +1196,21 @@ export default {
       return Array.from(set);
     };
 
+    /** 没有有效选择时的兜底：优先 llmModel（仍在列表里），否则第一个启用模型 */
+    const applyDefaultModel = (models) => {
+      const preferred = (llmModel.value && models.find(m => m.id === llmModel.value))
+        ? llmModel.value
+        : (models[0] ? models[0].id : '');
+      if (preferred && currentModel.value !== preferred) {
+        logger.info('模型回退:', currentModel.value || '(空', '→', preferred);
+        currentModel.value = preferred;
+        localStorage.setItem('astrbot_current_model', preferred);
+        if (currentConversationId.value) {
+          localStorage.setItem(`astrbot_current_model_${currentConversationId.value}`, preferred);
+        }
+      }
+    };
+
     // 从后端 /api/astrbot/models 获取模型列表（后端优先读 cmd_config.json）
     const loadAvailableModels = async () => {
       modelLoading.value = true;
@@ -1230,21 +1259,25 @@ export default {
             if (currentInList) {
               // 情况1：已恢复的模型在可用列表中 → 保持不变
               // 无需操作
-            } else {
-              // 情况2：没有恢复的选择，或恢复的模型已被禁用/删除
-              // → 优先用 llmModel（如果它还在列表中），否则取第一个启用模型
-              const preferred = (llmModel.value && astrbotModels.find(m => m.id === llmModel.value))
-                ? llmModel.value
-                : (astrbotModels[0] ? astrbotModels[0].id : '');
-              if (preferred && currentModel.value !== preferred) {
-                logger.info('模型回退:', currentModel.value || '(空', '→', preferred);
-                currentModel.value = preferred;
-                // 同步更新 localStorage，避免下次又恢复到已禁用的模型
-                localStorage.setItem('astrbot_current_model', preferred);
+            } else if (currentModel.value) {
+              // 情况2：只存了裸模型名（旧版 localStorage 的写法），而 AstrBot 注入来源后
+              // id 变成 `<source>/<model>` —— 先按后缀/显示名找回来，别直接换成"第一个模型"，
+              // 那会让用户明明选了 A 却悄悄开始用 B。
+              const suffixMatch = astrbotModels.find(m =>
+                m.id.endsWith('/' + currentModel.value) || m.label === currentModel.value);
+              if (suffixMatch) {
+                logger.info('模型 id 归一化:', currentModel.value, '→', suffixMatch.id);
+                currentModel.value = suffixMatch.id;
+                localStorage.setItem('astrbot_current_model', suffixMatch.id);
                 if (currentConversationId.value) {
-                  localStorage.setItem(`astrbot_current_model_${currentConversationId.value}`, preferred);
+                  localStorage.setItem(`astrbot_current_model_${currentConversationId.value}`, suffixMatch.id);
                 }
+              } else {
+                applyDefaultModel(astrbotModels);
               }
+            } else {
+              // 情况3：没有任何选择 → 用 llmModel 或第一个启用模型
+              applyDefaultModel(astrbotModels);
             }
           }
         } catch (e) {
@@ -4334,6 +4367,8 @@ export default {
 }
 
 .model-selector select {
+  /* 没有 option 时原生 select 会缩成一个箭头小方块（截图里那个）——给个下限宽度 */
+  min-width: 170px;
   padding: 5px 10px 5px 28px;
   border: 1px solid #cbd5e0;
   border-radius: 6px;
