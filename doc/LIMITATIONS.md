@@ -95,9 +95,12 @@
 - 单 active 机器人、单 WebSocket；`OfficialReplySequencer` 进程内。
 - 影响：网关掉线期间收不到任何群消息；多实例需改计数存储。
 
-### 10. AstrBot 是唯一 AI 通道
-- 影响：AstrBot 挂掉时聊天/摘要/分析全不可用，无降级到直连模型。
-- 缓解：`ChatProvider` 已有抽象，可加 OpenAI 兼容兜底实现。
+### 10. AstrBot 是默认 AI 通道（已加 OpenAI 兼容兜底，默认关闭）
+- 现状（2026-12-08）：`ChatProvider` 抽象之上加了装饰器 `FallbackChatProvider`（`@Primary`）+ 兜底实现 `OpenAiCompatChatProvider`。AstrBot **连不上/超时/5xx**，或返回 200 但正文是上游错误（`LLM 响应错误`、`All chat models failed`、`AuthenticationError`、`Insufficient Balance`、`Token is invalid`、`未找到指定的提供商`，可配 `ai.fallback.error-markers`）时，自动改打 `{ai.fallback.base-url}/chat/completions`。4xx（模型不在配置、参数错）**不兜底**，避免把配置问题伪装成可用。
+- 边界：兜底**没有**会话记忆、人格档案、视觉能力与工具循环；带图请求直接报 `AI_FALLBACK_TEXT_ONLY`。摘要/分析的「一次性会话 + 标题回写」仍依赖 AstrBot，兜底模式下不会产生 AstrBot 会话。
+- 默认 `ai.fallback.enabled=false`：没配 key 的部署不会悄悄换模型；关闭时行为与之前完全一致（AstrBot 的错误文本原样返回给用户）。
+- 复验：把 `astrbot.api-url` 指向 `127.0.0.1:1`（连接拒绝）→ 兜底应答；AstrBot 在线但供应商 402 → 同样兜底；同一请求在兜底关闭的实例上仍显示 AstrBot 原始错误。测试 `FallbackChatProviderTest`(10) + `OpenAiCompatChatProviderTest`(6)，其中一条用 JDK `HttpServer` 起本地 OpenAI 兼容端点跑通整条链。
+- 剩余风险：兜底模型与主模型答案质量/价格不同，用户只会在回复里看到内容变化（日志有 `兜底模型已应答 … tokens=`）；多个实例各自计数，没有全局「AstrBot 熔断」；兜底不参与积分计价（当前 `cost=0`，因为拿不到 AstrBot 的 token 计价口径，需按实际情况补）。
 
 ### 11. TTS 全局串行（正确性约束，不是锁粒度问题）
 - 位置：`service/GptSovitsService.java` 的 `ttsLock`。

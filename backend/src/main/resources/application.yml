@@ -291,6 +291,16 @@ ai:
     # 媒体事件抓包开关:true 时打印图片/视频事件的完整载荷(含聊天内容),仅排查媒体链路时临时开启
     # 媒体链路排查手册见 doc/MEDIA_TROUBLESHOOTING.md
     log-media-payload: ${APP_DEBUG_LOG_MEDIA_PAYLOAD:false}
+  # AstrBot 不可达时的兜底通道（OpenAI 兼容 /chat/completions）。
+  # 默认关闭：没配 key 的部署不应该悄悄换模型。开启后只在「连接拒绝/超时/AstrBot 5xx」时启用，
+  # 4xx（模型不存在、key 无效）仍原样报错；不提供会话记忆、人格与图片。
+  fallback:
+    enabled: ${AI_FALLBACK_ENABLED:false}
+    base-url: ${AI_FALLBACK_BASE_URL:}
+    api-key: ${AI_FALLBACK_API_KEY:}
+    model: ${AI_FALLBACK_MODEL:}
+    system-prompt: ${AI_FALLBACK_SYSTEM_PROMPT:}
+    timeout-ms: ${AI_FALLBACK_TIMEOUT_MS:60000}
 
 
 # 组件插件化描述符：启动命令/端口/探测/顺序，默认值与改造前一致
