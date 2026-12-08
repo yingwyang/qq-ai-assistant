@@ -139,15 +139,6 @@
         <v-chart v-else class="line-chart-echarts" :option="trendChartOption" autoresize />
       </div>
 
-      <div class="chart-card">
-        <h4>活跃群聊排行 TOP5（{{ rangeLabel }}）</h4>
-        <div v-if="errorOf('groupRanking')" class="chart-error">
-          加载失败：{{ errorOf('groupRanking') }}
-          <button class="btn-link" @click="retrySection('groupRanking')">重试</button>
-        </div>
-        <div v-else-if="groupRanking.length === 0" class="chart-empty">该区间暂无群聊消息</div>
-        <v-chart v-else class="ranking-chart" :option="groupRankingOption" autoresize />
-      </div>
 
       <div class="chart-card">
         <h4>接收消息的绑定 QQ 排行 TOP5（{{ rangeLabel }}）</h4>
@@ -158,17 +149,18 @@
         <div v-else-if="qqRanking.length === 0" class="chart-empty">该区间暂无发言记录</div>
         <v-chart v-else class="ranking-chart" :option="qqRankingOption" autoresize />
       </div>
+
+      <div class="chart-card">
+        <h4>消息类型分布（{{ rangeLabel }}）</h4>
+        <div v-if="errorOf('distribution')" class="chart-error">
+          加载失败：{{ errorOf('distribution') }}
+          <button class="btn-link" @click="retrySection('distribution')">重试</button>
+        </div>
+        <v-chart v-else class="pie-chart-echarts" :option="distributionChartOption" autoresize />
+      </div>
     </div>
 
-    <!-- 消息类型分布 -->
-    <div class="chart-card distribution-card">
-      <h4>消息类型分布（{{ rangeLabel }}）</h4>
-      <div v-if="errorOf('distribution')" class="chart-error">
-        加载失败：{{ errorOf('distribution') }}
-        <button class="btn-link" @click="retrySection('distribution')">重试</button>
-      </div>
-      <v-chart v-else class="pie-chart-echarts" :option="distributionChartOption" autoresize />
-    </div>
+
 
     <!-- 时段分布 + AI趋势 -->
     <div class="charts-row">
@@ -331,7 +323,7 @@ export default {
 .chart-card h4 { margin: 0 0 16px 0; font-size: 14px; color: var(--text-primary, #333); }
 .chart-large { grid-column: 1 / -1; }
 .line-chart-echarts { height: 280px; width: 100%; }
-.ranking-chart { height: 220px; width: 100%; }
+.ranking-chart { height: 320px; width: 100%; }
 .pie-chart-echarts { height: 320px; width: 100%; }
 .bar-chart-echarts { height: 240px; width: 100%; }
 .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }

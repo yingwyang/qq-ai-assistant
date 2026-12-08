@@ -101,7 +101,6 @@ export function useDashboardData() {
       await Promise.all([
         loadStats(),
         loadTrend(),
-        loadRanking(),
         loadQQRanking(),
         loadDiskUsage(),
         loadDistribution(),
@@ -375,19 +374,21 @@ export function useDashboardData() {
         }
       },
       legend: {
-        orient: 'vertical',
-        right: '5%',
-        top: 'center',
+        // 卡片变成半宽后，竖排图例把饼挤到左边、右侧一大片空白；
+        // 改成底部横排，饼居中
+        orient: 'horizontal',
+        left: 'center',
+        bottom: 0,
         itemWidth: 12,
         itemHeight: 12,
-        itemGap: 10,
+        itemGap: 12,
         textStyle: { color: '#666', fontSize: 12 },
         selectedMode: true
       },
       series: [{
         type: 'pie',
-        radius: ['45%', '72%'],
-        center: ['38%', '50%'],
+        radius: ['40%', '66%'],
+        center: ['50%', '46%'],
         avoidLabelOverlap: true,
         itemStyle: {
           borderRadius: 4,
