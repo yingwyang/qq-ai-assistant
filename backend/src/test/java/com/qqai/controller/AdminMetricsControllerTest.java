@@ -59,6 +59,24 @@ class AdminMetricsControllerTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void nonOkResultsCountAsErrors() {
+        // TTS 排队超时用 result=timeout，不能因为标签不叫 error 就当成成功
+        Timer.builder("qqai.tts.queue").tag("result", "ok")
+                .register(registry).record(10, java.util.concurrent.TimeUnit.MILLISECONDS);
+        Counter.builder("qqai.tts.queue.total").tag("result", "ok").register(registry).increment();
+        Timer.builder("qqai.tts.queue").tag("result", "timeout")
+                .register(registry).record(60000, java.util.concurrent.TimeUnit.MILLISECONDS);
+        Counter.builder("qqai.tts.queue.total").tag("result", "timeout").register(registry).increment();
+
+        Map<String, Object> body = (Map<String, Object>) controller.summary().getBody();
+        Map<String, Object> queue = (Map<String, Object>) ((Map<String, Object>) body.get("data")).get("ttsQueue");
+        assertEquals(2L, ((Number) queue.get("total")).longValue());
+        assertEquals(1L, ((Number) queue.get("error")).longValue());
+        assertEquals(50.0, ((Number) queue.get("successRate")).doubleValue(), 0.05);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void aggregatesAcrossChannels() {
         Timer.builder("qqai.reply.send").tag("result", "ok").tag("channel", "group")
                 .register(registry).record(50, java.util.concurrent.TimeUnit.MILLISECONDS);

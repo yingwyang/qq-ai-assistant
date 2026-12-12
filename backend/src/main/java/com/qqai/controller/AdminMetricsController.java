@@ -36,6 +36,8 @@ public class AdminMetricsController {
         data.put("ai", window("qqai.ai.chat", "qqai.ai.chat.total"));
         data.put("inbound", window("qqai.inbound", "qqai.inbound.total"));
         data.put("reply", window("qqai.reply.send", "qqai.reply.send.total"));
+        data.put("tts", window("qqai.tts.synthesize", "qqai.tts.synthesize.total"));
+        data.put("ttsQueue", window("qqai.tts.queue", "qqai.tts.queue.total"));
         data.put("uptimeSeconds", uptimeSeconds());
         return ResponseEntity.ok(Map.of("status", "ok", "data", data));
     }
@@ -46,15 +48,17 @@ public class AdminMetricsController {
      */
     private Map<String, Object> window(String timerName, String counterName) {
         long total = 0;
-        long error = 0;
+        long ok = 0;
         for (Counter c : registry.find(counterName).counters()) {
             double v = c.count();
             total += (long) v;
-            String result = c.getId().getTag("result");
-            if ("error".equals(result)) {
-                error += (long) v;
+            // result 不只 ok/error：TTS 排队超时用的是 timeout、其它链路以后可能有 skip。
+            // 统一口径：只有 result=ok 算成功，其余一律计入失败。
+            if ("ok".equals(c.getId().getTag("result"))) {
+                ok += (long) v;
             }
         }
+        long error = total - ok;
         double totalMs = 0;
         double maxMs = 0;
         for (Timer t : registry.find(timerName).timers()) {

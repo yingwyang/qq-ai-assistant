@@ -123,7 +123,8 @@
   可从用户截图里的 traceId 直接定位 application.log 对应行。
   `/actuator/prometheus` 允许本机回环免 token（`hasIpAddress('127.0.0.1')`），其它来源仍需 ADMIN。
 - 业务指标（2026-12-13 补）：`qqai.inbound` / `qqai.ai.chat` / `qqai.reply.send` 三条 Timer+Counter（tag：result、provider/channel），后台「组件控制」页顶部有「运行指标（进程启动以来）」卡，`GET /api/admin/metrics/summary` 返回成功率/平均/峰值。
-- 剩余：无告警规则、无 Grafana 面板、TTS 排队未埋点。
+- TTS（2026-12-13 补）：`qqai.tts.queue`（result=ok/timeout）与 `qqai.tts.synthesize`（result=ok/error），后台卡片第 4 列显示合成成功率与排队超时数。
+- 剩余：无告警规则、无 Grafana 面板。
 - 缓解：下一步用 Micrometer `Counter/Timer` 埋「收消息→入库→AI→回复」四段，并给 Prometheus 配告警。
 
 ## 四、官方通道能力缺口（P1）

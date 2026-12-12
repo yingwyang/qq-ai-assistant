@@ -41,6 +41,11 @@
           <span class="metric-value">{{ pct(metrics.reply.successRate) }}</span>
           <span class="metric-sub">发送 {{ metrics.reply.total || 0 }} · 失败 {{ metrics.reply.error || 0 }} · 平均 {{ metrics.reply.avgMs || 0 }}ms</span>
         </div>
+        <div class="metric">
+          <span class="metric-label">TTS 合成</span>
+          <span class="metric-value">{{ pct(metrics.tts.successRate) }}</span>
+          <span class="metric-sub">合成 {{ metrics.tts.total || 0 }} · 失败 {{ metrics.tts.error || 0 }} · 平均 {{ metrics.tts.avgMs || 0 }}ms · 排队超时 {{ metrics.ttsQueue.error || 0 }}</span>
+        </div>
       </div>
     </div>
 
@@ -239,13 +244,13 @@ export default {
     };
 
     // 业务指标摘要：进程启动以来累计（重启归零），30 秒刷一次就够
-    const metrics = ref({ ai: {}, inbound: {}, reply: {} });
+    const metrics = ref({ ai: {}, inbound: {}, reply: {}, tts: {}, ttsQueue: {} });
     const metricsLoading = ref(false);
     const loadMetrics = async () => {
       metricsLoading.value = true;
       try {
         const res = await adminApi.getMetricsSummary();
-        metrics.value = (res && res.data) || { ai: {}, inbound: {}, reply: {} };
+        metrics.value = (res && res.data) || { ai: {}, inbound: {}, reply: {}, tts: {}, ttsQueue: {} };
       } catch (e) {
         // 指标不可用不影响组件控制
       } finally {
@@ -321,7 +326,7 @@ export default {
 }
 .metrics-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .metrics-head h4 { margin: 0; font-size: 14px; color: var(--text-primary, #333); }
-.metrics-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.metrics-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .metric { display: flex; flex-direction: column; gap: 3px; }
 .metric-label { font-size: 12px; color: var(--text-muted, #999); }
 .metric-value { font-size: 20px; font-weight: 700; color: var(--text-primary, #333); font-variant-numeric: tabular-nums; }

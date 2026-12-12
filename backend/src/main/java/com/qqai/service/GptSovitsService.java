@@ -141,6 +141,10 @@ public class GptSovitsService {
     @Autowired
     private ProcessManager processManager;
 
+    /** 业务指标（TTS 排队/合成耗时）；单测手工 new 时为 null，埋点自动跳过 */
+    @Autowired(required = false)
+    private com.qqai.metrics.MetricsRecorder metrics;
+
     @Autowired
     private GptSovitsConfig gptSovitsConfig;
 
@@ -350,6 +354,9 @@ public class GptSovitsService {
             throw new IllegalStateException("TTS 端点繁忙（角色 " + targetChar + " @ " + ep.baseUrl
                     + " 排队超过 " + queueTimeoutMs + "ms），请稍后重试");
         }
+        com.qqai.metrics.MetricsRecorder m = this.metrics;
+        io.micrometer.core.instrument.Timer.Sample synthSample = m == null ? null : m.start();
+        String synthResult = "error";
         try {
             // 「跳过切换」是建立在本端点已加载该角色的内存记忆上的。记忆可能陈旧：
             // 实例在背后重启过（进程被 manual kill / 崩溃重启）就什么都没加载，而这里以为已加载。
@@ -359,7 +366,9 @@ public class GptSovitsService {
                 if (targetChar != null && !targetChar.isBlank() && !targetChar.equals(ep.loadedCharacter)) {
                     switchWeightsOn(ep, targetChar);
                 }
-                return generateVoiceLocked(text, userId, targetChar, ep);
+                String voice = generateVoiceLocked(text, userId, targetChar, ep);
+                synthResult = "ok";
+                return voice;
             } catch (Exception first) {
                 if (!skippedSwitch) {
                     throw first;
@@ -370,7 +379,9 @@ public class GptSovitsService {
                 ep.loadedCharacter = null;
                 try {
                     switchWeightsOn(ep, targetChar);
-                    return generateVoiceLocked(text, userId, targetChar, ep);
+                    String voice = generateVoiceLocked(text, userId, targetChar, ep);
+                synthResult = "ok";
+                return voice;
                 } catch (Exception second) {
                     second.addSuppressed(first);
                     throw second;
@@ -378,6 +389,9 @@ public class GptSovitsService {
             }
         } finally {
             ep.lock.unlock();
+            if (m != null) {
+                m.stop(synthSample, "qqai.tts.synthesize", synthResult);
+            }
         }
     }
 
@@ -413,8 +427,11 @@ public class GptSovitsService {
      * 超时就快速失败并保持队列不继续膨胀。</p>
      */
     private boolean awaitEndpoint(TtsEndpoint ep, String character) {
+        com.qqai.metrics.MetricsRecorder m = this.metrics;
+        io.micrometer.core.instrument.Timer.Sample sample = m == null ? null : m.start();
+        boolean acquired = false;
         try {
-            boolean acquired = ep.lock.tryLock(queueTimeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+            acquired = ep.lock.tryLock(queueTimeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
             if (!acquired) {
                 log.warn("TTS 端点排队超时: 角色={} @ {}（上限 {}ms）", character, ep.baseUrl, queueTimeoutMs);
             }
@@ -422,6 +439,11 @@ public class GptSovitsService {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("TTS 排队被中断: 角色=" + character + " @" + ep.baseUrl, e);
+        }
+        finally {
+            if (m != null) {
+                m.stop(sample, "qqai.tts.queue", acquired ? "ok" : "timeout");
+            }
         }
     }
 
