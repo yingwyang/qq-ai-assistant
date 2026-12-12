@@ -122,7 +122,8 @@
   每个请求带 `traceId`（响应头 `X-Trace-Id`，支持客户端透传，脏值丢弃），日志 pattern 含 `[%X{traceId:-}]`，
   可从用户截图里的 traceId 直接定位 application.log 对应行。
   `/actuator/prometheus` 允许本机回环免 token（`hasIpAddress('127.0.0.1')`），其它来源仍需 ADMIN。
-- 剩余：无告警规则、无业务指标（消息吞吐/AI 成功率/TTS 排队）埋点、无 Grafana 面板。
+- 业务指标（2026-12-13 补）：`qqai.inbound` / `qqai.ai.chat` / `qqai.reply.send` 三条 Timer+Counter（tag：result、provider/channel），后台「组件控制」页顶部有「运行指标（进程启动以来）」卡，`GET /api/admin/metrics/summary` 返回成功率/平均/峰值。
+- 剩余：无告警规则、无 Grafana 面板、TTS 排队未埋点。
 - 缓解：下一步用 Micrometer `Counter/Timer` 埋「收消息→入库→AI→回复」四段，并给 Prometheus 配告警。
 
 ## 四、官方通道能力缺口（P1）
@@ -206,7 +207,7 @@
 - 后端健康判定不是「端口通」而是 `/api/system/health` 的 `data.status=ok`；否则会把正在初始化或假死的进程当成健康。
 - 自愈重启的是 `backend\target` 里**最新 jar**：改完代码要先 `mvn package`，否则看门狗拉起来的还是旧版本（这是刻意取舍，
   避免计划任务里跑 Maven 编译）。
-- AstrBot 自愈依赖 `astrbot.exe run` + `cwd=%USERPROFILE%`（该目录含 `.astrbot`）；换机器/换安装方式要改这里。
+- AstrBot 自愈依赖 `astrbot.exe run` + 正确根目录（含 `.astrbot` 与 `data`）。本项目根是**仓库同级 `Astrbot\`**；若误用 `%USERPROFILE%` 会起出第二个实例（另一套配置/API key，后端一律 401）。
 - 前端自愈是 `npm run dev`（Vite 开发服务器），适合本项目当前「本机自用」形态；真要长期对外服务应改成
   `npm run build` + 静态托管，看门狗里换成对应宿主即可。
 - 局限：看门狗只保证进程活着，不保证业务正确（登录链路/分页/权限仍靠 `check-qqai.ps1` 的人工或 CI 巡检）。

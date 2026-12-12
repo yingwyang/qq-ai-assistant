@@ -729,6 +729,9 @@ export const authApi = {
 };
 
 export const adminApi = {
+  // 业务指标摘要（进程启动以来的 AI/入站/回复 成功率与耗时）
+  getMetricsSummary: () => request('/admin/metrics/summary'),
+
   getUsers: (params = {}) => {
     const queryParams = new URLSearchParams();
     if (params.page !== undefined) queryParams.append('page', params.page);

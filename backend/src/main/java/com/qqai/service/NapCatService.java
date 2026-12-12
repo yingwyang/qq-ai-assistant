@@ -53,6 +53,10 @@ public class NapCatService {
     @Autowired
     private ConfigService configService;
 
+    /** 业务指标（Spring 容器里一定有；单测手工 new 时为 null，埋点自动跳过） */
+    @Autowired(required = false)
+    private com.qqai.metrics.MetricsRecorder metrics;
+
     @PostConstruct
     void applyImChannelOverrides() {
         // Spring @Value 不读 data/application-override.properties；后台切换 SnowLuma 后
@@ -1218,6 +1222,21 @@ public class NapCatService {
      * @return 是否发送成功
      */
     public boolean sendPrivateMessage(String qqNumber, String message) {
+        com.qqai.metrics.MetricsRecorder m = this.metrics;
+        io.micrometer.core.instrument.Timer.Sample sample = m == null ? null : m.start();
+        boolean ok = false;
+        try {
+            ok = doSendPrivateMessage(qqNumber, message);
+            return ok;
+        }
+        finally {
+            if (m != null) {
+                m.stop(sample, "qqai.reply.send", ok ? "ok" : "error", "channel", "private");
+            }
+        }
+    }
+
+    private boolean doSendPrivateMessage(String qqNumber, String message) {
         if (qqNumber == null || qqNumber.isBlank() || message == null || message.isBlank()) {
             log.warn("发送私信参数为空: qqNumber={}, message={}", qqNumber, message);
             return false;
@@ -1387,6 +1406,21 @@ public class NapCatService {
      *         {@code message_id}（NapCat 未返回时为 null）
      */
     public SendGroupMessageResult sendGroupSegments(String groupId, ArrayNode segments) {
+        com.qqai.metrics.MetricsRecorder m = this.metrics;
+        io.micrometer.core.instrument.Timer.Sample sample = m == null ? null : m.start();
+        SendGroupMessageResult result = null;
+        try {
+            result = doSendGroupSegments(groupId, segments);
+            return result;
+        }
+        finally {
+            if (m != null) {
+                m.stop(sample, "qqai.reply.send", result != null && result.isSuccess() ? "ok" : "error", "channel", "group");
+            }
+        }
+    }
+
+    private SendGroupMessageResult doSendGroupSegments(String groupId, ArrayNode segments) {
         if (groupId == null || groupId.isBlank() || segments == null || segments.isEmpty()) {
             log.warn("发送群消息段参数为空: groupId={}, segmentCount={}", groupId, segments == null ? 0 : segments.size());
             return new SendGroupMessageResult(false, null, "群号或消息内容为空");

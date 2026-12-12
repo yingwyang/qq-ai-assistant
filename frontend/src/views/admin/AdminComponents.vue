@@ -17,6 +17,33 @@
 
     <p class="auto-refresh-note">面板打开时每 5 秒自动刷新一次状态；离开本页后停止轮询。</p>
 
+    <!-- 运行指标：进程启动以来累计（重启归零），要看趋势请抓 /actuator/prometheus -->
+    <div class="metrics-card">
+      <div class="metrics-head">
+        <h4>运行指标（进程启动以来）</h4>
+        <button class="btn-link" :disabled="metricsLoading" @click="loadMetrics">
+          {{ metricsLoading ? '刷新中...' : '刷新' }}
+        </button>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric">
+          <span class="metric-label">AI 成功率</span>
+          <span class="metric-value">{{ pct(metrics.ai.successRate) }}</span>
+          <span class="metric-sub">调用 {{ metrics.ai.total || 0 }} · 失败 {{ metrics.ai.error || 0 }} · 平均 {{ metrics.ai.avgMs || 0 }}ms</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">入站处理</span>
+          <span class="metric-value">{{ metrics.inbound.total || 0 }} 条</span>
+          <span class="metric-sub">平均 {{ metrics.inbound.avgMs || 0 }}ms · 峰值 {{ metrics.inbound.maxMs || 0 }}ms · 失败 {{ metrics.inbound.error || 0 }}</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">消息发送</span>
+          <span class="metric-value">{{ pct(metrics.reply.successRate) }}</span>
+          <span class="metric-sub">发送 {{ metrics.reply.total || 0 }} · 失败 {{ metrics.reply.error || 0 }} · 平均 {{ metrics.reply.avgMs || 0 }}ms</span>
+        </div>
+      </div>
+    </div>
+
     <div class="component-grid">
       <div v-for="item in components" :key="item.key" class="component-card">
         <div class="component-header">
@@ -131,7 +158,7 @@
 </template>
 
 <script>
-import { computed, inject, onMounted, ref } from 'vue';
+import { computed, inject, onMounted, onUnmounted, ref } from 'vue';
 import Icon from '../../components/Icon.vue';
 import AdminPageHeader from '../../components/admin/AdminPageHeader.vue';
 import { adminApi, astrBotApi, systemApi } from '../../services/api';
@@ -211,10 +238,32 @@ export default {
       }
     };
 
+    // 业务指标摘要：进程启动以来累计（重启归零），30 秒刷一次就够
+    const metrics = ref({ ai: {}, inbound: {}, reply: {} });
+    const metricsLoading = ref(false);
+    const loadMetrics = async () => {
+      metricsLoading.value = true;
+      try {
+        const res = await adminApi.getMetricsSummary();
+        metrics.value = (res && res.data) || { ai: {}, inbound: {}, reply: {} };
+      } catch (e) {
+        // 指标不可用不影响组件控制
+      } finally {
+        metricsLoading.value = false;
+      }
+    };
+    const pct = (v) => (v === null || v === undefined ? '—' : Number(v).toFixed(1) + '%');
+    let metricsTimer = null;
+
     onMounted(() => {
       loadSummaryConfig();
       loadPersonas();
       loadAdmission();
+      loadMetrics();
+      metricsTimer = setInterval(loadMetrics, 30000);
+    });
+    onUnmounted(() => {
+      if (metricsTimer) clearInterval(metricsTimer);
     });
 
     /** NapCat 的 WebUI 地址是运行时探测出来的，需要走 composable 打开而不是固定 href */
@@ -245,6 +294,10 @@ export default {
       loadAdmission,
       summaryConfig,
       summaryLoading,
+      metrics,
+      metricsLoading,
+      loadMetrics,
+      pct,
       personas,
       personaLoading,
       personaError,
@@ -257,6 +310,23 @@ export default {
 
 <style scoped>
 .auto-refresh-note { font-size: 12px; color: var(--text-muted, #888); margin: 0 0 14px 0; }
+
+/* 运行指标：三列小卡，数字优先 */
+.metrics-card {
+  background: var(--card-bg, #fff);
+  border: 1px solid var(--border-color, #e8e8e8);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+.metrics-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.metrics-head h4 { margin: 0; font-size: 14px; color: var(--text-primary, #333); }
+.metrics-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.metric { display: flex; flex-direction: column; gap: 3px; }
+.metric-label { font-size: 12px; color: var(--text-muted, #999); }
+.metric-value { font-size: 20px; font-weight: 700; color: var(--text-primary, #333); font-variant-numeric: tabular-nums; }
+.metric-sub { font-size: 11.5px; color: var(--text-muted, #999); }
+@media (max-width: 768px) { .metrics-grid { grid-template-columns: 1fr; } }
 .component-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
 .component-grid.two-col { grid-template-columns: repeat(2, 1fr); }
 .component-card { background: var(--card-bg, #fff); border: 1px solid var(--border-color, #e8e8e8); border-radius: 8px; padding: 18px; }
