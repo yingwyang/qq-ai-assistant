@@ -155,7 +155,11 @@ public class SecurityConfig implements WebSocketConfigurer {
                 // 管理后台
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/credits/admin/**").hasRole("ADMIN")
-                // Actuator：健康/指标含依赖详情（DB、RabbitMQ），只给管理员看
+                // Actuator：健康/指标含依赖详情（DB、RabbitMQ），只给管理员看。
+                // Prometheus 抓取例外：只允许本机回环，避免为了 scrape 把 ADMIN token 发给采集器。
+                .requestMatchers("/actuator/prometheus").access(
+                        new org.springframework.security.web.access.expression.WebExpressionAuthorizationManager(
+                                "hasIpAddress('127.0.0.1') or hasIpAddress('::1') or hasRole('ADMIN')"))
                 .requestMatchers("/actuator/**").hasRole("ADMIN")
                 // 组件启停/配置:统一收口为 ADMIN,避免逐接口枚举遗漏
                 .requestMatchers("/api/system/start-*", "/api/system/stop-*", "/api/system/restart-*").hasRole("ADMIN")

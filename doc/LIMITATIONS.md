@@ -107,14 +107,23 @@
 - 原因：GPT-SoVITS 的 `/set_gpt_weights`、`/set_sovits_weights` 是**服务端全局状态**，切换权重与合成是两步；按角色分锁会让不同角色并发时声音串台（本项目已明确验证过这个风险）。
 - 正确改法：让 TTS 服务支持每请求带权重（或多实例/每角色一进程），而不是换锁粒度。
 
-### 12. 长驻进程靠人工托管（启动器+巡检已补，仍无系统服务）
-- 现状：`qqai-launcher/start-qqai.ps1`（本地目录，`.gitignore` 忽略）一键起前后端（端口预检、新窗口日志、等就绪、汇总、开浏览器），结束时自动跑 `check-qqai.ps1` 巡检；`check-qqai.ps1` 覆盖端口、公开健康、ADMIN 登录链路、侧边栏/分页、未授权拦截、未读快照新鲜度、前端首页、最近日志 ERROR、可选组件，有 FAIL 退出码 1。
-- 剩余风险：仍是「人双击/人命令」，没有 Windows 服务或 systemd，崩溃后不会自动重启；DSH 后台任务起的进程会随运行器退出（实测 exit 1073807364），演示前要先用启动器起一遍并跑巡检。
-- 缓解：NSSM / `sc.exe create` 注册服务 + 健康检查自动重启；或任务计划程序开机自启 `check-qqai.ps1 -Json` 做看门狗。
+### 12. 长驻进程靠人工托管（**已补看门狗自愈，2026-12-13**）
+- 现状：`qqai-launcher/start-qqai.ps1` 一键起前后端并自动巡检；`check-qqai.ps1` 只读体检（有 FAIL 退出码 1）。
+  2026-12-13 起另有 `watchdog-qqai.ps1` + 计划任务 `qqai-watchdog`（登录时 + 每 5 分钟）：
+  后端按 `/api/system/health` 判活、不健康先杀端口占用再拉最新 jar；前端不在则 `npm run dev`；
+  AstrBot 不在则 `astrbot.exe run`（cwd=`%USERPROFILE%`）。日志 `logs\watchdog.log`（JSON，>2MB 截断）。
+  实测三进程全杀后 50s 全部恢复。
+- 剩余风险：看门狗只保证**进程活着**；重启的是 `backend\target` 最新 jar（改代码后要先 `mvn package`）；
+  前端仍是 Vite dev server；业务正确性（登录/分页/权限）仍靠巡检。
+- 缓解：要长期对外服务时把前端换成静态托管（`npm run build` + Nginx/Caddy），看门狗里换宿主即可。
 
-### 13. 可观测性偏弱
-- 只有日志 + `actuator health/info/metrics`；无 trace、无告警、无业务指标面板。
-- 缓解：Micrometer + Prometheus + 关键链路埋点（收消息→入库→AI→回复）。
+### 13. 可观测性偏弱（**已补指标与 trace，2026-12-13**）
+- 现状：`actuator health/info/metrics` + `/actuator/prometheus`（Micrometer，`application="qq-ai-assistant"` 标签）；
+  每个请求带 `traceId`（响应头 `X-Trace-Id`，支持客户端透传，脏值丢弃），日志 pattern 含 `[%X{traceId:-}]`，
+  可从用户截图里的 traceId 直接定位 application.log 对应行。
+  `/actuator/prometheus` 允许本机回环免 token（`hasIpAddress('127.0.0.1')`），其它来源仍需 ADMIN。
+- 剩余：无告警规则、无业务指标（消息吞吐/AI 成功率/TTS 排队）埋点、无 Grafana 面板。
+- 缓解：下一步用 Micrometer `Counter/Timer` 埋「收消息→入库→AI→回复」四段，并给 Prometheus 配告警。
 
 ## 四、官方通道能力缺口（P1）
 

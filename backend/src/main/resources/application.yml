@@ -56,12 +56,19 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       # 详情含 db/rabbit 等组件状态；该端点仅管理员可访问，详情用于排障
       show-details: always
       probes:
+        enabled: true
+  metrics:
+    tags:
+      application: qq-ai-assistant
+  prometheus:
+    metrics:
+      export:
         enabled: true
 
 # AstrBot配置
