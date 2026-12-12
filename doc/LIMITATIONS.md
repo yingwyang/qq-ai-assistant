@@ -189,3 +189,15 @@
 - 判定实现：`ByokService.isByok(userId, model)`（来源名归一化与 `AstrBotAdminConfigService.normalizeSourceId` 同口径）。
 - **已知限制**：`/analyze`、`/analyze-selected` 不携带模型信息，仍按平台计费；
   AstrBot 的 provider-source 是**全局**的（单机单租户），多用户场景需要给来源加用户前缀，否则 A 建的来源 B 选了会按平台计费。
+
+## 九、运行保障：看门狗与自愈边界（2026-12-13 补）
+
+- 巡检（`check-qqai.ps1`）与自愈（`watchdog-qqai.ps1`）分离：前者只读、有 FAIL 退出码 1；后者只负责「活着/拉起」，
+  由 Windows 计划任务 `qqai-watchdog` 每 5 分钟跑一次（`install-watchdog.ps1` 注册，`-Uninstall` 卸载）。
+- 后端健康判定不是「端口通」而是 `/api/system/health` 的 `data.status=ok`；否则会把正在初始化或假死的进程当成健康。
+- 自愈重启的是 `backend\target` 里**最新 jar**：改完代码要先 `mvn package`，否则看门狗拉起来的还是旧版本（这是刻意取舍，
+  避免计划任务里跑 Maven 编译）。
+- AstrBot 自愈依赖 `astrbot.exe run` + `cwd=%USERPROFILE%`（该目录含 `.astrbot`）；换机器/换安装方式要改这里。
+- 前端自愈是 `npm run dev`（Vite 开发服务器），适合本项目当前「本机自用」形态；真要长期对外服务应改成
+  `npm run build` + 静态托管，看门狗里换成对应宿主即可。
+- 局限：看门狗只保证进程活着，不保证业务正确（登录链路/分页/权限仍靠 `check-qqai.ps1` 的人工或 CI 巡检）。
