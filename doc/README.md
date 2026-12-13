@@ -953,6 +953,33 @@ backend/uploads/images/
 
 ---
 
+## 运维与监控
+
+### 健康检查与指标
+
+| 端点 | 权限 | 用途 |
+|------|------|------|
+| `GET /api/system/health` | 公开 | 进程级存活 + NapCat 端口探测（看门狗用它判断后端是否需要拉起） |
+| `GET /actuator/health` | ADMIN | MySQL / RabbitMQ / 磁盘等依赖健康 |
+| `GET /actuator/prometheus` | 本机回环或 ADMIN | Prometheus 抓取，含 JVM、HTTP 与业务指标 |
+| `GET /api/admin/metrics/summary` | ADMIN | 后台「运行指标」四张卡的数据源 |
+
+业务指标前缀 `qqai.`：`inbound`（入站）、`ai.chat`（provider/result）、`reply.send`（channel）、`tts.queue`（ok/timeout）、`tts.synthesize`（ok/error），均带 P50/P95。**失败口径：只有 `result=ok` 算成功**，排队超时计为失败。
+
+### 链路追踪
+
+`TraceIdFilter` 为每个请求生成或透传 `X-Trace-Id`（非法值丢弃），响应头回传，日志 pattern 为 `[%X{traceId:-}]`。排查时拿同一个 traceId 串 inbound → ai.chat → reply.send 三段日志即可。
+
+### 看门狗（Windows 单机）
+
+`qqai-launcher/`（不入库）提供 `watchdog-qqai.ps1` + `install-watchdog.ps1`：
+
+- 计划任务 `qqai-watchdog`：登录触发 + 每 5 分钟巡检 8081 / 5173 / 6185
+- 掉线自动拉起；AstrBot 根目录按 `ASTRBOT_ROOT` → 仓库同级 `Astrbot` → 用户主目录 探测，避免起第二个实例导致 401
+- 通过 `wscript.exe` 调 `run-hidden.vbs` 静默执行，不会闪黑框
+- 日志：`qqai-launcher/logs/watchdog.log`（JSON 行）
+
+---
 ## 部署建议（生产环境）
 
 1. **数据库**：使用 MySQL 8.0，启用 `utf8mb4`，将 `ddl-auto` 从 `update` 改为 `validate`，避免 JPA 意外修改表结构。

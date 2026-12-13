@@ -203,6 +203,12 @@ SELECT COUNT(*) AS unprocessed FROM qq_chat.messages WHERE processed = 0;
 
 消息归档 `archive.cron = 0 0 2 * * ?`（归档超过 `archive.days-before=90` 天的消息）；订阅过期扫描同为 `0 0 2 * * ?`（`PAID` 且已过期订单置 `EXPIRED`，用户 tier 降回 `FREE`）。手动触发：`POST /api/messages/archive?daysBefore=90`、`POST /api/admin/archive?days=90`（均需 ADMIN）。
 
+### 看门狗与指标（长期运行）
+
+- **看门狗**（Windows 单机，脚本在 `qqai-launcher/`，不入库）：计划任务每 5 分钟巡检 `8081/api/system/health`、`5173`、`6185`，掉线即拉起；通过 `wscript.exe` + `run-hidden.vbs` 静默执行，不会弹窗。日志在 `qqai-launcher/logs/watchdog.log`。
+- **健康/指标**：`GET /api/system/health`（公开，进程级）、`GET /actuator/health`（ADMIN，依赖级）、`GET /actuator/prometheus`（本机回环或 ADMIN）。
+- **业务指标**：`qqai.inbound`、`qqai.ai.chat`、`qqai.reply.send`、`qqai.tts.queue`、`qqai.tts.synthesize`；后台「运行指标」四张卡对应 `GET /api/admin/metrics/summary`。失败口径为「只有 `result=ok` 算成功」。
+- **链路追踪**：响应头 `X-Trace-Id`，日志 `[%X{traceId:-}]`，同一个 traceId 可串起一次消息从入站到回复。
 ## 八、备份与恢复
 
 ### 应用内备份（ADMIN）

@@ -35,7 +35,7 @@ export const categories = [
       { slug: 'credits', title: '积分体系', filePath: '/docs/guide/credits.md', description: '积分怎么得、怎么花，签到与月卡加成' },
       { slug: 'subscription', title: '订阅与订单', filePath: '/docs/guide/subscription.md', description: '直购档位、月卡权益、退款与纠纷流程' },
       { slug: 'account', title: '账号与安全', filePath: '/docs/guide/account.md', description: '资料修改、改密码、忘记密码与记住我' },
-      { slug: 'admin', title: '管理后台导览', filePath: '/docs/guide/admin.md', description: '14 个管理页面各自能做什么，含 ?tab= 深链接' }
+      { slug: 'admin', title: '管理后台导览', filePath: '/docs/guide/admin.md', description: '16 个管理页面各自能做什么，含 ?tab= 深链接' }
     ]
   },
   {
@@ -67,6 +67,7 @@ export const categories = [
       { slug: 'deployment', title: '部署与运维', filePath: '/docs/development/deployment.md', description: '环境要求、启动顺序、日志与备份' },
       { slug: 'troubleshooting-playbook', title: '排障手册索引', filePath: '/docs/development/troubleshooting-playbook.md', description: '通用四步定位法与历史问题清单' },
       { slug: 'ai-summary-design', title: 'AI 摘要实装方案', filePath: '/docs/development/ai-summary-design.md', description: '设计稿：数据模型、接口、交互与落地计划' },
+      { slug: 'plugin-architecture', title: '插件架构', filePath: '/docs/development/plugin-architecture.md', description: 'Groovy 插件引擎、脚本生命周期与编写方式' },
       { slug: 'rag-knowledge-base-design', title: '知识库（RAG）接入方案', filePath: '/docs/development/rag-knowledge-base-design.md', description: '设计稿：三条选型路线、数据模型、成本估算与分阶段落地' }
     ]
   }

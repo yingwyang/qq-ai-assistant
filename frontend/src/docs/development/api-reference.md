@@ -168,6 +168,8 @@ HTTP 层（由 `SecurityConfig` 的 entry point / `GlobalExceptionHandler` 产�
 | GET | `/api/system/health` | 公开 | — | `status`、`timestamp`、`napcat` 可用性（**只探 NapCat 端口**，不代表数据库/队列可用） |
 | GET | `/actuator/health` | **ADMIN** | — | 依赖健康：`components.db`(MySQL)、`components.rabbit`(RabbitMQ)、`diskSpace`、探针状态；`show-details=always` |
 | GET | `/actuator/metrics` | **ADMIN** | `requiredMetricName`(可选) | Micrometer 指标列表/单指标明细（JVM、HTTP、连接池等） |
+| GET | `/actuator/prometheus` | 本机回环或 **ADMIN** | — | Prometheus 文本格式，含业务指标 `qqai.inbound` / `qqai.ai.chat` / `qqai.reply.send` / `qqai.tts.*` |
+| GET | `/api/admin/metrics/summary` | **ADMIN** | `window`(可选) | 后台「运行指标」四张卡的汇总：AI 成功率、入站处理、消息发送、TTS 合成（失败口径：仅 `result=ok` 计成功） |
 | GET | `/api/system/component-status` | 公开 | — | `astrbot`/`napcat`/`gptsovits` 的 `running`、`status`（端口探测：6185/6100/8000） |
 | GET | `/api/system/napcat/login-status` | 公开 | — | `loggedIn`；⚠️ 已知在已登录时可能返回 `false`，真实状态请用 6100 的 `get_login_info` |
 | GET | `/api/system/napcat/qrcode` / `qrcode-path` / `qrcode-image` | 登录 | — | 扫码登录机器人 QQ；⚠️ 二维码＝机器人账号接管入口，**匿名仍被拦（401）**；普通登录用户可用（2026-09-24 由 ADMIN-only 放宽——此前普通用户 403 即「登录不了 QQ」） |
