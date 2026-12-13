@@ -2,7 +2,7 @@
 
 QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
 
-> **当前状态（2026-12-06）**：后端全量测试 **479 项**全绿。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、群聊置顶、侧栏宽度可调、音视频时长、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
+> **当前状态（2026-12-13）**：后端全量测试 **581 项**全绿；新增看门狗自愈（三服务掉线自动拉起、无窗口）、Prometheus 指标与 traceId 链路追踪。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、群聊置顶、侧栏宽度可调、音视频时长、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
 > 已知短板与演进建议见 [doc/LIMITATIONS.md](doc/LIMITATIONS.md)；答辩/技术细节阅读路径见 [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md)。
 
 ## 技术栈
@@ -15,6 +15,7 @@ QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot
 | 消息队列 | RabbitMQ 3.12 |
 | 对象存储 | MinIO |
 | 安全 | JWT（HttpOnly Cookie 承载） + Spring Security 权限矩阵 |
+| 可观测性 | Micrometer + Prometheus（`/actuator/prometheus`） · traceId 透传（`X-Trace-Id`） · 业务指标 `qqai.inbound` / `qqai.ai.chat` / `qqai.reply.send` / `qqai.tts.*` |
 | AI 引擎 | AstrBot（对话/摘要） · GPT-SoVITS（语音合成） |
 | QQ 协议 | NapCat / SnowLuma（OneBot 11）· QQ 官方机器人（OpenAPI + WebSocket） |
 | 插件 | Groovy 脚本引擎 |
@@ -32,16 +33,17 @@ QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot
 qq-ai-assistant/
 ├── backend/                     # Spring Boot 后端
 │   ├── src/main/java/com/qqai/
-│   │   ├── controller/          # REST API 控制器 (28个)
-│   │   ├── service/             # 业务逻辑层 (48个)
+│   │   ├── controller/          # REST API 控制器 (30个)
+│   │   ├── service/             # 业务逻辑层 (56个)
 │   │   ├── im/official/         # 官方机器人通道（Gateway/Ingest/Normalizer/Reply/TTS）
 │   │   ├── adapter/             # 能力适配器（IM / Chat / TTS）
-│   │   ├── entity/              # JPA 实体
-│   │   ├── repository/          # 数据访问层 (16个)
-│   │   ├── config/              # Spring 配置类
+│   │   ├── entity/              # JPA 实体 (28个)
+│   │   ├── repository/          # 数据访问层 (24个)
+│   │   ├── config/              # Spring 配置类（含 TraceIdFilter）
 │   │   ├── security/            # JWT 认证模块
-│   │   ├── consumer/            # MQ 消费者 (4个)
+│   │   ├── consumer/            # MQ 消费者 (5个)
 │   │   ├── websocket/           # WebSocket 处理
+│   │   ├── metrics/             # 业务指标记录器（Micrometer）
 │   │   ├── plugin/              # Groovy 插件引擎
 │   │   ├── exception/          # 异常处理体系
 │   │   ├── common/             # 通用工具
@@ -58,13 +60,13 @@ qq-ai-assistant/
 ├── frontend/                    # Vue.js 前端
 │   ├── src/
 │   │   ├── views/               # 页面视图 (5个)
-│   │   ├── views/admin/         # 管理后台子页 (14个)
-│   │   ├── components/          # UI 组件 (17个)
+│   │   ├── views/admin/         # 管理后台子页 (16个)
+│   │   ├── components/          # UI 组件 (23个)
 │   │   ├── components/credits/ # 积分/订阅组件
-│   │   ├── composables/        # 组合式函数 (20个)
+│   │   ├── composables/        # 组合式函数 (22个)
 │   │   ├── services/api.js     # API 请求封装
 │   │   ├── router/index.js     # 路由配置
-│   │   ├── docs/               # 内置 Markdown 文档 (10个)
+│   │   ├── docs/               # 内置 Markdown 文档 (26个)
 │   │   └── utils/              # 工具函数
 │   ├── public/                  # 静态资源
 │   ├── index.html
@@ -188,6 +190,25 @@ npm run dev
 - 也可以直接注册普通账号使用（`app.registration.enabled` 控制是否开放注册）
 - **首次登录后请立即修改密码**（登录态由 HttpOnly Cookie 承载，登出会注销 JWT）
 
+### 7. 看门狗自愈（可选，推荐长期运行）
+
+`qqai-launcher/` 下有一套单机运维脚本（已被 `.gitignore` 忽略，不随仓库分发）：
+
+```powershell
+# 安装计划任务：登录时启动 + 每 5 分钟巡检一次
+powershell -ExecutionPolicy Bypass -File qqai-launcher/install-watchdog.ps1
+
+# 立即跑一次 / 卸载
+powershell -ExecutionPolicy Bypass -File qqai-launcher/install-watchdog.ps1 -RunNow
+powershell -ExecutionPolicy Bypass -File qqai-launcher/install-watchdog.ps1 -Uninstall
+```
+
+- 巡检对象：后端 `8081/api/system/health`、前端 `5173`、AstrBot `6185`
+- 掉线即拉起；AstrBot 根目录按 `ASTRBOT_ROOT` → 仓库同级 `Astrbot` → 用户主目录 依次探测（避免起第二个实例导致 401）
+- 通过 `wscript.exe` + `run-hidden.vbs` 静默执行，**不会每 5 分钟闪黑框**
+- 运行记录：`qqai-launcher/logs/watchdog.log`（JSON 行，含每次检查结果与触发的动作）
+- 实测：三进程全部杀掉后约 50 秒内恢复
+
 ## 构建部署
 
 ### 后端打包
@@ -231,8 +252,10 @@ docker-compose up -d
 | 积分系统 | 积分消耗/获取/签到/阶梯折扣/tier 折扣 |
 | 资金流水（后台） | 在积分流水上叠一层**模拟现金账**：订阅按套餐价计收入、退款按比例计支出、AI/TTS 按积分成本折算；含 KPI 卡、现金收支趋势/构成/类型分布三张图、现金列与类别标签，管理员可**手工记一笔**（`POST /api/credits/admin/cash`，不改积分）。现金不写库、读取时推算，改规则即改口径。导出支持 **CSV**（与表格同列，`format=csv`，上限 5 万行）与 JSON |
 | 月卡订阅 | 小月卡/大月卡/ALL 全功能版，支持退款与纠纷处理；月卡每日额外积分（默认小 +100 / 大 +300）随**每日签到**发放，**双持叠加**（默认 +400）。**价格、赠送积分、每日加成都在后台「规则配置 → 会员月卡」里可改**，改完客户端订阅页与模拟现金账同步变化 |
-| 管理后台（`/admin`） | 14 个懒加载子页，按 概览 / 用户 / 系统 / 积分管理 四组排列；**位置写在地址栏 `?tab=` 上**（刷新续接、可分享深链接，如 `?tab=credit-transactions&userId=5`），只加载当前页面需要的接口。统一页头 + 暗色主题 + 破坏性操作一律走弹窗确认（不用浏览器原生 `confirm`）。用户管理支持角色/状态筛选与批量启停、导出 CSV；用户积分支持层级/余额区间筛选与批量调账；系统日志支持关键字/时间范围/自动刷新/导出；媒体管理带缩略图懒加载与清理预览；数据维护支持删除备份与归档预检；**AI 摘要**独立成页；**积分规则配置**为分节导航 + 结构化行编辑器（模型费率/分析倍率/阶梯折扣不再手写 JSON）+ 未保存脏标记 + 内联校验 + **费用试算器**。系统始终**至少保留一位可登录的管理员**（最后一位的降权/禁用/删除前后端双重拦截） |
+| 管理后台（`/admin`） | 16 个懒加载子页，按 概览 / 用户 / 系统 / 积分管理 四组排列；**位置写在地址栏 `?tab=` 上**（刷新续接、可分享深链接，如 `?tab=credit-transactions&userId=5`），只加载当前页面需要的接口。统一页头 + 暗色主题 + 破坏性操作一律走弹窗确认（不用浏览器原生 `confirm`）。用户管理支持角色/状态筛选与批量启停、导出 CSV；用户积分支持层级/余额区间筛选与批量调账；系统日志支持关键字/时间范围/自动刷新/导出；媒体管理带缩略图懒加载与清理预览；数据维护支持删除备份与归档预检；**AI 摘要**独立成页；**积分规则配置**为分节导航 + 结构化行编辑器（模型费率/分析倍率/阶梯折扣不再手写 JSON）+ 未保存脏标记 + 内联校验 + **费用试算器**。系统始终**至少保留一位可登录的管理员**（最后一位的降权/禁用/删除前后端双重拦截） |
 | 媒体管理 | 文件存储、清理、归档；视频原片缺失时自动落盘 QQ 缩略图作预览 |
+| 运行监控 | 后台「运行指标」卡片（AI 成功率 / 入站处理 / 消息发送 / TTS 合成，30 秒刷新）；`GET /api/admin/metrics/summary` 汇总，Prometheus 抓取 `/actuator/prometheus`；失败口径为「只有 `result=ok` 算成功」 |
+| 自愈运维 | 看门狗计划任务巡检 8081/5173/6185，掉线自动拉起，日志落在 `qqai-launcher/logs/watchdog.log` |
 | 插件系统 | Groovy 脚本扩展 AI 回复格式化 |
 
 ## 文档
@@ -252,7 +275,7 @@ docker-compose up -d
 | [doc/MEDIA_TROUBLESHOOTING.md](doc/MEDIA_TROUBLESHOOTING.md) | **媒体入库排查手册**（图片/语音/视频，含故障复盘与速查表） |
 | [doc/AI_SUMMARY_TROUBLESHOOTING.md](doc/AI_SUMMARY_TROUBLESHOOTING.md) | **AI 摘要链路排查手册**（含故障复盘与批量补摘要方法） |
 | [doc/user-manual.md](doc/user-manual.md) | 用户操作手册 |
-| [frontend/src/docs/](frontend/src/docs/) | **站内使用文档**（24 篇，四大分类：快速入门 / 使用指南 / 常见问题 / 开发文档）。访问 `/docs` 免登录可读，支持分类侧栏、页内索引、站内搜索与暗色主题；页面结构定义见 `frontend/src/docs/tree.js` |
+| [frontend/src/docs/](frontend/src/docs/) | **站内使用文档**（26 篇，四大分类：快速入门 / 使用指南 / 常见问题 / 开发文档）。访问 `/docs` 免登录可读，支持分类侧栏、页内索引、站内搜索与暗色主题；页面结构定义见 `frontend/src/docs/tree.js` |
 | [frontend/src/docs/development/ai-summary-design.md](frontend/src/docs/development/ai-summary-design.md) | **AI 摘要实装方案（设计稿，未实装）**：现状缺口、结构化数据模型、单条/批量/群日报接口、前端交互、风控配额与分阶段落地计划 |
 
 ## 常见故障排查（五分钟定位）
@@ -277,7 +300,7 @@ docker-compose up -d
 | MySQL | 3306 |
 | RabbitMQ | 5672 (AMQP) / 15672 (管理) |
 | MinIO | 9000 (API) / 9001 (Console) |
-| NapCat | 6099 |
+| NapCat | 6100 (OneBot API) / 6099 (WebUI) |
 | AstrBot | 6185 |
 | GPT-SoVITS | 8000 |
 
@@ -291,8 +314,21 @@ docker-compose up -d
 6. **可运维性** — 媒体与 AI 两条链路都有独立排查手册（五分钟四步定位），关键失败点日志可直接指到根因
 7. **NapCat 协议封装** — 完整的 OneBot 11 协议支持
 8. **Flyway 数据库版本迁移** — 规范的 schema 演进
-9. **站内文档体系** — 24 篇结构化文档（快速入门 / 使用指南 / 常见问题 / 开发文档），免登录可读，支持站内搜索、页内索引与暗色主题
+9. **站内文档体系** — 26 篇结构化文档（快速入门 / 使用指南 / 常见问题 / 开发文档），免登录可读，支持站内搜索、页内索引与暗色主题
 10. **可观测的登录页** — 登录页直接展示 NapCat / AstrBot / GPT-SoVITS 的实时状态灯，机器人掉线一眼可见（进程级检测）
+11. **看门狗自愈** — 计划任务每 5 分钟巡检后端/前端/AstrBot，掉线自动拉起；`wscript` + VBS 静默执行，无窗口闪烁，实测三服务全挂 50 秒内恢复
+12. **指标与链路追踪** — Prometheus 指标 + 业务计数器/Timer（P50/P95），`X-Trace-Id` 贯穿 inbound → AI → 回复，后台「运行指标」四张卡可直接演示
+
+## 运维与可观测性（2026-12-07 ~ 12-13）
+
+| 事项 | 做法 | 验证 |
+|------|------|------|
+| 长驻进程自愈 | 计划任务 `qqai-watchdog` + `watchdog-qqai.ps1`，5 分钟巡检 8081/5173/6185，异常即重启 | 手动杀掉三个进程，50 秒内全部恢复，日志可见 `actions` |
+| 计划任务闪黑框 | Task Scheduler 先建控制台、`-WindowStyle Hidden` 来不及生效；改用 `wscript.exe` 执行 `run-hidden.vbs`（`Run(cmd,0,False)`） | 手动触发任务日志 1 秒内落盘，无窗口闪现 |
+| 指标暴露 | `micrometer-registry-prometheus`，`/actuator/prometheus` 仅本机回环或 ADMIN 可读 | `curl 127.0.0.1:8081/actuator/prometheus` 可见 `qqai_*` |
+| 业务指标 | `qqai.inbound`、`qqai.ai.chat`（provider/result）、`qqai.reply.send`（channel）、`qqai.tts.queue` / `qqai.tts.synthesize`，含 P50/P95 | 后台「运行指标」与 summary 接口数字一致 |
+| 失败口径 | 只有 `result=ok` 计成功，`timeout/error` 均计失败（否则 TTS 排队超时会显示 100% 成功率） | `AdminMetricsControllerTest` 覆盖 |
+| 链路追踪 | `TraceIdFilter` 为每个请求生成/透传 `X-Trace-Id`，日志 pattern `[%X{traceId:-}]`，响应头回传 | 同一 traceId 串起 inbound → ai.chat → reply.send |
 
 ## 近期工作总结（2026-09-15 ~ 09-16）
 
@@ -415,6 +451,8 @@ docker-compose up -d
 | sqlite-jdbc | 3.45.2.0 | 只读/维护 AstrBot 的 `data_v4.db`（读人格列表、写无工具副本） | Apache-2.0 |
 | Caffeine | 随 Boot 版本 | 本地缓存（JWT 黑名单等） | Apache-2.0 |
 | Flyway（core / mysql） | 随 Boot 版本 | 数据库版本管理（当前 `FLYWAY_ENABLED=false`） | Apache-2.0 |
+| spring-boot-starter-actuator | 随 Boot 版本 | 健康检查与指标端点（`/actuator/health`、`/actuator/prometheus`） | Apache-2.0 |
+| micrometer-registry-prometheus | 随 Boot 版本 | 业务指标（`qqai.*`）与 JVM/HTTP 指标的 Prometheus 暴露 | Apache-2.0 |
 | MySQL Connector/J | 随 Boot 版本 | MySQL 驱动 | GPLv2 + FOSS 例外 |
 | H2 | 随 Boot 版本 | 单元测试内存库 | MPL-2.0 / EPL-1.0 |
 | MinIO Java SDK | 8.5.7 | 对象存储客户端 | Apache-2.0 |

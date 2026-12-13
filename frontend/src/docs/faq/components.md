@@ -11,7 +11,7 @@ updated: 2026-09-16
 
 **现象**：「组件控制」里 AstrBot / NapCat / GPT-SoVITS 显示「已停止」；点「启动」后仍是停止，或提示启动失败。
 
-**原因**：后台判断组件状态靠**检测端口是否监听**（AstrBot 6185、NapCat 6099、GPT-SoVITS 8000）。所以「显示未运行」只有三种可能：进程真的没起来；**端口被别的程序占用**导致起不来；起来了但监听在别的地址/端口。启动失败还有两类硬性前置条件——**依赖未装**（GPT-SoVITS 缺 `runtime\python.exe`、NapCat 缺 `launcher.bat`、AstrBot 目录不存在，后端会直接报「… not found at: …」），以及**运行环境版本不满足**：后端需 **JDK 17+**，前端需 **Node.js 18+**，另需 **MySQL 8.0+**、**RabbitMQ 3.12+**、Maven 3.8+。
+**原因**：后台判断组件状态靠**检测端口是否监听**（AstrBot 6185、NapCat 6100、GPT-SoVITS 8000）。所以「显示未运行」只有三种可能：进程真的没起来；**端口被别的程序占用**导致起不来；起来了但监听在别的地址/端口。启动失败还有两类硬性前置条件——**依赖未装**（GPT-SoVITS 缺 `runtime\python.exe`、NapCat 缺 `launcher.bat`、AstrBot 目录不存在，后端会直接报「… not found at: …」），以及**运行环境版本不满足**：后端需 **JDK 17+**，前端需 **Node.js 18+**，另需 **MySQL 8.0+**、**RabbitMQ 3.12+**、Maven 3.8+。
 
 **处理步骤**
 
@@ -156,7 +156,7 @@ docker exec -it qqai-mysql mysql -uroot -p -e "USE qq_chat; SELECT COUNT(*) FROM
 
 | 组件 | 端口状态 | 实际状态 | 表现 |
 |---|---|---|---|
-| NapCat | 6099 在监听 | QQ 未登录 / 掉线 | 群里消息全部收不到（最常被误判成「后端坏了」） |
+| NapCat | 6100 在监听 | QQ 未登录 / 掉线 | 群里消息全部收不到（最常被误判成「后端坏了」） |
 | AstrBot | 6185 在监听 | 模型未配置 / API Key 错 | 摘要与对话返回空，日志出现「AstrBot 响应为空」 |
 | GPT-SoVITS | 8000 在监听 | 权重文件缺失 / 显存不足 | 语音合成超时或报错，进程没崩但出不了音频 |
 

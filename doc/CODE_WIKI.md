@@ -495,7 +495,7 @@ qq-web/
 | `spring.datasource` | MySQL 连接配置 | localhost:3306/qq_chat |
 | `server.port` | 服务端口 | 8081 |
 | `astrbot` | AstrBot API 地址和 Token | http://localhost:6185 |
-| `napcat` | NapCat API 地址和 Token | http://localhost:6099 |
+| `napcat` | NapCat API 地址和 Token | http://localhost:6100 |
 | `gpt-sovits` | GPT-SoVITS API 配置 | http://localhost:8000 |
 | `minio` | MinIO 对象存储配置 | http://localhost:9000 |
 | `jwt` | JWT 密钥和过期时间 | 86400000ms |
@@ -631,9 +631,9 @@ Groovy 插件目录：`backend/plugins/`
 
 | 脚本 | 校验内容 |
 |------|----------|
-| `check-admin-shell.mjs` | 管理后台 14 页可开、深链接、按需加载、无原生 confirm（18 项） |
+| `check-admin-shell.mjs` | 管理后台 16 页可开、深链接、按需加载、无原生 confirm（18 项） |
 | `check-admin-dark-theme.mjs` | 管理后台 14 页暗色主题真实计算样式对比度扫描 |
-| `check-admin-last-admin.mjs` | 「最后一位可用管理员」守卫（网络拦截伪造响应，14 项） |
+| `check-admin-last-admin.mjs` | 「最后一位可用管理员」守卫（网络拦截伪造响应，16 项） |
 | `e2e-admin-export.mjs` | 四类导出（含资金流水 CSV/JSON，26 项） |
 | `check-payment-flow.mjs` | 支付链路按钮化：弹窗/协议门禁/请求体/第二步订单号，且无二维码（18 项） |
 | `check-security-hardening.mjs` | 二维码接口鉴权边界（匿名 401）、越权 403、状态接口公开；**普通用户断言随机器人登录状态分支**：未登录→可拉（200）、已登录→403 换号守卫（13 项） |
@@ -1228,7 +1228,7 @@ curl -X POST http://localhost:9880 \
 | `server.port` | 8081 | 后端服务端口 |
 | `spring.datasource.url` | SQLite 内存库 | 数据库连接 |
 | `astrbot.api-url` | http://localhost:6185 | AstrBot API 地址 |
-| `napcat.api-url` | http://localhost:6099 | NapCat API 地址 |
+| `napcat.api-url` | http://localhost:6100 | NapCat API 地址 |
 | `gpt-sovits.api-url` | http://localhost:8000 | GPT-SoVITS API 地址 |
 | `jwt.secret` | (随机生成) | JWT 密钥 |
 | `jwt.expire` | 86400000 | Token 过期时间（毫秒） |
@@ -1330,7 +1330,7 @@ curl -X POST http://localhost:9880 \
 ### Q: qq-ai-assistant 如何集成 AstrBot 和 GPT-SoVITS？
 A: 在 `application.yml` 中配置各服务的 API 地址和 Token：
 - `astrbot.api-url`: AstrBot API 地址（默认 http://localhost:6185）
-- `napcat.api-url`: NapCat 平台适配器地址（默认 http://localhost:6099）
+- `napcat.api-url`: NapCat 平台适配器地址（默认 http://localhost:6100）
 - `gpt-sovits.api-url`: GPT-SoVITS API 地址（默认 http://localhost:8000）
 
 ### Q: qq-ai-assistant 支持哪些数据库？

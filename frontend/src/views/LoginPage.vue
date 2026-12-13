@@ -532,7 +532,7 @@ export default {
     ];
 
     // ===== 左侧信息区：运行状态（公开接口，无需登录）=====
-    // 数据来源：GET /api/system/component-status —— 端口级检测（6099 / 6185 / 8000）
+    // 数据来源：GET /api/system/component-status —— 端口级检测（6100 / 6185 / 8000）
     const statusItems = ref([]);
     const statusCheckedAt = ref('');
     const loadSystemStatus = async () => {
