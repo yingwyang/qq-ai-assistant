@@ -206,6 +206,7 @@
 - 巡检（`check-qqai.ps1`）与自愈（`watchdog-qqai.ps1`）分离：前者只读、有 FAIL 退出码 1；后者只负责「活着/拉起」，
   由 Windows 计划任务 `qqai-watchdog` 每 5 分钟跑一次（`install-watchdog.ps1` 注册，`-Uninstall` 卸载）。
 - 后端健康判定不是「端口通」而是 `/api/system/health` 的 `data.status=ok`；否则会把正在初始化或假死的进程当成健康。
+- 计划任务不能直接跑 `pwsh.exe`：Task Scheduler 会先建控制台，`-WindowStyle Hidden` 来不及生效，表现就是每 5 分钟闪一下黑框。现改为 `wscript.exe` 跑 `run-hidden.vbs`（GUI 子系统 + `Run(cmd,0)`），全程无窗口。
 - 自愈重启的是 `backend\target` 里**最新 jar**：改完代码要先 `mvn package`，否则看门狗拉起来的还是旧版本（这是刻意取舍，
   避免计划任务里跑 Maven 编译）。
 - AstrBot 自愈依赖 `astrbot.exe run` + 正确根目录（含 `.astrbot` 与 `data`）。本项目根是**仓库同级 `Astrbot\`**；若误用 `%USERPROFILE%` 会起出第二个实例（另一套配置/API key，后端一律 401）。
