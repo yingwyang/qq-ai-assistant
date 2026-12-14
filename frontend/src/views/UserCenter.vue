@@ -22,6 +22,9 @@
             <span class="hcs-num">{{ formatCreditsNumber(balance) }}</span>
           </span>
         </div>
+        <button class="btn-home" type="button" @click="showBeginnerGuide = true">
+          <Icon name="book" :size="16" /> 新手指南
+        </button>
         <button class="btn-home" @click="goHome">
           <Icon name="home" :size="16" /> 返回首页
         </button>
@@ -50,6 +53,26 @@
           <div class="panel-title">
             <Icon name="dashboard" :size="20" />
             <h2>数据概览</h2>
+          </div>
+
+          <p class="novice-help-line">这里能看到你最近用了多少 AI、还剩多少积分。不知道从哪开始？先点下面的大按钮。</p>
+          <div class="beginner-shortcuts">
+            <button class="shortcut-card" type="button" @click="goHome">
+              <span class="shortcut-icon">💬</span>
+              <span class="shortcut-text"><b>和 AI 聊天</b><em>回首页问问题</em></span>
+            </button>
+            <button class="shortcut-card" type="button" @click="handleNavClick('ai-reply')">
+              <span class="shortcut-icon">🤖</span>
+              <span class="shortcut-text"><b>设置自动回复</b><em>让机器人自动回私信/群里 @</em></span>
+            </button>
+            <button class="shortcut-card" type="button" @click="handleNavClick('credits')">
+              <span class="shortcut-icon">💎</span>
+              <span class="shortcut-text"><b>看看我的积分</b><em>签到、明细、充值</em></span>
+            </button>
+            <button class="shortcut-card" type="button" @click="handleNavClick('profile')">
+              <span class="shortcut-icon">👤</span>
+              <span class="shortcut-text"><b>修改个人信息</b><em>头像、昵称、密码</em></span>
+            </button>
           </div>
 
           <!-- 加载中 -->
@@ -174,6 +197,7 @@
             <Icon name="star" :size="20" />
             <h2>用量管理</h2>
           </div>
+          <p class="novice-help-line">积分就像手机话费：用 AI 聊天、生成摘要或语音时会扣一点；每天签到可以免费领一些。看不懂的项目不用管。</p>
           <CreditsDashboard
             :auto-focus-sign-in="autoFocusSignIn"
             :auto-related-id="autoRelatedId"
@@ -187,6 +211,7 @@
             <Icon name="layers" :size="20" />
             <h2>订阅管理</h2>
           </div>
+          <p class="novice-help-line">会员就是「包月套餐」：开通后每天签到会多送积分。不开也能正常用，只是积分少一些。</p>
           <SubscriptionDashboard
             :auto-open-upgrade="autoOpenUpgrade"
             @switch-tab="handleCreditsSwitchTab"
@@ -199,6 +224,7 @@
             <Icon name="robot" :size="20" />
             <h2>官方机器人</h2>
           </div>
+          <p class="novice-help-line">只有需要把「官方 QQ 机器人」绑定到系统时才用这里。普通聊天和 AI 自动回复都不需要设置，可以跳过。</p>
           <UserOfficialBotPanel />
         </div>
 
@@ -211,6 +237,7 @@
             <Icon name="user" :size="20" />
             <h2>个人信息</h2>
           </div>
+          <p class="novice-help-line">在这里可以改头像、昵称、邮箱和密码，也可以绑定你的 QQ 号。</p>
 
           <div class="profile-cards-grid">
             <div class="section-card profile-card-new">
@@ -595,6 +622,7 @@
         </div>
       </div>
     </div>
+    <BeginnerGuide v-if="showBeginnerGuide" @close="showBeginnerGuide = false" />
   </div>
 </template>
 
@@ -606,6 +634,7 @@ import CreditsDashboard from '../components/credits/CreditsDashboard.vue';
 import SubscriptionDashboard from '../components/credits/SubscriptionDashboard.vue';
 import UserOfficialBotPanel from '../components/UserOfficialBotPanel.vue';
 import AiReplySettingsPanel from '../components/AiReplySettingsPanel.vue';
+import BeginnerGuide from '../components/BeginnerGuide.vue';
 import { formatFileSize, authApi, userApi } from '../services/api';
 import { useComponentControl } from '../composables/useComponentControl';
 import { useMediaManager } from '../composables/useMediaManager';
@@ -619,11 +648,12 @@ import logger from '../utils/logger';
 
 export default {
   name: 'UserCenter',
-  components: { Icon, CreditsDashboard, SubscriptionDashboard, UserOfficialBotPanel, AiReplySettingsPanel, VChart },
+  components: { Icon, CreditsDashboard, SubscriptionDashboard, UserOfficialBotPanel, AiReplySettingsPanel, BeginnerGuide, VChart },
   setup() {
     const router = useRouter();
     const route = useRoute();
     const activeTab = ref('dashboard');
+    const showBeginnerGuide = ref(false);
     const autoFocusSignIn = ref(false);
     const autoOpenUpgrade = ref(false);
     const autoRelatedId = ref('');
@@ -1093,7 +1123,7 @@ export default {
     const formatBytes = (bytes) => formatFileSize(bytes);
 
     return {
-      activeTab, navItems,
+      activeTab, showBeginnerGuide, navItems,
       formatDate, formatBytes, goHome, handleAvatarError,
       handleNavClick,
       systemMessage, systemMessageType,
@@ -2703,5 +2733,46 @@ export default {
   .stats-cards {
     grid-template-columns: repeat(2, 1fr);
   }
+}
+
+/* 小白友好：引导文字与快捷入口 */
+.novice-help-line {
+  margin: 4px 0 14px 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #eef2ff;
+  border: 1px solid #e0e7ff;
+  color: #4338ca;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.beginner-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.shortcut-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color .15s, box-shadow .15s;
+}
+.shortcut-card:hover {
+  border-color: #a5b4fc;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, .1);
+}
+.shortcut-icon { font-size: 24px; line-height: 1; }
+.shortcut-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.shortcut-text b { font-size: 13.5px; color: #1f2937; }
+.shortcut-text em { font-style: normal; font-size: 11.5px; color: #6b7280; line-height: 1.4; }
+@media (max-width: 900px) {
+  .beginner-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>

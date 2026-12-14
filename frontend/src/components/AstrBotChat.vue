@@ -53,7 +53,7 @@
             <Icon name="add" :size="16" />
           </button>
           <!-- 设置入口：提供商配置 + 「人格与状态」（双层提示词的人层） -->
-          <button class="action-btn" @click="openSettings" title="AstrBot 设置 / 人格与状态">
+          <button class="action-btn" @click="openSettings" title="设置（新手可以不用改）">
             <Icon name="settings" :size="16" />
           </button>
         </div>
@@ -720,6 +720,9 @@
           <span v-else>暂无可用模型，请在 AstrBot 中配置后刷新</span>
         </div>
       </div>
+      <div class="novice-input-tip">
+        在下面输入问题，按回车发送；勾选「引用群历史」会参考这个群的聊天记录回答，回答里的 [1][2] 可以点开看原消息。
+      </div>
       <div
         class="input-wrapper"
         :class="{ 'is-drop-target': dropActive }"
@@ -753,7 +756,7 @@
             ref="inputRef"
             v-model="inputMessage"
             type="text"
-            :placeholder="pendingImage ? '描述这张图片，或直接发送…' : '输入消息...'"
+            :placeholder="pendingImage ? '描述这张图片，或直接发送…' : '输入你想问的问题，按回车发送…'"
             @keyup.enter="sendMessage"
             @paste="onPasteImage"
             :disabled="isLoading"
@@ -4655,6 +4658,16 @@ export default {
   background: #eef2ff;
 }
 
+.novice-input-tip {
+  margin: 0 12px 6px 12px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  color: #6b7280;
+  line-height: 1.6;
+  background: #f8fafc;
+  border: 1px dashed #d1d5db;
+  border-radius: 8px;
+}
 .input-wrapper {
   display: flex;
   flex-direction: column;
