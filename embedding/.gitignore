@@ -1,0 +1,8 @@
+# 模型文件不入库（约 95MB），只保留目录占位与下载脚本
+models/*
+!models/.gitkeep
+
+# Python 运行产物
+__pycache__/
+*.pyc
+.venv/

@@ -17,9 +17,32 @@ public class KbProperties {
 
     private final Retrieval retrieval = new Retrieval();
 
+    private final Embedding embedding = new Embedding();
+
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public Retrieval getRetrieval() { return retrieval; }
+    public Embedding getEmbedding() { return embedding; }
+
+    /** 本地 embedding sidecar 配置（B2 起使用）。 */
+    public static class Embedding {
+        private String baseUrl = "http://127.0.0.1:8099/v1";
+        private String model = "BAAI/bge-small-zh-v1.5";
+        private int dim = 512;
+        private String localPath = "embedding/models/bge-small-zh-v1.5";
+        private int timeoutMs = 3000;
+
+        public String getBaseUrl() { return baseUrl; }
+        public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+        public String getModel() { return model; }
+        public void setModel(String model) { this.model = model; }
+        public int getDim() { return dim; }
+        public void setDim(int dim) { this.dim = dim; }
+        public String getLocalPath() { return localPath; }
+        public void setLocalPath(String localPath) { this.localPath = localPath; }
+        public int getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+    }
 
     public static class Retrieval {
         /** 最终注入提示词的片段数。 */

@@ -250,6 +250,12 @@ messages:
 # 群聊 RAG（P0 群内问答）：C1 只用关键词召回；enabled=false 时对话链路完全不变
 kb:
   enabled: ${KB_ENABLED:true}
+  embedding:
+    base-url: ${KB_EMBEDDING_BASE_URL:http://127.0.0.1:8099/v1}
+    model: ${KB_EMBEDDING_MODEL:BAAI/bge-small-zh-v1.5}
+    dim: ${KB_EMBEDDING_DIM:512}
+    local-path: ${KB_MODEL_PATH:D:/ai/Documents/qq-web/qq-ai-assistant/embedding/models/bge-small-zh-v1.5}
+    timeout-ms: ${KB_EMBEDDING_TIMEOUT_MS:3000}
   retrieval:
     final-k: ${KB_FINAL_K:5}
     max-chars: ${KB_MAX_CHARS:300}

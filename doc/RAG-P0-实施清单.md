@@ -53,7 +53,7 @@ kb:
     base-url: http://127.0.0.1:8099/v1
     model: BAAI/bge-small-zh-v1.5
     dim: 512
-    local-path: ${KB_MODEL_PATH:D:/ai/models/bge-small-zh-v1.5}
+    local-path: ${KB_MODEL_PATH:D:/ai/Documents/qq-web/qq-ai-assistant/embedding/models/bge-small-zh-v1.5}
     batch-size: 16
     timeout-ms: 3000
   rerank:
@@ -70,7 +70,7 @@ kb:
     daily-cron: "0 30 3 * * ?"   # 每日增量兜底
 ```
 
-模型选型：**本地 `BAAI/bge-small-zh-v1.5`（512 维，约 95MB）**，CPU 可跑、单条 5–15ms；模型文件放 `D:\ai\models\bge-small-zh-v1.5`，**不进仓库**，由 `KB_MODEL_PATH` 指向。Sidecar 用 `sentence-transformers + FastAPI`，与 GPT-SoVITS 的进程模式一致，Spring 侧不引入 JNI。
+模型选型：**本地 `BAAI/bge-small-zh-v1.5`（512 维，约 95MB）**，CPU 可跑、单条 5–15ms；模型文件放 `embedding\models\bge-small-zh-v1.5`：`embedding\models\` 目录与脚本入库，模型文件本身被 `embedding/.gitignore` 忽略、**不进仓库**，由 `KB_MODEL_PATH` 指向。Sidecar 用 `sentence-transformers + FastAPI`，与 GPT-SoVITS 的进程模式一致，Spring 侧不引入 JNI。
 
 配置读取沿用 `ConfigService.getEffectiveValue`（支持后台热改），密钥不回显。
 
