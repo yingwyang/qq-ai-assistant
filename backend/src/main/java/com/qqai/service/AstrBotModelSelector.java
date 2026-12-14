@@ -119,6 +119,45 @@ public class AstrBotModelSelector {
     }
 
     /**
+     * 该 provider 是否启用。AstrBot 的 provider 项带 {@code enable} 字段；缺失时按启用处理。
+     */
+    public static boolean isEnabled(JsonNode provider) {
+        if (provider == null) return false;
+        JsonNode enable = provider.get("enable");
+        return enable == null || enable.asBoolean(true);
+    }
+
+    /**
+     * 选一个当前可用的文本聊天模型，用于配置过期（模型被删/被禁用）时的兜底。
+     *
+     * <p>优先 {@code deepseek-v4.1-flash}，其次任意启用的文本模型；跳过 embedding / rerank / tts。</p>
+     */
+    public String firstEnabledChatModel() {
+        ArrayNode providers = providers();
+        if (providers == null) return null;
+        String fallback = null;
+        String preferred = null;
+        for (JsonNode provider : providers) {
+            if (!isEnabled(provider)) continue;
+            if (!provider.hasNonNull("id")) continue;
+            String id = provider.get("id").asText();
+            String lower = id.toLowerCase();
+            if (lower.contains("embedding") || lower.contains("rerank") || lower.contains("tts")) continue;
+            JsonNode modalities = provider.get("modalities");
+            boolean text = modalities == null || !modalities.isArray() || modalities.isEmpty();
+            if (!text) {
+                for (JsonNode m : modalities) {
+                    if ("text".equalsIgnoreCase(m.asText())) { text = true; break; }
+                }
+            }
+            if (!text) continue;
+            if (lower.contains("deepseek-v4.1-flash")) { preferred = id; break; }
+            if (fallback == null) fallback = id;
+        }
+        return preferred != null ? preferred : fallback;
+    }
+
+    /**
      * 该 provider 是否声明了图片模态。带图请求只有选了能看图的模型才能顶掉视觉档案。
      */
     public static boolean supportsImage(JsonNode provider) {

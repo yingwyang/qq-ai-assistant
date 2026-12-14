@@ -162,4 +162,23 @@ class AstrBotModelSelectorTest {
         assertNotNull(selector.find("deepseek/deepseek-v4-pro"));
         assertNull(selector.find("deepseek/deepseek-flash"));
     }
+
+    @Test
+    @DisplayName("被禁用/删除的摘要模型不再下发，兜底到启用的聊天模型（跳过 embedding）")
+    void disabledSummaryModelFallsBackToEnabledChatModel(@TempDir Path dir) throws Exception {
+        String cfg = """
+                {"provider": [
+                  {"id": "deepseek/deepseek-flash", "model": "deepseek-flash", "enable": false, "modalities": ["text"]},
+                  {"id": "opencodego/deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "enable": true, "modalities": ["text"]},
+                  {"id": "opencodego/text-embedding-3-small", "model": "text-embedding-3-small", "enable": true, "modalities": ["text"]}
+                ]}
+                """;
+        Files.writeString(dir.resolve("cmd_config.json"), cfg, StandardCharsets.UTF_8);
+        AstrBotModelSelector selector = selector(dir);
+
+        com.fasterxml.jackson.databind.JsonNode disabled = selector.find("deepseek/deepseek-flash");
+        assertNotNull(disabled);
+        assertFalse(AstrBotModelSelector.isEnabled(disabled), "enable=false 应判定为不可用");
+        assertEquals("opencodego/deepseek-v4.1-flash", selector.firstEnabledChatModel());
+    }
 }

@@ -135,14 +135,19 @@ public class AstrBotAdminConfigService {
         if (!model.isEmpty()) {
             JsonNode providers = listProviders();
             boolean exists = false;
+            boolean enabled = false;
             for (JsonNode provider : providers) {
                 if (model.equals(provider.path("id").asText())) {
                     exists = true;
+                    enabled = provider.path("enable").asBoolean(true);
                     break;
                 }
             }
             if (!exists) {
                 throw new BizException(400, "模型不存在或未在 AstrBot 配置中：" + model);
+            }
+            if (!enabled) {
+                throw new BizException(400, "模型已被禁用，请先在 AstrBot 中启用或换一个模型：" + model);
             }
         }
         configService.updateConfig(Map.of(SUMMARY_MODEL_KEY, model));

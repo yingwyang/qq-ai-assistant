@@ -401,16 +401,27 @@ public class AstrBotService {
         String summaryModel = resolvedSummaryModel();
         if (!summaryModel.isBlank()) {
             String summaryModelId = summaryModel;
-            requestBody.put("model", summaryModelId);   // 兼容 4.26 及以前版本
-            // AstrBot 4.28 只认 selected_provider/selected_model：只写 model 会被静默忽略，
-            // 于是「配了 astrbot.summary-model 却仍在用档案主模型」（实测会记到别的厂商账上）。
             com.fasterxml.jackson.databind.JsonNode provider = modelSelector.find(summaryModelId);
-            if (provider == null) {
-                log.warn("摘要模型 {} 不在 AstrBot 配置中，本次交给档案默认模型", summaryModelId);
-            } else if (withVision && !AstrBotModelSelector.supportsImage(provider)) {
-                log.info("摘要任务带图但所选 {} 不支持图片，保留视觉档案模型", summaryModelId);
-            } else {
-                modelSelector.apply(requestBody, summaryModelId);
+            // 配置的模型可能已随 AstrBot 升级被禁用（enable=false）或删除；此时不能把禁用模型发给 AstrBot，
+            // 否则请求直接失败「未找到指定的提供商」。自动改用当前启用的聊天模型兜底。
+            if (provider == null || !AstrBotModelSelector.isEnabled(provider)) {
+                String fallback = modelSelector.firstEnabledChatModel();
+                log.warn("摘要模型 {} {}，改用兜底模型 {}",
+                        summaryModelId, provider == null ? "不存在" : "已禁用", fallback);
+                summaryModelId = fallback == null ? null : fallback;
+                provider = summaryModelId == null ? null : modelSelector.find(summaryModelId);
+            }
+            if (summaryModelId != null) {
+                requestBody.put("model", summaryModelId);   // 兼容 4.26 及以前版本
+                // AstrBot 4.28 只认 selected_provider/selected_model：只写 model 会被静默忽略，
+                // 于是「配了 astrbot.summary-model 却仍在用档案主模型」（实测会记到别的厂商账上）。
+                if (provider == null) {
+                    log.warn("摘要模型 {} 不在 AstrBot 配置中，本次交给档案默认模型", summaryModelId);
+                } else if (withVision && !AstrBotModelSelector.supportsImage(provider)) {
+                    log.info("摘要任务带图但所选 {} 不支持图片，保留视觉档案模型", summaryModelId);
+                } else {
+                    modelSelector.apply(requestBody, summaryModelId);
+                }
             }
         }
         // 「人层」档案优先级：调用方按用户所选人格给的档案 > 带图时内置的 vision-task。

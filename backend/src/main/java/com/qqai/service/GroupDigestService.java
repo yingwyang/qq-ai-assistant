@@ -101,6 +101,10 @@ public class GroupDigestService {
     @Value("${astrbot.summary-model:}")
     private String summaryModel;
 
+    /** 动态读摘要模型配置（后台热改立即生效，不被 @Value 启动绑定卡住）。 */
+    @Autowired(required = false)
+    private ConfigService configService;
+
     // ==================== 对外能力 ====================
 
     /**
@@ -472,7 +476,12 @@ public class GroupDigestService {
     // ==================== 内部工具 ====================
 
     private String resolveModelName() {
-        return notBlank(summaryModel) ? summaryModel.trim() : "astrbot-default";
+        String configured = summaryModel;
+        if (configService != null) {
+            String effective = configService.getEffectiveValue("astrbot.summary-model");
+            if (effective != null) configured = effective;
+        }
+        return notBlank(configured) ? configured.trim() : "astrbot-default";
     }
 
     private static String stripFence(String raw) {
