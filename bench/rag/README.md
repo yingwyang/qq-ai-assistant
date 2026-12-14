@@ -23,3 +23,14 @@ python bench/rag/eval.py --file bench/rag/questions.jsonl --out bench/rag/result
 ```
 
 输出：控制台 Recall@5 / 按类型召回；`results/baseline.csv` 逐题结果 + `results/summary.json`。
+
+## 答案质量三组对照
+
+```powershell
+python bench/rag/eval_answer.py --limit 60 --out bench/rag/results/answer-eval.csv
+```
+
+- `none`：无检索直接问模型
+- `full`：与 gold 同一天的群消息全量拼接（12000 字上限）
+- `rag`：`/api/kb/search` Top-5 证据块
+- 由 AstrBot 模型作答、同模型做 1–5 分裁判；需要 `backend/.env` 的 `ASTRBOT_TOKEN` 与 MySQL 客户端

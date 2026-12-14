@@ -28,3 +28,33 @@
 {"id":"q028","group_id":"1121567934","question":"带平方运算的题为什么钓鱼钓不到人？","gold_message_ids":[61323],"type":"decision"}
 {"id":"q029","group_id":"1121567934","question":"望月新一的 abc 为什么能炒？","gold_message_ids":[61254],"type":"fact"}
 {"id":"q030","group_id":"1121567934","question":"GPT 新模型对 ANT 股价会有什么影响？","gold_message_ids":[61132],"type":"decision"}
+{"id":"q031","group_id":"1121567934","question":"用 Carbon 额度消耗得很快是谁说的？","gold_message_ids":[275],"type":"fact"}
+{"id":"q032","group_id":"1121567934","question":"为什么有人觉得 Astra 吃得太多了？","gold_message_ids":[323],"type":"fact"}
+{"id":"q033","group_id":"1121567934","question":"6.5 这个代号符合谁的命名体系？","gold_message_ids":[321],"type":"fact"}
+{"id":"q034","group_id":"1121567934","question":"群里吐槽 Gemini 问菜谱只会发什么视频？","gold_message_ids":[394],"type":"fact"}
+{"id":"q035","group_id":"1121567934","question":"搜狗输入法输入 kimi 会联想出什么词？","gold_message_ids":[655],"type":"fact"}
+{"id":"q036","group_id":"1121567934","question":"论知识量现在还有人类比得过 AI 吗？","gold_message_ids":[721],"type":"decision"}
+{"id":"q037","group_id":"1121567934","question":"复杂场景下神经网络和决策树谁的上限更高？","gold_message_ids":[735],"type":"decision"}
+{"id":"q038","group_id":"1121567934","question":"神经网络体积太大会带来什么提交问题？","gold_message_ids":[740],"type":"fact"}
+{"id":"q039","group_id":"1121567934","question":"大家对额度重置时间是什么态度？","gold_message_ids":[777,779,829],"type":"multi-hop"}
+{"id":"q040","group_id":"1121567934","question":"群里开玩笑说以后找人类叛徒会怎样？","gold_message_ids":[843],"type":"fact"}
+{"id":"q041","group_id":"1121567934","question":"如果 OpenAI 以后叛乱，有人打算出示什么来求放一马？","gold_message_ids":[850],"type":"fact"}
+{"id":"q042","group_id":"1121567934","question":"群里分享的《我的爷爷是烈士》是什么内容？","gold_message_ids":[923],"type":"file"}
+{"id":"q043","group_id":"1121567934","question":"有人给发钱就无所谓，但中国养闲人吗？","gold_message_ids":[955],"type":"decision"}
+{"id":"q044","group_id":"1121567934","question":"为什么有人觉得读研究生没意义？","gold_message_ids":[1021],"type":"fact"}
+{"id":"q045","group_id":"1121567934","question":"国内现在对 AI 不焦虑的原因是什么？","gold_message_ids":[1047],"type":"decision"}
+{"id":"q046","group_id":"1121567934","question":"群里转的“证明黎曼猜想后 Anthropic 会怎样”是哪个平台的视频？","gold_message_ids":[1056],"type":"file"}
+{"id":"q047","group_id":"1121567934","question":"要怎样才能让人相信以后人类不会被 AI 替代？","gold_message_ids":[1059],"type":"decision"}
+{"id":"q048","group_id":"1121567934","question":"群里认为国内失业的主要成因是什么？","gold_message_ids":[1060],"type":"decision"}
+{"id":"q049","group_id":"1121567934","question":"“喵的足球”被描述成什么形式？","gold_message_ids":[1126],"type":"fact"}
+{"id":"q050","group_id":"1121567934","question":"OpenAI 那群人的论文是怎么琢磨出来的？","gold_message_ids":[1332],"type":"fact"}
+{"id":"q051","group_id":"1121567934","question":"御三家的模型和国模以后要怎么分开算标准？","gold_message_ids":[1406],"type":"decision"}
+{"id":"q052","group_id":"1121567934","question":"做游戏显卡的利润和做 AI 专用卡比差多少？","gold_message_ids":[1485],"type":"fact"}
+{"id":"q053","group_id":"1121567934","question":"国模流量的四个看点是什么？","gold_message_ids":[1514],"type":"fact"}
+{"id":"q054","group_id":"1121567934","question":"为什么有人拒绝画真人小丑脸？","gold_message_ids":[1515],"type":"decision"}
+{"id":"q055","group_id":"1121567934","question":"“开源+10分，国产+10分”后面还加了什么？","gold_message_ids":[1520],"type":"fact"}
+{"id":"q056","group_id":"1121567934","question":"国内哪两家模型被认为有自己生态位？","gold_message_ids":[1623],"type":"fact"}
+{"id":"q057","group_id":"1121567934","question":"千问的学生福利可以通过哪里做学生认证？","gold_message_ids":[1586],"type":"fact"}
+{"id":"q058","group_id":"1121567934","question":"有人沉迷美色、和 neon 基米打榜，不理什么？","gold_message_ids":[1757],"type":"fact"}
+{"id":"q059","group_id":"1121567934","question":"ds 和 GPT 干活速度差多少？","gold_message_ids":[1797],"type":"fact"}
+{"id":"q060","group_id":"1121567934","question":"有人打算等 opencode 包月结束后买什么套餐？","gold_message_ids":[1807],"type":"fact"}
