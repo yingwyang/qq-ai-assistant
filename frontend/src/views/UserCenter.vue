@@ -54,8 +54,6 @@
             <Icon name="dashboard" :size="20" />
             <h2>数据概览</h2>
           </div>
-
-          <p class="novice-help-line">这里能看到你最近用了多少 AI、还剩多少积分。不知道从哪开始？先点下面的大按钮。</p>
           <div class="beginner-shortcuts">
             <button class="shortcut-card" type="button" @click="goHome">
               <span class="shortcut-icon">💬</span>
@@ -197,7 +195,6 @@
             <Icon name="star" :size="20" />
             <h2>用量管理</h2>
           </div>
-          <p class="novice-help-line">积分就像手机话费：用 AI 聊天、生成摘要或语音时会扣一点；每天签到可以免费领一些。看不懂的项目不用管。</p>
           <CreditsDashboard
             :auto-focus-sign-in="autoFocusSignIn"
             :auto-related-id="autoRelatedId"
@@ -211,7 +208,6 @@
             <Icon name="layers" :size="20" />
             <h2>订阅管理</h2>
           </div>
-          <p class="novice-help-line">会员就是「包月套餐」：开通后每天签到会多送积分。不开也能正常用，只是积分少一些。</p>
           <SubscriptionDashboard
             :auto-open-upgrade="autoOpenUpgrade"
             @switch-tab="handleCreditsSwitchTab"
@@ -224,7 +220,6 @@
             <Icon name="robot" :size="20" />
             <h2>官方机器人</h2>
           </div>
-          <p class="novice-help-line">只有需要把「官方 QQ 机器人」绑定到系统时才用这里。普通聊天和 AI 自动回复都不需要设置，可以跳过。</p>
           <UserOfficialBotPanel />
         </div>
 
@@ -237,7 +232,6 @@
             <Icon name="user" :size="20" />
             <h2>个人信息</h2>
           </div>
-          <p class="novice-help-line">在这里可以改头像、昵称、邮箱和密码，也可以绑定你的 QQ 号。</p>
 
           <div class="profile-cards-grid">
             <div class="section-card profile-card-new">
@@ -2736,17 +2730,6 @@ export default {
 }
 
 /* 小白友好：引导文字与快捷入口 */
-.novice-help-line {
-  margin: 4px 0 14px 0;
-  padding: 9px 12px;
-  border-radius: 8px;
-  background: var(--bg-tertiary, #eef2ff);
-  border: 1px solid var(--border-color, #d6eaf8);
-  border-left: 3px solid var(--accent-color, #3498db);
-  color: var(--text-secondary, #555);
-  font-size: 13px;
-  line-height: 1.7;
-}
 .beginner-shortcuts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

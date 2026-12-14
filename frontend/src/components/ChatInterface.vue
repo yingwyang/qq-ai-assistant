@@ -23,12 +23,6 @@
         <span class="current-group-name">{{ currentGroupName }}</span>
       </div>
     </div>
-    
-    <!-- 小白提示条：看一次就会，可点「知道了」永久隐藏 -->
-    <div v-if="showNoviceTip" class="novice-tip-bar">
-      <span>💡 小提示：左边点群名看聊天记录；点「多选」可以批量删除或让 AI 分析；右边「AI 助手」可以直接问问题。看不懂的按钮先别点，不影响看消息。</span>
-      <button type="button" class="novice-tip-close" @click="dismissNoviceTip">知道了</button>
-    </div>
 
     <!-- 选择模式操作栏 -->
     <div v-if="isSelectionMode" class="selection-toolbar">
@@ -1352,11 +1346,6 @@ export default {
     
     // 选择模式相关状态
     const isSelectionMode = ref(false);
-    const showNoviceTip = ref(localStorage.getItem('qqai_chat_tip_hidden') !== '1');
-    const dismissNoviceTip = () => {
-      showNoviceTip.value = false;
-      try { localStorage.setItem('qqai_chat_tip_hidden', '1'); } catch (e) { /* ignore */ }
-    };
     const isMultiSelect = ref(false);
     const selectedMessageIds = ref(new Set());
     const quickSelectCount = ref('');
@@ -2252,8 +2241,6 @@ export default {
       openTagSearch,
       closeSearch,
       jumpToMessage,
-      showNoviceTip,
-      dismissNoviceTip,
       // 网页发送群消息
       composerText,
       composerSending,
@@ -3599,25 +3586,4 @@ export default {
 .reaction-item { font-size: 22px; padding: 6px 0; border: 1px solid var(--border-color, #eee); border-radius: 8px; background: transparent; cursor: pointer; }
 .reaction-item:hover { background: var(--bg-secondary, #f2f2f2); }
 .reaction-cancel { margin-top: 12px; width: 100%; padding: 6px; border-radius: 8px; border: 1px solid var(--border-color, #eee); background: transparent; cursor: pointer; }
-.novice-tip-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  margin: 0 12px 8px 12px; padding: 7px 12px;
-  border-radius: 9px; background: #f0fdf4; border: 1px solid #bbf7d0;
-  color: #166534; font-size: 12px; line-height: 1.6;
-}
-.novice-tip-close {
-  flex: none; padding: 3px 10px; border: 1px solid #86efac; border-radius: 6px;
-  background: #fff; color: #15803d; font-size: 12px; cursor: pointer;
-}
-.novice-tip-close:hover { background: #dcfce7; }
-.theme-dark .novice-tip-bar {
-  background: rgba(34, 197, 94, 0.12);
-  border-color: rgba(34, 197, 94, 0.35);
-  color: #86efac;
-}
-.theme-dark .novice-tip-close {
-  background: transparent;
-  border-color: rgba(34, 197, 94, 0.5);
-  color: #86efac;
-}
 </style>
