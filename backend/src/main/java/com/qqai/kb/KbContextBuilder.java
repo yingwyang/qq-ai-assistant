@@ -21,7 +21,7 @@ public class KbContextBuilder {
             return question;
         }
         StringBuilder sb = new StringBuilder(256 + snippets.size() * 120);
-        sb.append("[群历史相关片段]\n");
+        sb.append("[群历史相关片段]（仅本轮有效，历史轮次中的证据块已失效）\n");
         int index = 1;
         for (KbSnippet snippet : snippets) {
             sb.append('[').append(index++).append("] ");

@@ -51,6 +51,8 @@ public class KbProperties {
         private int maxChars = 300;
         /** 每个检索词召回多少条候选。 */
         private int recallPerTerm = 20;
+        /** 向量召回多少条候选。 */
+        private int recallK = 20;
         /** 一次查询最多用几个检索词。 */
         private int maxTerms = 5;
         /** 低于该分数的候选不注入。 */
@@ -62,6 +64,8 @@ public class KbProperties {
         public void setMaxChars(int maxChars) { this.maxChars = maxChars; }
         public int getRecallPerTerm() { return recallPerTerm; }
         public void setRecallPerTerm(int recallPerTerm) { this.recallPerTerm = recallPerTerm; }
+        public int getRecallK() { return recallK; }
+        public void setRecallK(int recallK) { this.recallK = recallK; }
         public int getMaxTerms() { return maxTerms; }
         public void setMaxTerms(int maxTerms) { this.maxTerms = maxTerms; }
         public double getMinScore() { return minScore; }

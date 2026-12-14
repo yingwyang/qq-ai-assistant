@@ -43,6 +43,7 @@ public class RabbitMQConfig {
     public static final String AI_EXCHANGE = "qqai.ai";
     public static final String BROADCAST_EXCHANGE = "qqai.broadcast";
     public static final String DIGEST_EXCHANGE = "qqai.digest";
+    public static final String KB_EXCHANGE = "qqai.kb";
 
     // ==================== Queue 名称 ====================
     public static final String MEDIA_DOWNLOAD_QUEUE = "media.download.queue";
@@ -55,6 +56,8 @@ public class RabbitMQConfig {
     /** 群日报独立队列（避免与单条摘要互相阻塞：单条摘要可能积压几十分钟） */
     public static final String GROUP_DIGEST_QUEUE = "group.digest.queue";
     public static final String GROUP_DIGEST_DLQ = "group.digest.queue.dlq";
+    public static final String KB_INDEX_QUEUE = "kb.index.queue";
+    public static final String KB_INDEX_DLQ = "kb.index.dlq";
 
     // ==================== Routing Key ====================
     public static final String MEDIA_DOWNLOAD_KEY = "media.download";
@@ -65,6 +68,8 @@ public class RabbitMQConfig {
     public static final String AI_ANALYSIS_DLQ_KEY = "ai.analysis.dlq";
     public static final String GROUP_DIGEST_KEY = "group.digest";
     public static final String GROUP_DIGEST_DLQ_KEY = "group.digest.dlq";
+    public static final String KB_INDEX_KEY = "kb.index";
+    public static final String KB_INDEX_DLQ_KEY = "kb.index.dlq";
 
     // ==================== 死信参数 Key ====================
     private static final String DLX_ARG = "x-dead-letter-exchange";
@@ -223,6 +228,40 @@ public class RabbitMQConfig {
                 .with(GROUP_DIGEST_DLQ_KEY);
     }
 
+    // ==================== 6. RAG 向量索引（B1） ====================
+    @Bean
+    public DirectExchange kbExchange() {
+        return new DirectExchange(KB_EXCHANGE, true, false);
+    }
+
+    @Bean
+    public Queue kbIndexQueue() {
+        return QueueBuilder.durable(KB_INDEX_QUEUE)
+                .withArguments(Map.of(
+                        DLX_ARG, KB_EXCHANGE,
+                        DLK_ARG, KB_INDEX_DLQ_KEY))
+                .build();
+    }
+
+    @Bean
+    public Queue kbIndexDlq() {
+        return QueueBuilder.durable(KB_INDEX_DLQ).build();
+    }
+
+    @Bean
+    public Binding kbIndexBinding() {
+        return BindingBuilder.bind(kbIndexQueue())
+                .to(kbExchange())
+                .with(KB_INDEX_KEY);
+    }
+
+    @Bean
+    public Binding kbIndexDlqBinding() {
+        return BindingBuilder.bind(kbIndexDlq())
+                .to(kbExchange())
+                .with(KB_INDEX_DLQ_KEY);
+    }
+
     // ==================== 消息序列化 ====================
     @Bean
     public MessageConverter jacksonMessageConverter() {
@@ -278,6 +317,12 @@ public class RabbitMQConfig {
     @Bean("digestContainerFactory")
     public SimpleRabbitListenerContainerFactory digestContainerFactory(ConnectionFactory connectionFactory) {
         return buildListenerFactory(connectionFactory, 1);
+    }
+
+    /** 群消息向量索引：prefetch=4（embedding 走本地 HTTP，适度并发） */
+    @Bean("kbContainerFactory")
+    public SimpleRabbitListenerContainerFactory kbContainerFactory(ConnectionFactory connectionFactory) {
+        return buildListenerFactory(connectionFactory, 4);
     }
 
     private SimpleRabbitListenerContainerFactory buildListenerFactory(ConnectionFactory connectionFactory, int prefetch) {

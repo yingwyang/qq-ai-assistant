@@ -142,7 +142,7 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
      * 相比 OFFSET，深度翻页始终是索引范围扫描 O(log N + k)。
      */
     /** MySQL FULLTEXT(ngram) 搜索：仅关键词、无标签时启用。 */
-    @Query(value = "SELECT * FROM messages WHERE group_id = :groupId AND deleted = 0 "
+    @Query(value = "SELECT * FROM messages WHERE group_id = :groupId AND deleted = 0 AND archived = 0 "
             + "AND MATCH(content) AGAINST(:query IN BOOLEAN MODE) "
             + "ORDER BY send_time DESC, id DESC LIMIT :limit", nativeQuery = true)
     List<Message> searchFullText(@Param("groupId") String groupId,
@@ -584,4 +584,24 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
      * 根据多个群号查找消息（用于级联删除前提取文件引用）
      */
     List<Message> findByGroupIdIn(List<String> groupIds);
+
+    /** RAG 补索引：按群 + 时间范围取待索引消息主键（倒序，排除删除/撤回/归档）。 */
+    @Query(value = "SELECT id FROM messages WHERE group_id = :groupId AND deleted = 0 AND recalled = 0 "
+            + "AND archived = 0 AND send_time BETWEEN :start AND :end ORDER BY send_time DESC LIMIT :limit",
+            nativeQuery = true)
+    List<Long> findIdsForKbIndex(@Param("groupId") String groupId,
+                                 @Param("start") java.time.LocalDateTime start,
+                                 @Param("end") java.time.LocalDateTime end,
+                                 @Param("limit") int limit);
+
+    /** RAG 状态：该群尚未建索引的有效消息数。 */
+    @Query(value = "SELECT COUNT(*) FROM messages m WHERE m.group_id = :groupId AND m.deleted = 0 "
+            + "AND m.recalled = 0 AND m.archived = 0 AND NOT EXISTS "
+            + "(SELECT 1 FROM message_embedding e WHERE e.message_id = m.id)", nativeQuery = true)
+    long countKbPending(@Param("groupId") String groupId);
+
+    /** RAG 状态：该群可索引的有效消息总数。 */
+    @Query(value = "SELECT COUNT(*) FROM messages m WHERE m.group_id = :groupId AND m.deleted = 0 "
+            + "AND m.recalled = 0 AND m.archived = 0", nativeQuery = true)
+    long countKbEligible(@Param("groupId") String groupId);
 }

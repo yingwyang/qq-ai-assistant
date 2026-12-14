@@ -83,6 +83,9 @@ public class MessageService {
     @Autowired
     private MessageQueueService messageQueueService;
 
+    @Autowired(required = false)
+    private com.qqai.kb.KbIndexService kbIndexService;
+
     @Value("${file.storage.local-path:./uploads/images}")
     private String localStoragePath;
 
@@ -120,6 +123,14 @@ public class MessageService {
             throw e;
         }
         messageBroadcastService.broadcastNewMessage(savedMessage);
+        // RAG B1：入库后异步向量索引（失败不影响入库；kb.enabled=false 时消费者跳过）
+        try {
+            if (kbIndexService != null && kbIndexService.isEnabled()) {
+                messageQueueService.sendKbIndex(new com.qqai.dto.kb.KbIndexPayload(savedMessage.getId()));
+            }
+        } catch (Exception e) {
+            log.warn("投递向量索引任务失败 messageId={}: {}", savedMessage.getId(), e.getMessage());
+        }
         // 注意：自 2026-09-16 起，消息入库不再自动投递 AI 分析任务。
         // 原实现是"每条消息入库 → ai.analysis.queue → 调一次 LLM"，群活跃时队列长期积压
         // （实测单队列积压 149 条待分析），持续消耗模型额度，故移除该自动链路。
@@ -502,6 +513,9 @@ public class MessageService {
             m.setRecalled(true);
             m.setRecalledAt(LocalDateTime.now());
             messageRepository.save(m);
+            if (kbIndexService != null) {
+                kbIndexService.deleteByMessageId(m.getId());
+            }
             log.info("消息已标记撤回 groupId={} messageId={}", groupId, messageId);
         });
         return found;
@@ -689,6 +703,9 @@ public class MessageService {
             message.setDeletedBy(userId);
             messageRepository.save(message);
             messageBroadcastService.broadcastMessageUpdate(message);
+            if (kbIndexService != null) {
+                kbIndexService.deleteByMessageId(message.getId());
+            }
             log.info("user {} deleted message {}", userId, id);
         }
     }
@@ -719,6 +736,9 @@ public class MessageService {
             message.setDeletedBy(userId);
             messageRepository.save(message);
             messageBroadcastService.broadcastMessageUpdate(message);
+            if (kbIndexService != null) {
+                kbIndexService.deleteByMessageId(message.getId());
+            }
             deletedCount++;
 
             // 删除关联的本地文件（按消息类型判断）
@@ -830,6 +850,11 @@ public class MessageService {
             // 3. 硬删除所有消息记录
             messageRepository.deleteAll(messages);
             messageRepository.flush();
+            if (kbIndexService != null) {
+                for (Message m : messages) {
+                    kbIndexService.deleteByMessageId(m.getId());
+                }
+            }
         }
 
         // 4. 删除群记录（chat_groups 中 groupId + ownerQq 对应的记录）

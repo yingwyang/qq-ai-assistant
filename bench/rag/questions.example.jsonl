@@ -1,0 +1,5 @@
+{"id":"q001","group_id":"GROUP_ID","question":"上次说的部署方案定了吗","gold_message_ids":[10001,10002],"type":"decision"}
+{"id":"q002","group_id":"GROUP_ID","question":"上个月发的群公告说了什么","gold_message_ids":[10003],"type":"fact"}
+{"id":"q003","group_id":"GROUP_ID","question":"这个报错之前谁遇到过，怎么解决的","gold_message_ids":[10004],"type":"multi-hop"}
+{"id":"q004","group_id":"GROUP_ID","question":"群文件里那个安装包是哪个版本","gold_message_ids":[10005],"type":"file"}
+{"id":"q005","group_id":"GROUP_ID","question":"从讨论到拍板，时间线是怎样的","gold_message_ids":[10001,10006],"type":"timeline"}

@@ -81,4 +81,9 @@ public class MessageQueueService {
     public void sendBroadcast(Object payload) {
         sendToFanout(RabbitMQConfig.BROADCAST_EXCHANGE, payload);
     }
+
+    /** 投递群消息向量索引任务（RAG B1） */
+    public void sendKbIndex(Object payload) {
+        send(RabbitMQConfig.KB_EXCHANGE, RabbitMQConfig.KB_INDEX_KEY, payload);
+    }
 }

@@ -27,13 +27,47 @@ public class KbController {
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final KbSearchService searchService;
+    private final KbIndexService indexService;
     private final KbProperties properties;
     private final SecurityHelper securityHelper;
 
-    public KbController(KbSearchService searchService, KbProperties properties, SecurityHelper securityHelper) {
+    public KbController(KbSearchService searchService, KbIndexService indexService,
+                        KbProperties properties, SecurityHelper securityHelper) {
         this.searchService = searchService;
+        this.indexService = indexService;
         this.properties = properties;
         this.securityHelper = securityHelper;
+    }
+
+    /** 补索引：{@code POST /api/kb/reindex?groupId=&start=&end=&limit=}，仅 ADMIN。 */
+    @org.springframework.web.bind.annotation.PostMapping("/reindex")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> reindex(
+            @RequestParam String groupId,
+            @RequestParam(required = false) String start,
+            @RequestParam(required = false) String end,
+            @RequestParam(required = false, defaultValue = "1000") int limit) {
+        if (!securityHelper.isAdmin()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "仅管理员可补索引"));
+        }
+        if (groupId == null || groupId.isBlank()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(400, "groupId 必填"));
+        }
+        java.time.LocalDateTime from = parseTime(start);
+        java.time.LocalDateTime to = parseTime(end);
+        int queued = indexService.reindex(groupId, from, to, limit);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("groupId", groupId);
+        data.put("queued", queued);
+        return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    private static java.time.LocalDateTime parseTime(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return java.time.LocalDateTime.parse(value.trim());
+        } catch (Exception e) {
+            throw new com.qqai.exception.BizException(400, "时间格式应为 yyyy-MM-ddTHH:mm:ss");
+        }
     }
 
     /** 检索群历史片段：{@code GET /api/kb/search?q=&groupId=&topK=5} */
@@ -63,13 +97,13 @@ public class KbController {
         return ResponseEntity.ok(ApiResponse.success(data));
     }
 
-    /** 能力状态：前端据此决定是否显示「引用群历史」开关。 */
+    /** 能力与索引状态：{@code GET /api/kb/status?groupId=} */
     @GetMapping("/status")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> status() {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("enabled", properties.isEnabled());
-        data.put("mode", "keyword");
-        data.put("vector", false);
+    public ResponseEntity<ApiResponse<Map<String, Object>>> status(
+            @RequestParam(required = false) String groupId) {
+        Map<String, Object> data = indexService.status(groupId);
+        data.put("mode", "hybrid");
+        data.put("vector", true);
         data.put("finalK", properties.getRetrieval().getFinalK());
         return ResponseEntity.ok(ApiResponse.success(data));
     }

@@ -1,0 +1,89 @@
+package com.qqai.kb;
+
+import com.qqai.entity.Message;
+import com.qqai.entity.MessageEmbedding;
+import com.qqai.repository.MessageEmbeddingRepository;
+import com.qqai.repository.MessageRepository;
+import com.qqai.service.MessageQueueService;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class KbIndexServiceTest {
+
+    private final KbProperties properties = new KbProperties();
+
+    @Test
+    void indexesShortMessageOnceThenSkipsUnchanged() {
+        MessageRepository messageRepository = mock(MessageRepository.class);
+        MessageEmbeddingRepository embeddingRepository = mock(MessageEmbeddingRepository.class);
+        KbEmbeddingClient client = mock(KbEmbeddingClient.class);
+        MessageQueueService queueService = mock(MessageQueueService.class);
+        properties.getEmbedding().setDim(3);
+
+        Message message = new Message();
+        message.setId(7L);
+        message.setGroupId("123");
+        message.setContent("部署方案定了，走 Docker");
+        message.setSendTime(LocalDateTime.now());
+        when(messageRepository.findById(7L)).thenReturn(Optional.of(message));
+        when(embeddingRepository.findByMessageIdOrderByChunkIndexAsc(7L)).thenReturn(List.of());
+        when(client.embed(anyList())).thenReturn(List.of(new float[]{0.1f, 0.2f, 0.3f}));
+
+        KbIndexService service = new KbIndexService(messageRepository, embeddingRepository,
+                client, properties, queueService);
+
+        String first = service.indexMessage(7L);
+        assertEquals("indexed:1", first);
+        verify(embeddingRepository).saveAll(anyList());
+
+        // 第二次：库中已有同 hash 的切片 → 跳过，不再调 embedding
+        MessageEmbedding existing = new MessageEmbedding();
+        existing.setContentHash(KbIndexService.sha256("部署方案定了，走 Docker"));
+        when(embeddingRepository.findByMessageIdOrderByChunkIndexAsc(7L)).thenReturn(List.of(existing));
+        String second = service.indexMessage(7L);
+        assertEquals("skipped", second);
+        verify(client, org.mockito.Mockito.times(1)).embed(anyList());
+    }
+
+    @Test
+    void deletedMessageIsSkippedAndEmbeddingRemoved() {
+        MessageRepository messageRepository = mock(MessageRepository.class);
+        MessageEmbeddingRepository embeddingRepository = mock(MessageEmbeddingRepository.class);
+        KbEmbeddingClient client = mock(KbEmbeddingClient.class);
+        properties.setEnabled(true);
+        Message deleted = new Message();
+        deleted.setId(8L);
+        deleted.setDeleted(true);
+        when(messageRepository.findById(8L)).thenReturn(Optional.of(deleted));
+
+        KbIndexService service = new KbIndexService(messageRepository, embeddingRepository,
+                client, properties, mock(MessageQueueService.class));
+
+        assertEquals("skipped", service.indexMessage(8L));
+        verify(embeddingRepository).deleteByMessageId(8L);
+        verify(client, never()).embed(anyList());
+    }
+
+    @Test
+    void disabledServiceSkipsEverything() {
+        properties.setEnabled(false);
+        KbIndexService service = new KbIndexService(mock(MessageRepository.class),
+                mock(MessageEmbeddingRepository.class), mock(KbEmbeddingClient.class),
+                properties, mock(MessageQueueService.class));
+
+        assertEquals("skipped", service.indexMessage(1L));
+        assertEquals(0, service.reindex("123", null, null, 10));
+    }
+}

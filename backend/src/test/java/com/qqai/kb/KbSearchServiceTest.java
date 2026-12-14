@@ -29,7 +29,7 @@ class KbSearchServiceTest {
         when(messageService.searchMessages(eq("123"), eq(null), eq("方案"), anyInt()))
                 .thenReturn(List.of(deploy, noise));
 
-        KbSearchService service = new KbSearchService(messageService, properties);
+        KbSearchService service = new KbSearchService(messageService, properties, mock(KbEmbeddingClient.class), mock(com.qqai.repository.MessageEmbeddingRepository.class), mock(com.qqai.repository.MessageRepository.class));
         List<KbSnippet> snippets = service.search("123", "部署方案定了吗", 3);
 
         assertEquals(1, snippets.size(), "只有同时/多次命中部署与方案的消息应保留");
@@ -40,14 +40,14 @@ class KbSearchServiceTest {
     @Test
     void disabledSwitchReturnsEmpty() {
         properties.setEnabled(false);
-        KbSearchService service = new KbSearchService(mock(MessageService.class), properties);
+        KbSearchService service = new KbSearchService(mock(MessageService.class), properties, mock(KbEmbeddingClient.class), mock(com.qqai.repository.MessageEmbeddingRepository.class), mock(com.qqai.repository.MessageRepository.class));
 
         assertTrue(service.search("123", "部署方案", 5).isEmpty());
     }
 
     @Test
     void blankGroupOrQueryReturnsEmpty() {
-        KbSearchService service = new KbSearchService(mock(MessageService.class), properties);
+        KbSearchService service = new KbSearchService(mock(MessageService.class), properties, mock(KbEmbeddingClient.class), mock(com.qqai.repository.MessageEmbeddingRepository.class), mock(com.qqai.repository.MessageRepository.class));
 
         assertTrue(service.search(null, "部署", 5).isEmpty());
         assertTrue(service.search("123", " ", 5).isEmpty());
