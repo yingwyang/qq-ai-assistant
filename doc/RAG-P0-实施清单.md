@@ -276,6 +276,45 @@ Token 预算：证据块 ≤ 1200 字（5 条 × 300 字上限），超出按分
 - 延迟：100 题 × 3 次，P50 1357ms、P95 1711ms、均值 1384ms（不含生成）。
 - 产物：`bench/rag/results/100-*.csv`、`answer-eval-100.csv`、`latency.csv`、`summary-*.json`；图表 `doc/assets/rag/fig5-*.png`；章节稿 `doc/RAG-第5章实验素材.md`。
 
+## 11.8 全库历史消息回填（2026-12-15）
+
+### 回填前基线（2026-12-15 03:07）
+
+- 待索引（旧口径，含清理后不足 2 字的短消息）：**43,409** 条
+- 已索引消息：**47,452** 条；向量块：**47,486** 个
+
+### 补索引查询修正
+
+回填中发现两类消息会被 `KbChunker` 跳过但被 `countKbPending / countKbEligible / findIdsForKbIndex` 计入待索引，导致 `reindex` 反复卡在同一批消息上：
+
+1. 原文不足 2 字的纯短消息（如「？」「啥比」）；
+2. 原文长度看似足够、但去掉 `[CQ:...]` 后不足 2 字的短消息（如 `[CQ:reply,...][CQ:at,...] 对`）。
+
+已在这三个查询加入过滤（与 `KbChunker.clean` 对齐）：
+
+```sql
+CHAR_LENGTH(TRIM(REGEXP_REPLACE(m.content, '\\[CQ:[^]]*\\]', ' '))) >= 2
+```
+
+`Kb*Test` 5 个测试类共 18 用例通过；随后重新打包并重启后端。最终代码状态全量 `mvn -B -ntp test`：609 用例全通过（2026-12-15 04:04–04:19）。
+
+### 回填脚本
+
+新增 `bench/rag/backfill_kb.py`（仅 Python 标准库）：
+
+- 逐群读取 `/api/kb/status` 的 pending，`POST /api/kb/reindex` 投递一批；
+- 等 pending 下降并连续 `--stable-seconds` 不再变化（且本批确实使 pending 下降）后才投下一批，避免重复入队；
+- 若一批没有让 pending 下降，判定为切片器跳过的残留，打印 notice 并跳过该群；
+- 支持 `--dry-run`、`--groups-file`、失败群汇总。
+
+### 回填结果
+
+- 共 51 个群建过索引；回填累计处理约 4.1 万条可索引历史消息（另有此前已索引部分）
+- 最终：已索引消息 **89,054** 条；向量块 **89,107** 个；`(message_id, chunk_index)` 重复 0 组
+- 剩余可索引 pending：**13 条**，分布 4 个群（`1121567934` 9 条、`674405515` 2 条、`182146212` 1 条、`983424859` 1 条）；逐条核对均为去掉 CQ 后的纯链接或不足 2 字占位，属于 `KbChunker` 设计上跳过的残留，非索引失败
+- 死信队列 `kb.index.dlq` 0 条；RabbitMQ `kb.index.queue` 0 条
+- 结果自检：2026-12-15 04:05 查询（新消息仍在实时入库，数字会继续小幅增长）
+
 ## 12. 提交前检查清单
 
 - [ ] `kb.enabled=false` 全量测试通过，行为无变化

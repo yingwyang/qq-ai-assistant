@@ -589,7 +589,7 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
     @Query(value = "SELECT m.id FROM messages m WHERE m.group_id = :groupId AND m.deleted = 0 "
             + "AND m.recalled = 0 AND m.archived = 0 AND m.message_type IN ('TEXT','AT','REPLY','APP') "
             + "AND m.content NOT LIKE '/images/%' AND m.content NOT LIKE '/uploads/%' "
-            + "AND m.content NOT LIKE 'http%' AND NOT EXISTS "
+            + "AND m.content NOT LIKE 'http%' AND CHAR_LENGTH(TRIM(REGEXP_REPLACE(m.content, '\\\\[CQ:[^]]*\\\\]', ' '))) >= 2 AND NOT EXISTS "
             + "(SELECT 1 FROM message_embedding e WHERE e.message_id = m.id) "
             + "AND m.send_time BETWEEN :start AND :end ORDER BY m.send_time DESC LIMIT :limit",
             nativeQuery = true)
@@ -602,7 +602,7 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
     @Query(value = "SELECT COUNT(*) FROM messages m WHERE m.group_id = :groupId AND m.deleted = 0 "
             + "AND m.recalled = 0 AND m.archived = 0 AND m.message_type IN ('TEXT','AT','REPLY','APP') "
             + "AND m.content NOT LIKE '/images/%' AND m.content NOT LIKE '/uploads/%' "
-            + "AND m.content NOT LIKE 'http%' AND NOT EXISTS "
+            + "AND m.content NOT LIKE 'http%' AND CHAR_LENGTH(TRIM(REGEXP_REPLACE(m.content, '\\\\[CQ:[^]]*\\\\]', ' '))) >= 2 AND NOT EXISTS "
             + "(SELECT 1 FROM message_embedding e WHERE e.message_id = m.id)", nativeQuery = true)
     long countKbPending(@Param("groupId") String groupId);
 
@@ -610,6 +610,6 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
     @Query(value = "SELECT COUNT(*) FROM messages m WHERE m.group_id = :groupId AND m.deleted = 0 "
             + "AND m.recalled = 0 AND m.archived = 0 AND m.message_type IN ('TEXT','AT','REPLY','APP') "
             + "AND m.content NOT LIKE '/images/%' AND m.content NOT LIKE '/uploads/%' "
-            + "AND m.content NOT LIKE 'http%'", nativeQuery = true)
+            + "AND m.content NOT LIKE 'http%' AND CHAR_LENGTH(TRIM(REGEXP_REPLACE(m.content, '\\\\[CQ:[^]]*\\\\]', ' '))) >= 2", nativeQuery = true)
     long countKbEligible(@Param("groupId") String groupId);
 }

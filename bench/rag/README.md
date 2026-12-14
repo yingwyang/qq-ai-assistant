@@ -32,7 +32,18 @@ python bench/rag/bench_latency.py --runs 3        # 检索 P50/P95
 python bench/rag/make_charts.py                   # 生成 doc/assets/rag/fig5-*.png
 ```
 
-最终 100 题结果与章节稿见 `doc/RAG-第5章实验素材.md`。
+最终 100 题结果与章节稿见 `doc/RAG-第5章.md`（素材稿：`doc/RAG-第5章实验素材.md`）。
+
+## 全库历史消息回填
+
+```powershell
+# 群列表（每行一个群号），可由 SQL 生成：
+# SELECT m.group_id FROM messages m WHERE ... AND NOT EXISTS (SELECT 1 FROM message_embedding e WHERE e.message_id=m.id) GROUP BY m.group_id;
+python bench/rag/backfill_kb.py --token-file <ADMIN_JWT文件> --groups-file groups.txt --batch 1000
+python bench/rag/backfill_kb.py --token-file <ADMIN_JWT文件> --groups-file groups.txt --dry-run
+```
+
+脚本按群循环：读取 `/api/kb/status` 的 pending → `POST /api/kb/reindex` 投递一批 → 等 pending 下降并连续 `--stable-seconds` 不再变化后再投下一批，避免同一批未索引消息被重复入队。失败群会单独报告并以非零退出码结束；一批无新增索引时（剩余为清理后不足 2 字/纯 CQ 等被切片器跳过的消息）会打印 notice 并跳过该群。
 
 ## 答案质量三组对照
 
