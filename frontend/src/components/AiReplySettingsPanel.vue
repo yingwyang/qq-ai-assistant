@@ -57,26 +57,49 @@
         </h4>
       </div>
       <p class="ai-desc">
-        多个 QQ 号/群号用逗号、空格或换行分隔，仅支持数字。<b>黑名单优先</b>；白名单为空表示不限制，非空时只允许白名单内的对象。
-        群名单只作用于群聊；人名单同时作用于私聊对方和群聊发送者。
+        黑名单优先；白名单为空表示不限制，非空时只允许白名单内的对象。群名单只作用于群聊；
+        人名单同时作用于私聊对方和群聊发送者。每个名单最多 50 个。
       </p>
 
-      <div class="list-grid">
-        <div class="ai-field">
-          <label>群白名单（群号）</label>
-          <textarea v-model.trim="config.groupWhitelist" rows="3" placeholder="如 1082243522，多个用逗号分隔"></textarea>
-        </div>
-        <div class="ai-field">
-          <label>群黑名单（群号）</label>
-          <textarea v-model.trim="config.groupBlacklist" rows="3" placeholder="黑名单内的群不会自动回复"></textarea>
-        </div>
-        <div class="ai-field">
-          <label>人白名单（QQ 号）</label>
-          <textarea v-model.trim="config.userWhitelist" rows="3" placeholder="只回复这些人的私聊/群消息"></textarea>
-        </div>
-        <div class="ai-field">
-          <label>人黑名单（QQ 号）</label>
-          <textarea v-model.trim="config.userBlacklist" rows="3" placeholder="黑名单内的人不回复（优先于白名单）"></textarea>
+      <div class="id-lists">
+        <div v-for="field in listFields" :key="field.key" class="id-list-card">
+          <div class="id-list-title">{{ field.title }}</div>
+          <p class="id-list-desc">{{ field.desc }}</p>
+
+          <div v-if="parseIds(config[field.key]).length" class="id-cards">
+            <span v-for="id in parseIds(config[field.key])" :key="id" class="id-card">
+              <span class="id-card-text">{{ id }}</span>
+              <button
+                type="button"
+                class="id-card-remove"
+                :title="'移除 ' + id"
+                :aria-label="'移除 ' + id"
+                @click="removeId(field.key, id)"
+              >×</button>
+            </span>
+          </div>
+
+          <div class="id-add-zone">
+            <template v-if="editingKey !== field.key">
+              <button type="button" class="id-add-trigger" @click="startAdd(field.key)">
+                ＋ {{ field.addLabel }}
+              </button>
+            </template>
+            <template v-else>
+              <input
+                ref="addInput"
+                v-model.trim="draft"
+                class="id-add-input"
+                type="text"
+                inputmode="numeric"
+                :placeholder="field.placeholder"
+                @keyup.enter="confirmAdd(field.key)"
+                @keyup.esc="cancelAdd"
+              />
+              <button type="button" class="id-add-ok" @click="confirmAdd(field.key)">添加</button>
+              <button type="button" class="id-add-cancel" @click="cancelAdd">取消</button>
+            </template>
+          </div>
         </div>
       </div>
 
@@ -91,12 +114,37 @@
 </template>
 
 <script>
-import { ref, reactive, computed, onMounted } from 'vue';
+import { ref, reactive, computed, nextTick, onMounted } from 'vue';
 import { aiReplyApi } from '../services/api';
 import { showToast } from '../components/Toast.vue';
 
 const FIELDS = ['enabled', 'privateEnabled', 'groupEnabled',
   'groupWhitelist', 'groupBlacklist', 'userWhitelist', 'userBlacklist'];
+
+const LIST_FIELDS = [
+  {
+    key: 'groupWhitelist', title: '群白名单',
+    desc: '未设置时允许所有群；设置后仅允许白名单内的群触发自动回复，最多 50 个。',
+    addLabel: '添加群号', placeholder: '输入群号，回车添加',
+  },
+  {
+    key: 'groupBlacklist', title: '群黑名单',
+    desc: '黑名单内的群不会触发自动回复；黑名单优先于白名单，最多 50 个。',
+    addLabel: '添加群号', placeholder: '输入群号，回车添加',
+  },
+  {
+    key: 'userWhitelist', title: '人白名单',
+    desc: '未设置时允许所有人；设置后仅允许白名单内 QQ（私聊/群聊发送者）触发，最多 50 个。',
+    addLabel: '添加 QQ 号', placeholder: '输入 QQ 号，回车添加',
+  },
+  {
+    key: 'userBlacklist', title: '人黑名单',
+    desc: '黑名单内的 QQ 不触发自动回复（优先于白名单），最多 50 个。',
+    addLabel: '添加 QQ 号', placeholder: '输入 QQ 号，回车添加',
+  },
+];
+
+const MAX_IDS = 50;
 
 function emptyConfig() {
   return {
@@ -113,6 +161,17 @@ export default {
     const loading = ref(false);
     const saving = ref(false);
     const lastStatusAt = ref('');
+    const editingKey = ref('');
+    const draft = ref('');
+    const addInput = ref(null);
+
+    const parseIds = (raw) => {
+      if (!raw) return [];
+      return [...new Set(String(raw).split(/[,，;；\s]+/).map(s => s.trim()).filter(Boolean))];
+    };
+    const writeIds = (key, ids) => {
+      config[key] = ids.join(',');
+    };
 
     const snapshot = () => JSON.stringify(FIELDS.reduce((acc, k) => {
       acc[k] = config[k];
@@ -142,6 +201,47 @@ export default {
       }
     };
 
+    const startAdd = async (key) => {
+      editingKey.value = key;
+      draft.value = '';
+      await nextTick();
+      const el = Array.isArray(addInput.value) ? addInput.value[0] : addInput.value;
+      if (el && el.focus) el.focus();
+    };
+
+    const cancelAdd = () => {
+      editingKey.value = '';
+      draft.value = '';
+    };
+
+    const confirmAdd = (key) => {
+      const value = (draft.value || '').trim();
+      if (!value) {
+        showToast('请输入 QQ 号/群号', 'warning');
+        return;
+      }
+      if (!/^\d{1,20}$/.test(value)) {
+        showToast('只能输入数字 QQ 号/群号', 'warning');
+        return;
+      }
+      const ids = parseIds(config[key]);
+      if (ids.includes(value)) {
+        showToast('该号码已在名单中', 'info');
+        cancelAdd();
+        return;
+      }
+      if (ids.length >= MAX_IDS) {
+        showToast(`最多只能添加 ${MAX_IDS} 个`, 'warning');
+        return;
+      }
+      writeIds(key, [...ids, value]);
+      cancelAdd();
+    };
+
+    const removeId = (key, id) => {
+      writeIds(key, parseIds(config[key]).filter(x => x !== id));
+    };
+
     const saveConfig = async () => {
       if (!dirty.value || saving.value) return;
       saving.value = true;
@@ -165,7 +265,12 @@ export default {
 
     onMounted(loadConfig);
 
-    return { config, loading, saving, dirty, lastStatusAt, loadConfig, saveConfig, reset };
+    return {
+      config, loading, saving, dirty, lastStatusAt,
+      listFields: LIST_FIELDS, editingKey, draft, addInput,
+      parseIds, loadConfig, startAdd, cancelAdd, confirmAdd, removeId,
+      saveConfig, reset,
+    };
   },
 };
 </script>
@@ -188,13 +293,67 @@ export default {
 .on { color: #16a34a; }
 .off { color: #dc2626; }
 .dirty-badge { font-size: 11px; font-weight: 400; color: #b45309; background: #fef3c7; padding: 1px 6px; border-radius: 6px; }
-.list-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin-bottom: 14px; }
-.ai-field { display: flex; flex-direction: column; gap: 5px; }
-.ai-field label { font-size: 12px; color: var(--text-secondary, #666); }
-.ai-field textarea { padding: 7px 10px; border: 1px solid var(--border-color, #d8dee9); border-radius: 6px; background: var(--input-bg, #fff); color: var(--text-primary, #333); font-size: 13px; resize: vertical; min-height: 70px; }
+
+/* 名单卡片：参考「服务器 IP 白名单」样式 */
+.id-lists { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
+.id-list-card {
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--card-bg, #fff);
+}
+.id-list-title { font-size: 14px; font-weight: 600; color: var(--text-primary, #4b5563); margin-bottom: 4px; }
+.id-list-desc { font-size: 12px; color: var(--text-muted, #6b7280); margin: 0 0 12px 0; line-height: 1.6; }
+.id-cards { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.id-card {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 8px 5px 10px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: var(--bg-tertiary, #f9fafb);
+  font-size: 13px; color: var(--text-primary, #374151);
+}
+.id-card-remove {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; padding: 0;
+  border: none; border-radius: 50%;
+  background: transparent; color: #9ca3af;
+  font-size: 15px; line-height: 1; cursor: pointer;
+}
+.id-card-remove:hover { background: #fee2e2; color: #dc2626; }
+.id-add-zone {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 52px;
+  border: 1px dashed var(--border-color, #d1d5db);
+  border-radius: 10px;
+  background: var(--bg-tertiary, #fafafa);
+  padding: 8px 12px;
+}
+.id-add-trigger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; height: 36px;
+  border: none; background: transparent; color: #4b5563;
+  font-size: 13px; cursor: pointer;
+}
+.id-add-trigger:hover { color: #111827; }
+.id-add-input {
+  flex: 1; min-width: 0; height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-color, #d1d5db);
+  border-radius: 7px;
+  font-size: 13px;
+  background: var(--input-bg, #fff);
+  color: var(--text-primary, #333);
+}
+.id-add-ok, .id-add-cancel {
+  height: 36px; padding: 0 12px; margin-left: 8px;
+  border: 1px solid var(--border-color, #d1d5db); border-radius: 7px;
+  background: var(--input-bg, #fff); color: #374151; font-size: 13px; cursor: pointer;
+}
+.id-add-ok { border-color: #4f46e5; color: #4f46e5; }
+.id-add-ok:hover { background: #eef2ff; }
 .ai-actions { display: flex; gap: 12px; }
 @media (max-width: 760px) {
-  .list-grid { grid-template-columns: 1fr; }
   .panel-head { flex-direction: column; }
 }
 </style>
