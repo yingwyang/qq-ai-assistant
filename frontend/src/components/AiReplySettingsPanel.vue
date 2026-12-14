@@ -2,68 +2,68 @@
   <div class="ai-reply-panel">
     <div class="panel-head">
       <div>
-        <h2>AI 自动回复</h2>
-        <p class="panel-sub">配置 QQ 私聊 / 群聊的 AI 自动回复开关，以及群、人白黑名单</p>
+        <h2>QQ 自动回复设置</h2>
+        <p class="panel-sub">不用懂技术，按下面三步勾选、填号码，最后点「保存设置」就可以了。</p>
       </div>
       <button class="btn-refresh" :disabled="loading" @click="loadConfig">
-        {{ loading ? '刷新中...' : '刷新配置' }}
+        {{ loading ? '读取中...' : '重新读取' }}
       </button>
     </div>
 
-    <div class="section-card">
-      <div class="section-card-header">
-        <h4>功能开关</h4>
-        <span class="ai-settings-note">保存后立即生效，无需重启后端 · 状态于 {{ lastStatusAt || '—' }} 更新</span>
-      </div>
-      <p class="ai-desc">
-        总开关默认关闭；打开后还需开启对应场景（私聊 / 群聊）并满足白黑名单才会自动回复。
-        群聊仅当群成员 <b>@机器人</b> 时触发，其他群消息不会触发。
-      </p>
+    <!-- 第一步：开关 -->
+    <div class="section-card step-card">
+      <div class="step-title"><span class="step-num">1</span> 什么时候自动回复？</div>
+      <p class="ai-desc">先把总开关打开，再选择想让它在哪里回复。默认都是关闭的，不会自己乱发消息。</p>
+
       <div class="switch-list">
-        <label class="switch-row">
+        <label class="switch-row main-switch">
           <input type="checkbox" v-model="config.enabled" />
           <span class="switch-text">
-            <b>总开关</b>
-            <em>关闭时私聊和群聊自动回复都不触发</em>
+            <b>打开 QQ 自动回复 <span class="switch-state" :class="config.enabled ? 'on' : 'off'">{{ config.enabled ? '已打开' : '已关闭' }}</span></b>
+            <em>这是总开关。关掉它，下面选了什么都不会自动回复。</em>
           </span>
         </label>
-        <label class="switch-row">
-          <input type="checkbox" v-model="config.privateEnabled" />
+
+        <label class="switch-row" :class="{ dim: !config.enabled }">
+          <input type="checkbox" v-model="config.privateEnabled" :disabled="!config.enabled" />
           <span class="switch-text">
-            <b>私聊自动回复</b>
-            <em>对方发来 QQ 私信时，生成回复并回发</em>
+            <b>别人私聊我时，自动回复</b>
+            <em>有人给你发 QQ 私信，机器人会帮着回话。</em>
           </span>
         </label>
-        <label class="switch-row">
-          <input type="checkbox" v-model="config.groupEnabled" />
+
+        <label class="switch-row" :class="{ dim: !config.enabled }">
+          <input type="checkbox" v-model="config.groupEnabled" :disabled="!config.enabled" />
           <span class="switch-text">
-            <b>群聊自动回复</b>
-            <em>群成员 @机器人 时，带群历史片段生成回复并发送到群</em>
+            <b>群里有人的消息 @机器人 时，自动回复</b>
+            <em>必须在群里 @ 机器人 才会回复，普通聊天不会打扰大家。</em>
           </span>
         </label>
       </div>
-      <p class="ai-summary-line">
-        当前状态：总开关 <b :class="config.enabled ? 'on' : 'off'">{{ config.enabled ? '开启' : '关闭' }}</b>
-        · 私聊 <b :class="config.privateEnabled ? 'on' : 'off'">{{ config.privateEnabled ? '开启' : '关闭' }}</b>
-        · 群聊 <b :class="config.groupEnabled ? 'on' : 'off'">{{ config.groupEnabled ? '开启' : '关闭' }}</b>
-      </p>
     </div>
 
-    <div class="section-card" style="margin-top: 16px;">
-      <div class="section-card-header">
-        <h4>
-          白名单 / 黑名单
-          <span v-if="dirty" class="dirty-badge">有未保存修改</span>
-        </h4>
-      </div>
-      <p class="ai-desc">
-        黑名单优先；白名单为空表示不限制，非空时只允许白名单内的对象。群名单只作用于群聊；
-        人名单同时作用于私聊对方和群聊发送者。每个名单最多 50 个。
-      </p>
+    <!-- 第二步：名单 -->
+    <div class="section-card step-card">
+      <div class="step-title"><span class="step-num">2</span> 哪些群、哪些人可以回复？<span class="optional">（可以不填，不填就是默认全部可以）</span></div>
+
+      <details class="help-box">
+        <summary>不知道群号 / QQ 号在哪里看？点这里</summary>
+        <ul>
+          <li><b>群号：</b>打开 QQ 群 → 点右上角「≡」或「设置」→ 群资料页面上面的一串数字（例如 1082243522）。</li>
+          <li><b>QQ 号：</b>点对方头像 → 资料卡里「QQ 号」后面的一串数字。</li>
+          <li>填好号码后按<b>回车</b>就能加上；不想要了，点号码旁边的 <b>×</b> 就能删掉。</li>
+        </ul>
+      </details>
 
       <div class="id-lists">
-        <div v-for="field in listFields" :key="field.key" class="id-list-card">
-          <div class="id-list-title">{{ field.title }}</div>
+        <div v-for="field in listFields" :key="field.key" class="id-list-card" :class="field.tone">
+          <div class="id-list-head">
+            <div class="id-list-title">
+              {{ field.title }}
+              <span class="alias-tag">{{ field.alias }}</span>
+            </div>
+            <span class="tone-badge" :class="field.tone">{{ field.tone === 'allow' ? '会回复' : '不回复' }}</span>
+          </div>
           <p class="id-list-desc">{{ field.desc }}</p>
 
           <div v-if="parseIds(config[field.key]).length" class="id-cards">
@@ -72,12 +72,13 @@
               <button
                 type="button"
                 class="id-card-remove"
-                :title="'移除 ' + id"
-                :aria-label="'移除 ' + id"
+                :title="'删除 ' + id"
+                :aria-label="'删除 ' + id"
                 @click="removeId(field.key, id)"
               >×</button>
             </span>
           </div>
+          <p v-else class="empty-hint">{{ field.emptyHint }}</p>
 
           <div class="id-add-zone">
             <template v-if="editingKey !== field.key">
@@ -96,19 +97,33 @@
                 @keyup.enter="confirmAdd(field.key)"
                 @keyup.esc="cancelAdd"
               />
-              <button type="button" class="id-add-ok" @click="confirmAdd(field.key)">添加</button>
-              <button type="button" class="id-add-cancel" @click="cancelAdd">取消</button>
+              <button type="button" class="id-add-ok" @click="confirmAdd(field.key)">填好了</button>
+              <button type="button" class="id-add-cancel" @click="cancelAdd">算了</button>
             </template>
           </div>
         </div>
       </div>
 
-      <div class="ai-actions">
-        <button class="btn-action primary" :disabled="saving || !dirty" @click="saveConfig">
-          {{ saving ? '保存中...' : '保存配置' }}
-        </button>
-        <button class="btn-action" :disabled="saving || !dirty" @click="reset">撤销修改</button>
+      <p class="ai-desc tip-line">小提示：如果同一个号码既在「会回复」又在「不回复」里，以「不回复」为准；每个名单最多填 50 个号码。</p>
+    </div>
+
+    <!-- 第三步：确认保存 -->
+    <div class="section-card step-card">
+      <div class="step-title"><span class="step-num">3</span> 确认一下，然后保存</div>
+      <div class="preview-box">
+        <div class="preview-label">保存后会是这样：</div>
+        <ul>
+          <li v-for="(line, i) in previewLines" :key="i">{{ line }}</li>
+        </ul>
       </div>
+      <div class="ai-actions">
+        <button class="btn-action primary save-btn" :disabled="saving || !dirty" @click="saveConfig">
+          {{ saving ? '正在保存...' : (dirty ? '保存设置' : '已保存，无需再点') }}
+        </button>
+        <button class="btn-action" :disabled="saving || !dirty" @click="reset">不保存，恢复原样</button>
+        <span v-if="dirty" class="dirty-tip">有修改还没保存</span>
+      </div>
+      <p class="saved-note">点「保存设置」后马上生效，不用重启任何东西。上次读取时间：{{ lastStatusAt || '—' }}</p>
     </div>
   </div>
 </template>
@@ -123,24 +138,28 @@ const FIELDS = ['enabled', 'privateEnabled', 'groupEnabled',
 
 const LIST_FIELDS = [
   {
-    key: 'groupWhitelist', title: '群白名单',
-    desc: '未设置时允许所有群；设置后仅允许白名单内的群触发自动回复，最多 50 个。',
-    addLabel: '添加群号', placeholder: '输入群号，回车添加',
+    key: 'groupWhitelist', title: '只回复这些群', alias: '群白名单', tone: 'allow',
+    desc: '这里空着的时候，所有群都可以自动回复；填了号码，就只有这些群会回复。',
+    emptyHint: '现在是空的：所有群都可以自动回复。',
+    addLabel: '添加群号（选填）', placeholder: '输入群号，按回车也可以',
   },
   {
-    key: 'groupBlacklist', title: '群黑名单',
-    desc: '黑名单内的群不会触发自动回复；黑名单优先于白名单，最多 50 个。',
-    addLabel: '添加群号', placeholder: '输入群号，回车添加',
+    key: 'groupBlacklist', title: '这些群不回复', alias: '群黑名单', tone: 'deny',
+    desc: '填在这里的群，就算上面允许了，也不会自动回复。',
+    emptyHint: '现在是空的：没有特别禁止的群。',
+    addLabel: '添加不回复的群号（选填）', placeholder: '输入群号，按回车也可以',
   },
   {
-    key: 'userWhitelist', title: '人白名单',
-    desc: '未设置时允许所有人；设置后仅允许白名单内 QQ（私聊/群聊发送者）触发，最多 50 个。',
-    addLabel: '添加 QQ 号', placeholder: '输入 QQ 号，回车添加',
+    key: 'userWhitelist', title: '只回复这些人', alias: '人白名单', tone: 'allow',
+    desc: '这里空着的时候，所有人都可以自动回复；填了 QQ 号后，只回复这些人（私聊和群聊都生效）。',
+    emptyHint: '现在是空的：所有人都可以自动回复。',
+    addLabel: '添加 QQ 号（选填）', placeholder: '输入 QQ 号，按回车也可以',
   },
   {
-    key: 'userBlacklist', title: '人黑名单',
-    desc: '黑名单内的 QQ 不触发自动回复（优先于白名单），最多 50 个。',
-    addLabel: '添加 QQ 号', placeholder: '输入 QQ 号，回车添加',
+    key: 'userBlacklist', title: '这些人不回复', alias: '人黑名单', tone: 'deny',
+    desc: '填在这里的 QQ 号，私聊和群聊都不会自动回复（即使也在上面的允许名单里）。',
+    emptyHint: '现在是空的：没有特别禁止的人。',
+    addLabel: '添加不回复的 QQ 号（选填）', placeholder: '输入 QQ 号，按回车也可以',
   },
 ];
 
@@ -179,6 +198,31 @@ export default {
     }, {}));
     const dirty = computed(() => snapshot() !== original.value);
 
+    /** 用大白话总结当前设置，方便小白确认会有什么效果 */
+    const previewLines = computed(() => {
+      if (!config.enabled) {
+        return ['自动回复现在是关闭的：私聊和群里都不会自动回复。'];
+      }
+      const lines = [];
+      lines.push(config.privateEnabled ? '私聊：别人发来消息时，会自动回复。' : '私聊：不会自动回复。');
+      if (!config.groupEnabled) {
+        lines.push('群聊：不会自动回复。');
+      } else {
+        const gw = parseIds(config.groupWhitelist);
+        const gb = parseIds(config.groupBlacklist);
+        let scope = '所有群';
+        if (gb.length) scope += `（但群 ${gb.join('、')} 不回复）`;
+        if (gw.length) scope = `只有群 ${gw.join('、')}${gb.length ? `（其中群 ${gb.join('、')} 仍不回复）` : ''}`;
+        lines.push(`群聊：${scope}；有人 @机器人 时会自动回复。`);
+      }
+      const uw = parseIds(config.userWhitelist);
+      const ub = parseIds(config.userBlacklist);
+      if (uw.length) lines.push(`只有这些 QQ 号能触发回复：${uw.join('、')}（私聊和群聊都算）。`);
+      if (ub.length) lines.push(`这些 QQ 号永远不会自动回复：${ub.join('、')}。`);
+      if (!uw.length && !ub.length) lines.push('所有人（QQ 号）都可以触发回复。');
+      return lines;
+    });
+
     const apply = (data) => {
       const src = data || {};
       FIELDS.forEach((k) => {
@@ -195,7 +239,7 @@ export default {
         apply(res);
         lastStatusAt.value = new Date().toLocaleTimeString('zh-CN');
       } catch (e) {
-        showToast(e?.message || '获取 AI 回复配置失败', 'error');
+        showToast(e?.message || '读取设置失败，请稍后再试', 'error');
       } finally {
         loading.value = false;
       }
@@ -217,21 +261,21 @@ export default {
     const confirmAdd = (key) => {
       const value = (draft.value || '').trim();
       if (!value) {
-        showToast('请输入 QQ 号/群号', 'warning');
+        showToast('请先输入号码', 'warning');
         return;
       }
       if (!/^\d{1,20}$/.test(value)) {
-        showToast('只能输入数字 QQ 号/群号', 'warning');
+        showToast('这里只能填数字，比如群号 1082243522 或 QQ 号 123456789', 'warning');
         return;
       }
       const ids = parseIds(config[key]);
       if (ids.includes(value)) {
-        showToast('该号码已在名单中', 'info');
+        showToast('这个号码已经填过了，不用重复填', 'info');
         cancelAdd();
         return;
       }
       if (ids.length >= MAX_IDS) {
-        showToast(`最多只能添加 ${MAX_IDS} 个`, 'warning');
+        showToast(`最多只能填 ${MAX_IDS} 个号码，已经满了`, 'warning');
         return;
       }
       writeIds(key, [...ids, value]);
@@ -251,9 +295,9 @@ export default {
         const res = await aiReplyApi.updateConfig(payload);
         apply(res);
         lastStatusAt.value = new Date().toLocaleTimeString('zh-CN');
-        showToast('AI 自动回复配置已保存并生效', 'success');
+        showToast('保存成功！新的设置马上生效', 'success');
       } catch (e) {
-        showToast(e?.message || '保存失败', 'error');
+        showToast(e?.message || '保存失败，请稍后再试', 'error');
       } finally {
         saving.value = false;
       }
@@ -268,7 +312,7 @@ export default {
     return {
       config, loading, saving, dirty, lastStatusAt,
       listFields: LIST_FIELDS, editingKey, draft, addInput,
-      parseIds, loadConfig, startAdd, cancelAdd, confirmAdd, removeId,
+      parseIds, previewLines, loadConfig, startAdd, cancelAdd, confirmAdd, removeId,
       saveConfig, reset,
     };
   },
@@ -278,81 +322,59 @@ export default {
 <style scoped>
 .ai-reply-panel { max-width: 980px; }
 .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
-.panel-head h2 { margin: 0 0 4px 0; font-size: 18px; color: var(--text-primary, #333); }
-.panel-sub { margin: 0; font-size: 12.5px; color: var(--text-muted, #888); }
+.panel-head h2 { margin: 0 0 4px 0; font-size: 19px; color: var(--text-primary, #333); }
+.panel-sub { margin: 0; font-size: 13px; color: var(--text-muted, #888); line-height: 1.6; }
 .btn-refresh { padding: 6px 12px; border: 1px solid var(--border-color, #d8dee9); border-radius: 6px; background: var(--bg-tertiary, #fff); color: var(--text-secondary, #555); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
-.ai-desc { font-size: 13px; color: var(--text-muted, #888); margin: 0 0 14px 0; line-height: 1.7; }
-.ai-settings-note { font-size: 11.5px; color: var(--text-muted, #999); }
+.step-card { margin-bottom: 16px; }
+.step-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 15px; font-weight: 600; color: var(--text-primary, #333); margin-bottom: 8px; }
+.step-num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #4f46e5; color: #fff; font-size: 12px; font-weight: 600; }
+.optional { font-size: 12px; font-weight: 400; color: var(--text-muted, #999); }
+.ai-desc { font-size: 13px; color: var(--text-muted, #888); margin: 0 0 12px 0; line-height: 1.7; }
+.tip-line { margin-top: 12px; margin-bottom: 0; }
 .switch-list { display: flex; flex-direction: column; gap: 10px; }
-.switch-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-color, #eceff3); border-radius: 8px; background: var(--bg-tertiary, #f8f9fa); cursor: pointer; }
-.switch-row input[type="checkbox"] { margin-top: 2px; }
+.switch-row { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid var(--border-color, #eceff3); border-radius: 8px; background: var(--bg-tertiary, #f8f9fa); cursor: pointer; }
+.switch-row.main-switch { border-color: #c7d2fe; background: #eef2ff; }
+.switch-row.dim { opacity: .55; }
+.switch-row input[type="checkbox"] { margin-top: 3px; width: 16px; height: 16px; accent-color: #4f46e5; }
 .switch-text { display: flex; flex-direction: column; gap: 3px; }
-.switch-text b { font-size: 13px; color: var(--text-primary, #333); }
-.switch-text em { font-style: normal; font-size: 12px; color: var(--text-muted, #888); }
-.ai-summary-line { margin: 12px 0 0 0; font-size: 12.5px; color: var(--text-secondary, #666); }
+.switch-text b { font-size: 13.5px; color: var(--text-primary, #333); }
+.switch-text em { font-style: normal; font-size: 12px; color: var(--text-muted, #888); line-height: 1.5; }
+.switch-state { font-size: 11.5px; font-weight: 500; margin-left: 6px; }
 .on { color: #16a34a; }
 .off { color: #dc2626; }
-.dirty-badge { font-size: 11px; font-weight: 400; color: #b45309; background: #fef3c7; padding: 1px 6px; border-radius: 6px; }
-
-/* 名单卡片：参考「服务器 IP 白名单」样式 */
-.id-lists { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
-.id-list-card {
-  border: 1px solid var(--border-color, #e5e7eb);
-  border-radius: 12px;
-  padding: 14px 16px;
-  background: var(--card-bg, #fff);
-}
-.id-list-title { font-size: 14px; font-weight: 600; color: var(--text-primary, #4b5563); margin-bottom: 4px; }
-.id-list-desc { font-size: 12px; color: var(--text-muted, #6b7280); margin: 0 0 12px 0; line-height: 1.6; }
+.help-box { margin-bottom: 14px; border: 1px solid #e0e7ff; background: #f5f7ff; border-radius: 8px; padding: 9px 12px; font-size: 12.5px; color: #4b5563; }
+.help-box summary { cursor: pointer; color: #4338ca; font-weight: 500; }
+.help-box ul { margin: 8px 0 0 0; padding-left: 18px; line-height: 1.8; }
+.id-lists { display: flex; flex-direction: column; gap: 14px; }
+.id-list-card { border: 1px solid var(--border-color, #e5e7eb); border-radius: 12px; padding: 14px 16px; background: var(--card-bg, #fff); }
+.id-list-card.allow { border-left: 3px solid #22c55e; }
+.id-list-card.deny { border-left: 3px solid #ef4444; }
+.id-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.id-list-title { font-size: 14px; font-weight: 600; color: var(--text-primary, #4b5563); }
+.alias-tag { font-size: 11px; font-weight: 400; color: #9ca3af; margin-left: 4px; }
+.tone-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+.tone-badge.allow { background: #dcfce7; color: #15803d; }
+.tone-badge.deny { background: #fee2e2; color: #b91c1c; }
+.id-list-desc { font-size: 12px; color: var(--text-muted, #6b7280); margin: 0 0 10px 0; line-height: 1.6; }
+.empty-hint { font-size: 12px; color: #9ca3af; margin: 0 0 10px 0; }
 .id-cards { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.id-card {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 8px 5px 10px;
-  border: 1px solid var(--border-color, #e5e7eb);
-  border-radius: 8px;
-  background: var(--bg-tertiary, #f9fafb);
-  font-size: 13px; color: var(--text-primary, #374151);
-}
-.id-card-remove {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 18px; height: 18px; padding: 0;
-  border: none; border-radius: 50%;
-  background: transparent; color: #9ca3af;
-  font-size: 15px; line-height: 1; cursor: pointer;
-}
+.id-card { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px 5px 10px; border: 1px solid var(--border-color, #e5e7eb); border-radius: 8px; background: var(--bg-tertiary, #f9fafb); font-size: 13px; color: var(--text-primary, #374151); }
+.id-card-remove { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: none; border-radius: 50%; background: transparent; color: #9ca3af; font-size: 15px; line-height: 1; cursor: pointer; }
 .id-card-remove:hover { background: #fee2e2; color: #dc2626; }
-.id-add-zone {
-  display: flex; align-items: center; justify-content: center;
-  min-height: 52px;
-  border: 1px dashed var(--border-color, #d1d5db);
-  border-radius: 10px;
-  background: var(--bg-tertiary, #fafafa);
-  padding: 8px 12px;
-}
-.id-add-trigger {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  width: 100%; height: 36px;
-  border: none; background: transparent; color: #4b5563;
-  font-size: 13px; cursor: pointer;
-}
+.id-add-zone { display: flex; align-items: center; justify-content: center; min-height: 50px; border: 1px dashed var(--border-color, #d1d5db); border-radius: 10px; background: var(--bg-tertiary, #fafafa); padding: 8px 12px; }
+.id-add-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 34px; border: none; background: transparent; color: #4b5563; font-size: 13px; cursor: pointer; }
 .id-add-trigger:hover { color: #111827; }
-.id-add-input {
-  flex: 1; min-width: 0; height: 36px;
-  padding: 6px 10px;
-  border: 1px solid var(--border-color, #d1d5db);
-  border-radius: 7px;
-  font-size: 13px;
-  background: var(--input-bg, #fff);
-  color: var(--text-primary, #333);
-}
-.id-add-ok, .id-add-cancel {
-  height: 36px; padding: 0 12px; margin-left: 8px;
-  border: 1px solid var(--border-color, #d1d5db); border-radius: 7px;
-  background: var(--input-bg, #fff); color: #374151; font-size: 13px; cursor: pointer;
-}
+.id-add-input { flex: 1; min-width: 0; height: 34px; padding: 6px 10px; border: 1px solid var(--border-color, #d1d5db); border-radius: 7px; font-size: 13px; background: var(--input-bg, #fff); color: var(--text-primary, #333); }
+.id-add-ok, .id-add-cancel { height: 34px; padding: 0 12px; margin-left: 8px; border: 1px solid var(--border-color, #d1d5db); border-radius: 7px; background: var(--input-bg, #fff); color: #374151; font-size: 13px; cursor: pointer; }
 .id-add-ok { border-color: #4f46e5; color: #4f46e5; }
 .id-add-ok:hover { background: #eef2ff; }
-.ai-actions { display: flex; gap: 12px; }
+.preview-box { border-radius: 10px; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 10px 14px; font-size: 13px; color: #166534; margin-bottom: 14px; }
+.preview-label { font-weight: 600; margin-bottom: 4px; }
+.preview-box ul { margin: 0; padding-left: 18px; line-height: 1.8; }
+.ai-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.save-btn { font-weight: 600; }
+.dirty-tip { font-size: 12px; color: #b45309; }
+.saved-note { margin: 10px 0 0 0; font-size: 12px; color: var(--text-muted, #999); }
 @media (max-width: 760px) {
   .panel-head { flex-direction: column; }
 }
