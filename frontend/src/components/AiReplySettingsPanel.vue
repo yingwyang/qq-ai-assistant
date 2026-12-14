@@ -1,21 +1,22 @@
 <template>
-  <div class="tab-panel admin-ai-reply">
-    <AdminPageHeader title="AI 自动回复" subtitle="QQ 私聊/群聊自动回复开关与群、人白黑名单">
-      <template #meta>
-        <span class="page-header-meta">状态于 {{ lastStatusAt || '—' }} 更新</span>
-      </template>
-      <button class="btn-action" :disabled="loading" @click="loadConfig">
+  <div class="ai-reply-panel">
+    <div class="panel-head">
+      <div>
+        <h2>AI 自动回复</h2>
+        <p class="panel-sub">配置 QQ 私聊 / 群聊的 AI 自动回复开关，以及群、人白黑名单</p>
+      </div>
+      <button class="btn-refresh" :disabled="loading" @click="loadConfig">
         {{ loading ? '刷新中...' : '刷新配置' }}
       </button>
-    </AdminPageHeader>
+    </div>
 
     <div class="section-card">
       <div class="section-card-header">
         <h4>功能开关</h4>
-        <span class="ai-settings-note">保存后立即生效，无需重启后端</span>
+        <span class="ai-settings-note">保存后立即生效，无需重启后端 · 状态于 {{ lastStatusAt || '—' }} 更新</span>
       </div>
       <p class="ai-desc">
-        总开关为默认关闭；打开后还需开启对应场景（私聊 / 群聊）并满足白黑名单，才会自动回复。
+        总开关默认关闭；打开后还需开启对应场景（私聊 / 群聊）并满足白黑名单才会自动回复。
         群聊仅当群成员 <b>@机器人</b> 时触发，其他群消息不会触发。
       </p>
       <div class="switch-list">
@@ -91,9 +92,8 @@
 
 <script>
 import { ref, reactive, computed, onMounted } from 'vue';
-import AdminPageHeader from '../../components/admin/AdminPageHeader.vue';
-import { adminApi } from '../../services/api';
-import { showToast } from '../../components/Toast.vue';
+import { aiReplyApi } from '../services/api';
+import { showToast } from '../components/Toast.vue';
 
 const FIELDS = ['enabled', 'privateEnabled', 'groupEnabled',
   'groupWhitelist', 'groupBlacklist', 'userWhitelist', 'userBlacklist'];
@@ -106,8 +106,7 @@ function emptyConfig() {
 }
 
 export default {
-  name: 'AdminAiReply',
-  components: { AdminPageHeader },
+  name: 'AiReplySettingsPanel',
   setup() {
     const config = reactive(emptyConfig());
     const original = ref('');
@@ -133,7 +132,7 @@ export default {
     const loadConfig = async () => {
       loading.value = true;
       try {
-        const res = await adminApi.getAiReplyConfig();
+        const res = await aiReplyApi.getConfig();
         apply(res);
         lastStatusAt.value = new Date().toLocaleTimeString('zh-CN');
       } catch (e) {
@@ -149,7 +148,7 @@ export default {
       try {
         const payload = {};
         FIELDS.forEach((k) => { payload[k] = config[k]; });
-        const res = await adminApi.updateAiReplyConfig(payload);
+        const res = await aiReplyApi.updateConfig(payload);
         apply(res);
         lastStatusAt.value = new Date().toLocaleTimeString('zh-CN');
         showToast('AI 自动回复配置已保存并生效', 'success');
@@ -172,14 +171,15 @@ export default {
 </script>
 
 <style scoped>
+.ai-reply-panel { max-width: 980px; }
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.panel-head h2 { margin: 0 0 4px 0; font-size: 18px; color: var(--text-primary, #333); }
+.panel-sub { margin: 0; font-size: 12.5px; color: var(--text-muted, #888); }
+.btn-refresh { padding: 6px 12px; border: 1px solid var(--border-color, #d8dee9); border-radius: 6px; background: var(--bg-tertiary, #fff); color: var(--text-secondary, #555); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
 .ai-desc { font-size: 13px; color: var(--text-muted, #888); margin: 0 0 14px 0; line-height: 1.7; }
 .ai-settings-note { font-size: 11.5px; color: var(--text-muted, #999); }
 .switch-list { display: flex; flex-direction: column; gap: 10px; }
-.switch-row {
-  display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
-  border: 1px solid var(--border-color, #eceff3); border-radius: 8px;
-  background: var(--bg-tertiary, #f8f9fa); cursor: pointer;
-}
+.switch-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-color, #eceff3); border-radius: 8px; background: var(--bg-tertiary, #f8f9fa); cursor: pointer; }
 .switch-row input[type="checkbox"] { margin-top: 2px; }
 .switch-text { display: flex; flex-direction: column; gap: 3px; }
 .switch-text b { font-size: 13px; color: var(--text-primary, #333); }
@@ -187,20 +187,14 @@ export default {
 .ai-summary-line { margin: 12px 0 0 0; font-size: 12.5px; color: var(--text-secondary, #666); }
 .on { color: #16a34a; }
 .off { color: #dc2626; }
-.dirty-badge {
-  font-size: 11px; font-weight: 400; color: #b45309; background: #fef3c7;
-  padding: 1px 6px; border-radius: 6px;
-}
+.dirty-badge { font-size: 11px; font-weight: 400; color: #b45309; background: #fef3c7; padding: 1px 6px; border-radius: 6px; }
 .list-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin-bottom: 14px; }
 .ai-field { display: flex; flex-direction: column; gap: 5px; }
 .ai-field label { font-size: 12px; color: var(--text-secondary, #666); }
-.ai-field textarea {
-  padding: 7px 10px; border: 1px solid var(--border-color, #d8dee9);
-  border-radius: 6px; background: var(--input-bg, #fff); color: var(--text-primary, #333);
-  font-size: 13px; resize: vertical; min-height: 70px;
-}
+.ai-field textarea { padding: 7px 10px; border: 1px solid var(--border-color, #d8dee9); border-radius: 6px; background: var(--input-bg, #fff); color: var(--text-primary, #333); font-size: 13px; resize: vertical; min-height: 70px; }
 .ai-actions { display: flex; gap: 12px; }
-@media (max-width: 1100px) {
+@media (max-width: 760px) {
   .list-grid { grid-template-columns: 1fr; }
+  .panel-head { flex-direction: column; }
 }
 </style>

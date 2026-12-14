@@ -14,13 +14,14 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 /**
- * QQ AI 自动回复配置（管理端）：{@code GET/PUT /api/admin/ai-reply/config}
+ * QQ AI 自动回复配置：{@code /api/ai-reply/config}（登录用户可用，供用户中心「AI 自动回复」页）
+ * 与 {@code /api/admin/ai-reply/config}（管理员路径，URL 层仍要求 ADMIN）。
  *
  * <p>字段：{@code {enabled, privateEnabled, groupEnabled, groupWhitelist, groupBlacklist,
  * userWhitelist, userBlacklist}}，名单为逗号分隔的数字 QQ/群号。保存立即生效并落盘。</p>
  */
 @RestController
-@RequestMapping("/api/admin/ai-reply")
+@RequestMapping({"/api/admin/ai-reply", "/api/ai-reply"})
 public class AiReplyAdminController {
 
     private static final Logger log = LoggerFactory.getLogger(AiReplyAdminController.class);
@@ -35,13 +36,11 @@ public class AiReplyAdminController {
     private SecurityHelper securityHelper;
 
     @GetMapping("/config")
-    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getConfig() {
         return ResponseEntity.ok(ApiResponse.success(aiReplySettingsService.toView()));
     }
 
     @PutMapping("/config")
-    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> updateConfig(@RequestBody Map<String, Object> body) {
         Map<String, Object> before = aiReplySettingsService.toView();
         Map<String, Object> after = aiReplySettingsService.update(body);

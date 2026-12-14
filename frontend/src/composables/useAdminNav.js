@@ -126,15 +126,6 @@ export const ADMIN_TABS = [
     loader: () => import('../views/admin/AdminAiSummary.vue'),
   },
   {
-    key: 'ai-reply',
-    label: 'AI 自动回复',
-    icon: 'robot',
-    group: 'system',
-    title: 'AI 自动回复',
-    subtitle: 'QQ 私聊/群聊自动回复开关与群、人白黑名单',
-    loader: () => import('../views/admin/AdminAiReply.vue'),
-  },
-  {
     key: 'credit-rule',
     label: '规则配置',
     icon: 'speed',

@@ -728,6 +728,17 @@ export const authApi = {
   }),
 };
 
+// ===== QQ AI 自动回复配置（普通登录用户可用，用户中心「AI 自动回复」页）=====
+// 字段：{ enabled, privateEnabled, groupEnabled, groupWhitelist, groupBlacklist, userWhitelist, userBlacklist }
+export const aiReplyApi = {
+  getConfig: () => request('/ai-reply/config'),
+  updateConfig: (data) => request('/ai-reply/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data || {}),
+  }),
+};
+
 export const adminApi = {
   // 业务指标摘要（进程启动以来的 AI/入站/回复 成功率与耗时）
   getMetricsSummary: () => request('/admin/metrics/summary'),
@@ -784,14 +795,6 @@ export const adminApi = {
   // 字段：{ enabled, dailyLimit, minLength, maxInputChars, groupWhitelist, digestCron, digestGroups }
   getAiSummaryConfig: () => request('/admin/ai-summary/config'),
   updateAiSummaryConfig: (data) => request('/admin/ai-summary/config', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data || {}),
-  }),
-  // ===== QQ AI 自动回复配置（私聊/群聊开关 + 群/人白黑名单，默认关闭）=====
-  // 字段：{ enabled, privateEnabled, groupEnabled, groupWhitelist, groupBlacklist, userWhitelist, userBlacklist }
-  getAiReplyConfig: () => request('/admin/ai-reply/config'),
-  updateAiReplyConfig: (data) => request('/admin/ai-reply/config', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data || {}),
