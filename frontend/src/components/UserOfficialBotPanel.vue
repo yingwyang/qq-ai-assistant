@@ -2,8 +2,8 @@
   <div class="official-bot-panel">
     <div class="panel-header">
       <div>
-        <h3>我的官方机器人</h3>
-        <p>填写你自己在 QQ 开放平台创建的机器人；当前部署同一时间只启用一个 active 机器人。</p>
+        <h3>我的官方机器人（进阶设置，可跳过）</h3>
+        <p>如果你在 QQ 开放平台创建过机器人，可以在这里填 AppID 和 AppSecret。没创建过就跳过，普通聊天和 AI 自动回复都不受影响。同一时间只能启用一个官方机器人。</p>
       </div>
       <a href="https://q.qq.com/" target="_blank" rel="noopener" class="platform-link">QQ 开放平台</a>
     </div>
@@ -14,7 +14,7 @@
     <div class="status-row">
       <span class="status-pill" :class="{ on: status.active }">{{ status.active ? '当前启用' : (status.configured ? '已配置未启用' : '未配置') }}</span>
       <span v-if="status.activeOwnerUserId && !status.activeOwnerIsMe" class="status-hint">当前 active 属于其他用户（userId={{ status.activeOwnerUserId }}）</span>
-      <span v-else-if="status.configured && !status.active" class="status-hint">保存后点“设为当前机器人”</span>
+      <span v-else-if="status.configured && !status.active" class="status-hint">填好后点「保存」，再点「使用这个机器人」</span>
     </div>
 
     <div class="form-grid">
@@ -42,16 +42,16 @@
     </div>
 
     <div class="actions">
-      <button class="btn-primary" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存配置' }}</button>
+      <button class="btn-primary" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存' }}</button>
       <button class="btn-secondary" :disabled="activating || !status.configured || status.active" @click="activate">
-        {{ activating ? '切换中...' : '设为当前机器人' }}
+        {{ activating ? '切换中...' : '使用这个机器人' }}
       </button>
-      <span class="hint">切换 active 需要重启后端才会重建官方 WebSocket。</span>
+      <span class="hint">切换后需要重启一次后台才会生效（在组件控制里点「重启」即可）。</span>
     </div>
 
     <div class="bind-box">
-      <h4>官方群身份绑定</h4>
-      <p>官方群没有 QQ 号，需要把群成员 openid 绑定到系统用户：生成验证码，在群里发送「绑定 123456」。</p>
+      <h4>官方群身份绑定（只有官方群需要）</h4>
+      <p>官方群没有 QQ 号。点下面按钮生成一个绑定码，然后在官方群里发送「绑定 123456」（把 123456 换成你的绑定码）即可。</p>
       <div class="actions">
         <button class="btn-secondary" :disabled="bindingLoading" @click="generateBindCode">
           {{ bindingLoading ? '生成中...' : '生成绑定码' }}

@@ -16,7 +16,7 @@
           <div class="banner-icon"><Icon name="celebrate" :size="36" /></div>
           <div class="banner-content">
             <div class="banner-title">
-              欢迎使用积分体系 · 每日签到 +{{ signInPoints || signInBasePoints || 150 }}
+              欢迎！每天来签到都能免费领积分 +{{ signInPoints || signInBasePoints || 150 }}
               <span v-if="monthlyCardBonus > 0" class="banner-card-bonus">
                 含{{ monthlyCardLabel }}额外 +{{ monthlyCardBonus }}
               </span>
@@ -25,8 +25,8 @@
               </span>
             </div>
             <div class="banner-subtitle">
-              <span v-if="signInStatus.consecutiveDays > 0">已连续签到 {{ signInStatus.consecutiveDays }} 天</span>
-              <span v-else>签到可解锁更多奖励权益</span>
+              <span v-if="signInStatus.consecutiveDays > 0">已连续签到 {{ signInStatus.consecutiveDays }} 天，继续坚持有更多奖励</span>
+              <span v-else>点右边的「立即签到」，积分马上到账</span>
             </div>
           </div>
         </div>
@@ -59,28 +59,28 @@
               <Icon name="diamond" :size="36" class="main-icon" />
             </div>
             <div class="main-info">
-              <div class="main-label">总可用积分</div>
+              <div class="main-label">现在可用的积分</div>
               <div class="main-balance">{{ formatNumber(balance) }}</div>
             </div>
           </div>
           <button class="btn-upgrade" @click="gotoSubscription">
             <Icon name="layers" :size="14" />
-            升级权益
+            开通会员（多领积分）
           </button>
         </div>
         <div class="main-card-stats">
           <div class="stat-item">
-            <span class="stat-label">累计收入</span>
+            <span class="stat-label">一共领到</span>
             <span class="stat-value earned">+{{ formatNumber(totalEarned) }}</span>
           </div>
           <div class="stat-divider"></div>
           <div class="stat-item">
-            <span class="stat-label">累计支出</span>
+            <span class="stat-label">一共用掉</span>
             <span class="stat-value spent">-{{ formatNumber(totalSpent) }}</span>
           </div>
           <div class="stat-divider"></div>
           <div class="stat-item">
-            <span class="stat-label">当前订阅</span>
+            <span class="stat-label">我的会员</span>
             <span class="stat-value tier">
               {{ tierLabel }}
               <small v-if="tierExpireAt">· {{ formatShortDate(tierExpireAt) }}到期</small>
@@ -91,16 +91,16 @@
 
       <div class="section-card">
         <div class="section-card-header">
-          <h4>用量明细</h4>
+          <h4>积分明细（每笔加分、扣分都记在这里）</h4>
           <div class="detail-summary">
             <span class="summary-item">
-              收入合计 <b class="earned">+{{ formatNumber(txIncomeTotal) }}</b>
+              一共领到 <b class="earned">+{{ formatNumber(txIncomeTotal) }}</b>
             </span>
             <span class="summary-item">
-              支出合计 <b class="spent">-{{ formatNumber(txSpendTotal) }}</b>
+              一共用掉 <b class="spent">-{{ formatNumber(txSpendTotal) }}</b>
             </span>
             <span class="summary-item">
-              净额 <b :class="txNet >= 0 ? 'earned' : 'spent'">{{ formatNumber(txNet) }}</b>
+              两者相差 <b :class="txNet >= 0 ? 'earned' : 'spent'">{{ formatNumber(txNet) }}</b>
             </span>
           </div>
         </div>
@@ -140,13 +140,13 @@
             v-model="filters.relatedId"
             type="text"
             class="filter-input"
-            placeholder="订单号/对话号"
+            placeholder="按订单号或对话号查找（不知道就不填）"
           />
           <button class="btn-filter" @click="searchTransactions(0)">
             <Icon name="search" :size="14" /> 查询
           </button>
           <button class="btn-filter reset" @click="resetFilters">
-            重置
+            清空筛选
           </button>
         </div>
 

@@ -9,7 +9,7 @@
           <span>{{ currentPlan?.planName || '免费' }}</span>
         </div>
         <div class="plan-info">
-          <div class="plan-title">当前方案：<span class="plan-name-hl">{{ currentPlan?.planName || '免费版' }}</span></div>
+          <div class="plan-title">我现在是：<span class="plan-name-hl">{{ currentPlan?.planName || '免费版' }}</span></div>
           <div class="plan-benefits">{{ planBenefitsText }}</div>
           <div class="plan-expiry">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM9 10H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2z"/></svg>
@@ -20,7 +20,7 @@
       <div class="plan-card-right">
         <button class="btn-upgrade" @click="openUpgradeDialog">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-          升级权益
+          开通 / 升级会员
         </button>
         <div class="plan-mini-info">
           <span v-if="recentSpent > 0">最近消费：{{ recentSpent }} 积分</span>
@@ -31,7 +31,7 @@
 
     <div class="section-card">
       <div class="section-card-header">
-        <h4>我的订单</h4>
+        <h4>我的购买记录</h4>
         <div class="order-filter">
           <select v-model="orderStatusFilter" @change="loadOrders(0)">
             <option value="">全部状态</option>
@@ -46,9 +46,9 @@
       <StatePanel
         v-else-if="orders.length === 0"
         state="empty"
-        title="暂无订单记录"
-        hint="购买套餐或直购积分后，订单会显示在这里"
-        action-text="去升级权益"
+        title="还没有买过会员或积分"
+        hint="买过会员或积分后，每一笔记录都会显示在这里"
+        action-text="去看看会员"
         @action="openUpgradeDialog"
       />
 
@@ -106,7 +106,7 @@
             </button>
             <button class="credits-chip" @click="goToOrders" title="查看订单与发票">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.89-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>
-              <span>订阅与发票</span>
+              <span>我的购买记录</span>
             </button>
             <button class="upgrade-close" @click="showUpgradeDialog = false">×</button>
           </div>

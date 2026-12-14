@@ -49,7 +49,7 @@
               <span class="status-value">{{ s.ok ? '运行中' : '未运行' }}</span>
             </li>
           </ul>
-          <p class="status-note">指示灯为进程级检测（端口存活）；QQ 登录状态请在管理后台「组件控制」查看</p>
+          <p class="status-note">这些小灯只表示后台服务有没有在运行，不代表 QQ 已经登录成功；登录后可在首页左侧查看机器人是否在线。</p>
         </div>
 
         <div class="brand-foot">
