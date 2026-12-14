@@ -135,13 +135,6 @@
             <span class="menu-label">{{ isDark ? '浅色模式' : '深色模式' }}</span>
             <span class="menu-switch" :class="{ on: isDark }"><span class="knob"></span></span>
           </div>
-
-          <div class="menu-item" @click="$emit('open-guide')">
-            <Icon name="sparkles" :size="18" />
-            <span class="menu-label">新手指南</span>
-            <span class="menu-arrow">›</span>
-          </div>
-
           <div class="menu-item" @click="$emit('open-docs')">
             <Icon name="book" :size="18" />
             <span class="menu-label">帮助与反馈</span>
@@ -178,7 +171,7 @@ export default {
     userInfo: { type: Object, default: null },
     userAvatarUrl: { type: String, default: '' }
   },
-  emits: ['close', 'open-user-center', 'open-admin', 'open-docs', 'open-guide', 'logout'],
+  emits: ['close', 'open-user-center', 'open-admin', 'open-docs', 'logout'],
   setup(props, { emit }) {
     const router = useRouter();
     const activeSubmenu = ref('');

@@ -137,16 +137,6 @@
       </div>
       
     </nav>
-    
-    <button
-      v-if="isLoggedIn && !isCollapsed"
-      type="button"
-      class="guide-entry"
-      title="不会用？看这里"
-      @click="$emit('open-guide')"
-    >
-      <Icon name="book" :size="15" /><span>新手指南</span>
-    </button>
 
     <div class="sidebar-footer">
       <div v-if="isLoggedIn && userInfo" class="user-info footer-user-info" @click="showMenu = true">
@@ -183,7 +173,6 @@
       @open-user-center="handleOpenUserCenter"
       @open-admin="handleOpenAdmin"
       @open-docs="handleOpenDocs"
-      @open-guide="$emit('open-guide')"
       @logout="handleLogout"
     />
 
@@ -291,7 +280,7 @@ export default {
       default: false
     }
   },
-  emits: ['tab-change', 'logout', 'open-login-modal', 'open-system-modal', 'open-user-profile', 'select-group', 'toggle-sidebar', 'show-context-menu', 'navigate-admin', 'navigate-docs', 'open-guide', 'group-type-change'],
+  emits: ['tab-change', 'logout', 'open-login-modal', 'open-system-modal', 'open-user-profile', 'select-group', 'toggle-sidebar', 'show-context-menu', 'navigate-admin', 'navigate-docs', 'group-type-change'],
   setup(props, { emit }) {
     const router = useRouter();
 
@@ -1530,24 +1519,4 @@ export default {
 .gt-mini-LIFE   { background: #14b8a6; }
 .gt-mini-SOCIAL { background: #3b82f6; }
 .gt-mini-OTHER  { background: #6b7280; }
-
-/* 新手指南入口：放在侧边栏底部，小白一眼能看到 */
-.guide-entry {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin: 0 10px 8px 10px;
-  padding: 7px 8px;
-  border: 1px dashed var(--border-color, #cbd5e1);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary, #64748b);
-  font-size: 12px;
-  cursor: pointer;
-}
-.guide-entry:hover {
-  color: var(--text-primary, #334155);
-  border-color: var(--accent-color, #4f46e5);
-}
 </style>

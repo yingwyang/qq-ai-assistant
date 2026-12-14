@@ -20,7 +20,6 @@
           @open-system-modal="showSystemModal = true"
           @open-user-profile="openUserProfile"
           @open-persona-manager="showPersonaManager = true"
-          @open-guide="showBeginnerGuide = true"
           @select-group="handleSelectGroup"
           @navigate-admin="handleNavigateAdmin"
           @navigate-docs="handleNavigateDocs"
@@ -219,8 +218,6 @@
         <PersonaManager />
       </div>
     </div>
-    
-    <BeginnerGuide v-if="showBeginnerGuide" @close="showBeginnerGuide = false" />
 
     <!-- 全局 Toast 通知 -->
     <Toast />
@@ -243,7 +240,6 @@ import UserProfile from '../components/UserProfile.vue';
 import Toast from '../components/Toast.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import PersonaManager from '../components/PersonaManager.vue';
-import BeginnerGuide from '../components/BeginnerGuide.vue';
 import { useResponsive } from '../composables/useResponsive';
 import { useTheme } from '../composables/useTheme';
 import { authApi, logout, messageApi } from '../services/api';
@@ -263,8 +259,7 @@ export default {
     UserProfile,
     Toast,
     ConfirmDialog,
-    PersonaManager,
-    BeginnerGuide
+    PersonaManager
   },
   setup() {
     const router = useRouter();
@@ -278,7 +273,6 @@ export default {
     const showSystemModal = ref(false);
     const showUserProfile = ref(false);
     const showPersonaManager = ref(false);
-    const showBeginnerGuide = ref(false);
     const selectedGroup = ref(null); // { groupId, ownerQq }
     const astrBotChatRef = ref(null);
     const sidebarRef = ref(null); // Sidebar 组件引用，暴露了 refreshGroups 方法
@@ -680,7 +674,6 @@ export default {
       showSystemModal,
       showUserProfile,
       showPersonaManager,
-      showBeginnerGuide,
       selectedGroup,
       astrBotChatRef,
       userInfo,

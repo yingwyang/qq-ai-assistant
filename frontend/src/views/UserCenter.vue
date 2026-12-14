@@ -54,24 +54,6 @@
             <Icon name="dashboard" :size="20" />
             <h2>数据概览</h2>
           </div>
-          <div class="beginner-shortcuts">
-            <button class="shortcut-card" type="button" @click="goHome">
-              <span class="shortcut-icon"><Icon name="chat" :size="24" /></span>
-              <span class="shortcut-text"><b>和 AI 聊天</b><em>回首页问问题</em></span>
-            </button>
-            <button class="shortcut-card" type="button" @click="handleNavClick('ai-reply')">
-              <span class="shortcut-icon"><Icon name="robot" :size="24" /></span>
-              <span class="shortcut-text"><b>设置自动回复</b><em>让机器人自动回私信/群里 @</em></span>
-            </button>
-            <button class="shortcut-card" type="button" @click="handleNavClick('credits')">
-              <span class="shortcut-icon"><Icon name="diamond" :size="24" /></span>
-              <span class="shortcut-text"><b>看看我的积分</b><em>签到、明细、充值</em></span>
-            </button>
-            <button class="shortcut-card" type="button" @click="handleNavClick('profile')">
-              <span class="shortcut-icon"><Icon name="user" :size="24" /></span>
-              <span class="shortcut-text"><b>修改个人信息</b><em>头像、昵称、密码</em></span>
-            </button>
-          </div>
 
           <!-- 加载中 -->
           <div v-if="dashboardLoading" class="dashboard-loading">
@@ -2727,36 +2709,5 @@ export default {
   .stats-cards {
     grid-template-columns: repeat(2, 1fr);
   }
-}
-
-/* 小白友好：引导文字与快捷入口 */
-.beginner-shortcuts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.shortcut-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--border-color, #e5e7eb);
-  border-radius: 10px;
-  background: var(--card-bg, #fff);
-  cursor: pointer;
-  text-align: left;
-  transition: border-color .15s, box-shadow .15s;
-}
-.shortcut-card:hover {
-  border-color: var(--accent-color, #3498db);
-  box-shadow: 0 4px 12px var(--card-shadow, rgba(52, 152, 219, .12));
-}
-.shortcut-icon { display: inline-flex; align-items: center; justify-content: center; color: var(--accent-color, #3498db); flex: none; }
-.shortcut-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.shortcut-text b { font-size: 13.5px; color: var(--text-primary, #333); }
-.shortcut-text em { font-style: normal; font-size: 11.5px; color: var(--text-muted, #888); line-height: 1.4; }
-@media (max-width: 900px) {
-  .beginner-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>
