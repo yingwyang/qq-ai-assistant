@@ -58,3 +58,43 @@
 {"id":"q058","group_id":"1121567934","question":"有人沉迷美色、和 neon 基米打榜，不理什么？","gold_message_ids":[1757],"type":"fact"}
 {"id":"q059","group_id":"1121567934","question":"ds 和 GPT 干活速度差多少？","gold_message_ids":[1797],"type":"fact"}
 {"id":"q060","group_id":"1121567934","question":"有人打算等 opencode 包月结束后买什么套餐？","gold_message_ids":[1807],"type":"fact"}
+{"id":"q061","group_id":"1121567934","question":"灰测了之后按理说应该通过什么测试？","gold_message_ids":[246],"type":"fact"}
+{"id":"q062","group_id":"1121567934","question":"有人小号到现在还没有什么模式？","gold_message_ids":[515],"type":"fact"}
+{"id":"q063","group_id":"1121567934","question":"有人自称略微的复合型蠢材，看不懂什么？","gold_message_ids":[709],"type":"fact"}
+{"id":"q064","group_id":"1121567934","question":"讨论训练神经网络和决策树，大家认为哪个更好？","gold_message_ids":[715],"type":"decision"}
+{"id":"q065","group_id":"1121567934","question":"目前榜单前面的 2/30 名主要以什么为主？","gold_message_ids":[731],"type":"fact"}
+{"id":"q066","group_id":"1121567934","question":"没用过 GPT 的人说自己带着什么手搓？","gold_message_ids":[759],"type":"fact"}
+{"id":"q067","group_id":"1121567934","question":"反重力重置卡功能现在做了吗？","gold_message_ids":[772],"type":"fact"}
+{"id":"q068","group_id":"1121567934","question":"谷歌的活跃用户和订阅用户体量支持得住吗？","gold_message_ids":[778],"type":"decision"}
+{"id":"q069","group_id":"1121567934","question":"6.3 原样放出来人类会怎样？","gold_message_ids":[790],"type":"decision"}
+{"id":"q070","group_id":"1121567934","question":"专业的人抽两鞭子能抽出什么？","gold_message_ids":[817],"type":"fact"}
+{"id":"q071","group_id":"1121567934","question":"6.2A 神力能让一天干完多久的活？","gold_message_ids":[826],"type":"fact"}
+{"id":"q072","group_id":"1121567934","question":"随便吃点额度就相当于什么级别的问题？","gold_message_ids":[832],"type":"fact"}
+{"id":"q073","group_id":"1121567934","question":"关于🐲的复读梗在否认什么？","gold_message_ids":[881],"type":"fact"}
+{"id":"q074","group_id":"1121567934","question":"题目被秒之前作者保留什么反应？","gold_message_ids":[985],"type":"fact"}
+{"id":"q075","group_id":"1121567934","question":"未来两年在脑力岗位上能争赢 AI 吗？","gold_message_ids":[998],"type":"decision"}
+{"id":"q076","group_id":"1121567934","question":"没做出具身智能前，AI 能把人一脚踹死吗？","gold_message_ids":[1039],"type":"decision"}
+{"id":"q077","group_id":"1121567934","question":"一头一尾肯定知道的是什么？","gold_message_ids":[1057],"type":"fact"}
+{"id":"q078","group_id":"1121567934","question":"群友驱使 Claude 一周就能做出什么？","gold_message_ids":[1079],"type":"fact"}
+{"id":"q079","group_id":"1121567934","question":"类似喵佬或者 codingame 的模式行不行？","gold_message_ids":[1112],"type":"decision"}
+{"id":"q080","group_id":"1121567934","question":"为什么会出现眼睛不知道看哪儿的情况？","gold_message_ids":[1151],"type":"fact"}
+{"id":"q081","group_id":"1121567934","question":"有人说什么价格被某种程度打下来了一点点？","gold_message_ids":[1237],"type":"fact"}
+{"id":"q082","group_id":"1121567934","question":"有人想给笔记本换什么规格的 DDR5 内存条？","gold_message_ids":[1268],"type":"fact"}
+{"id":"q083","group_id":"1121567934","question":"DDR5 内存什么时候回 800，25 年的价格又要等到哪年？","gold_message_ids":[1300,1343],"type":"timeline"}
+{"id":"q084","group_id":"1121567934","question":"chat 的两种降智分别表现成什么样？","gold_message_ids":[42640],"type":"fact"}
+{"id":"q085","group_id":"1121567934","question":"有人要给国内最烂的大模型公司 CEO 画什么？","gold_message_ids":[1409],"type":"fact"}
+{"id":"q086","group_id":"1121567934","question":"为什么一般的算法训练接触的人更少？","gold_message_ids":[14965],"type":"fact"}
+{"id":"q087","group_id":"1121567934","question":"结合内部业务大概是什么思路？","gold_message_ids":[18713],"type":"fact"}
+{"id":"q088","group_id":"1121567934","question":"具身那群人倒腾的小玩意被大模型怎么样了？","gold_message_ids":[43747],"type":"fact"}
+{"id":"q089","group_id":"1121567934","question":"群里举的 AGI 例子提到了哪三个虚构 AI？","gold_message_ids":[2852],"type":"fact"}
+{"id":"q090","group_id":"1121567934","question":"neon 生成的数学题和英语题给 GPT 看发现什么问题？","gold_message_ids":[41311],"type":"fact"}
+{"id":"q091","group_id":"1121567934","question":"Claude 前端强，按理说谁应该更多？","gold_message_ids":[49010],"type":"fact"}
+{"id":"q092","group_id":"1121567934","question":"年中前为什么都去蒸 Claude？","gold_message_ids":[49491],"type":"fact"}
+{"id":"q093","group_id":"1121567934","question":"记得最久的是什么碎片，谁第一次喊小爱？","gold_message_ids":[38573],"type":"fact"}
+{"id":"q094","group_id":"1121567934","question":"AGI 了还需要技术工人吗？","gold_message_ids":[2526],"type":"decision"}
+{"id":"q095","group_id":"1121567934","question":"宣传的自主性强了会怎样？","gold_message_ids":[19578],"type":"decision"}
+{"id":"q096","group_id":"1121567934","question":"大肥鱼接入了哪几个智能体工具，哪个更好用？","gold_message_ids":[12858],"type":"fact"}
+{"id":"q097","group_id":"1121567934","question":"人+Astra 和 Fable+Astra 谁更强？","gold_message_ids":[16783],"type":"decision"}
+{"id":"q098","group_id":"1121567934","question":"群里说只有什么受害者？","gold_message_ids":[58162],"type":"fact"}
+{"id":"q099","group_id":"1121567934","question":"免费用户的最强模型是什么？","gold_message_ids":[9617],"type":"fact"}
+{"id":"q100","group_id":"1121567934","question":"公开内部模型权重必然导致什么？","gold_message_ids":[50381],"type":"decision"}

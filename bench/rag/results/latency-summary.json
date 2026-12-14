@@ -1,0 +1,9 @@
+{
+  "questions": 100,
+  "runs_per_question": 3,
+  "samples": 300,
+  "p50_ms": 1357.29,
+  "p95_ms": 1711.08,
+  "mean_ms": 1383.96,
+  "max_ms": 2028.5
+}

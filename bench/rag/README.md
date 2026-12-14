@@ -24,6 +24,16 @@ python bench/rag/eval.py --file bench/rag/questions.jsonl --out bench/rag/result
 
 输出：控制台 Recall@5 / 按类型召回；`results/baseline.csv` 逐题结果 + `results/summary.json`。
 
+## 校验、延迟与图表
+
+```powershell
+python bench/rag/validate.py                      # 题量/id/gold 存在性与已索引校验
+python bench/rag/bench_latency.py --runs 3        # 检索 P50/P95
+python bench/rag/make_charts.py                   # 生成 doc/assets/rag/fig5-*.png
+```
+
+最终 100 题结果与章节稿见 `doc/RAG-第5章实验素材.md`。
+
 ## 答案质量三组对照
 
 ```powershell

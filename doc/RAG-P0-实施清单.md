@@ -1,6 +1,6 @@
 # RAG（P0 群内问答）实施清单
 
-> 状态：**RAG P0 + P1 群日报 + P2 六维分析均已接入（2026-12-14）**——混合检索 Recall@5 0.950、三组答案质量 RAG 4.47 分；日报与分析默认附带检索到的群历史片段（真机均验证 3 条，可用 `kb.digest-history` / `kb.analysis-history` 关闭）；B3 重排决定不做。
+> 状态：**RAG P0 + P1 + P2 全部落地（2026-12-14）**——评测集扩到 **100 题**并校验通过（gold 102/102 存在且已索引）；100 题混合检索 Recall@5 0.910 / MRR@5 0.737，答案质量 RAG 4.22 vs 全量拼接 3.11 vs 无检索 1.61，检索 P95 1.71s；论文第 5 章素材见 `doc/RAG-第5章实验素材.md`（含 3 张图）；B3 重排不做。
 > 关联文档：[知识库（RAG）接入方案](frontend/src/docs/development/rag-knowledge-base-design.md)（早期设计稿，覆盖日报/分析场景）。
 
 ## 0.1 方案复核与修订（2026-12-14，模型升级后）
@@ -267,6 +267,14 @@ Token 预算：证据块 ≤ 1200 字（5 条 × 300 字上限），超出按分
 - `/api/astrbot/analyze` 与 `/api/astrbot/analyze-selected` 在渲染提示词后调用 `appendKbAnalysisBackground`：用 analysisType + 本次材料前 300 字检索当前群 Top-3 历史片段，以「群历史相关片段（仅作背景参考）」追加到提示词末尾。
 - 配置：`kb.analysis-history`（默认 true）；检索失败/开关关闭时原样返回，不影响分析。
 - 真机验证：群 `1121567934`、type=summary，日志出现「分析附带历史片段 3 条」，接口正常返回分析结果。
+
+## 11.7 100 题最终评测（2026-12-14）
+
+- 评测集扩到 100 题（fact 66 / decision 28 / multi-hop 3 / file 2 / timeline 1），`validate.py` 校验通过（102 个 gold 全部存在且已索引）。
+- 检索：纯关键词 Recall@5 0.680 / MRR@5 0.573；混合 **0.910 / 0.737**。
+- 答案质量：无检索 1.61（良好率 4%）、全量拼接 3.11（48%）、**RAG 4.22（82%）**。
+- 延迟：100 题 × 3 次，P50 1357ms、P95 1711ms、均值 1384ms（不含生成）。
+- 产物：`bench/rag/results/100-*.csv`、`answer-eval-100.csv`、`latency.csv`、`summary-*.json`；图表 `doc/assets/rag/fig5-*.png`；章节稿 `doc/RAG-第5章实验素材.md`。
 
 ## 12. 提交前检查清单
 
