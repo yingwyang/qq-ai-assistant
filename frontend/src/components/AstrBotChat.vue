@@ -4668,6 +4668,11 @@ export default {
   border: 1px dashed #d1d5db;
   border-radius: 8px;
 }
+.theme-dark .novice-input-tip {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-color, #333344);
+  color: var(--text-muted, #8c8c8c);
+}
 .input-wrapper {
   display: flex;
   flex-direction: column;

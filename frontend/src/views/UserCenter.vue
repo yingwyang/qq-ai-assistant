@@ -2739,10 +2739,11 @@ export default {
 .novice-help-line {
   margin: 4px 0 14px 0;
   padding: 9px 12px;
-  border-radius: 10px;
-  background: #eef2ff;
-  border: 1px solid #e0e7ff;
-  color: #4338ca;
+  border-radius: 8px;
+  background: var(--bg-tertiary, #eef2ff);
+  border: 1px solid var(--border-color, #d6eaf8);
+  border-left: 3px solid var(--accent-color, #3498db);
+  color: var(--text-secondary, #555);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -2757,21 +2758,21 @@ export default {
   align-items: center;
   gap: 10px;
   padding: 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  background: #fff;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  background: var(--card-bg, #fff);
   cursor: pointer;
   text-align: left;
   transition: border-color .15s, box-shadow .15s;
 }
 .shortcut-card:hover {
-  border-color: #a5b4fc;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, .1);
+  border-color: var(--accent-color, #3498db);
+  box-shadow: 0 4px 12px var(--card-shadow, rgba(52, 152, 219, .12));
 }
 .shortcut-icon { font-size: 24px; line-height: 1; }
 .shortcut-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.shortcut-text b { font-size: 13.5px; color: #1f2937; }
-.shortcut-text em { font-style: normal; font-size: 11.5px; color: #6b7280; line-height: 1.4; }
+.shortcut-text b { font-size: 13.5px; color: var(--text-primary, #333); }
+.shortcut-text em { font-style: normal; font-size: 11.5px; color: var(--text-muted, #888); line-height: 1.4; }
 @media (max-width: 900px) {
   .beginner-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

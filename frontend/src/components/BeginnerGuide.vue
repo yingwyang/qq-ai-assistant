@@ -121,4 +121,13 @@ export default {
 @media (max-width: 600px) {
   .guide-modal { padding: 16px; }
 }
+.theme-dark .guide-modal { background: var(--card-bg, #1e1e3a); color: var(--text-primary, #e0e0e0); }
+.theme-dark .guide-head p { color: var(--text-muted, #8c8c8c); }
+.theme-dark .guide-step { background: var(--bg-tertiary, #0f3460); border-color: var(--border-color, #333344); }
+.theme-dark .guide-step p { color: var(--text-secondary, #b0b0b0); }
+.theme-dark .guide-step b { color: var(--text-primary, #e0e0e0); }
+.theme-dark .guide-faq { background: rgba(34, 197, 94, 0.08); border-color: rgba(34, 197, 94, 0.25); }
+.theme-dark .guide-faq-title { color: #4ade80; }
+.theme-dark .guide-faq ul { color: var(--text-secondary, #b0b0b0); }
+.theme-dark .guide-link-btn { background: rgba(52, 152, 219, 0.15); border-color: rgba(52, 152, 219, 0.4); color: #7fb4ef; }
 </style>

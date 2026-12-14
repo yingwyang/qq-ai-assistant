@@ -3610,4 +3610,14 @@ export default {
   background: #fff; color: #15803d; font-size: 12px; cursor: pointer;
 }
 .novice-tip-close:hover { background: #dcfce7; }
+.theme-dark .novice-tip-bar {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.35);
+  color: #86efac;
+}
+.theme-dark .novice-tip-close {
+  background: transparent;
+  border-color: rgba(34, 197, 94, 0.5);
+  color: #86efac;
+}
 </style>
