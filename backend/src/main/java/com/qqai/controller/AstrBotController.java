@@ -370,6 +370,45 @@ public class AstrBotController {
         return Math.min(Math.max(value, 1), MAX_ANALYZE_MESSAGES);
     }
 
+    /**
+     * P2：在分析提示词末尾追加群历史检索片段作为背景；开关关闭或检索不可用时原样返回。
+     */
+    private String appendKbAnalysisBackground(String prompt, String groupId, String analysisType,
+                                               String messageContents) {
+        if (kbSearchService == null || kbProperties == null || !kbProperties.isEnabled()
+                || !kbProperties.isAnalysisHistory()) {
+            return prompt;
+        }
+        if (groupId == null || groupId.isBlank() || messageContents == null || messageContents.isBlank()) {
+            return prompt;
+        }
+        try {
+            String sample = messageContents.substring(0, Math.min(300, messageContents.length()));
+            String query = (analysisType == null ? "" : analysisType + " ") + sample;
+            java.util.List<com.qqai.kb.KbSnippet> hits = kbSearchService.search(groupId, query, 3);
+            if (hits == null || hits.isEmpty()) {
+                return prompt;
+            }
+            log.info("分析附带历史片段 {} 条 groupId={}, type={}", hits.size(), groupId, analysisType);
+            StringBuilder sb = new StringBuilder(prompt);
+            sb.append("\n\n【群历史相关片段】（检索自本群更早的消息，仅作背景参考，可能和上面的材料重叠；")
+                    .append("不要编造未出现的内容，也不要改变 JSON/格式要求）\n");
+            int idx = 1;
+            for (com.qqai.kb.KbSnippet s : hits) {
+                sb.append('[').append(idx++).append("] ");
+                if (s.sendTime() != null) {
+                    sb.append(s.sendTime().format(KB_TIME_FORMAT)).append(' ');
+                }
+                sb.append(s.sender() == null ? "群成员" : s.sender()).append(": ")
+                        .append(s.content() == null ? "" : s.content()).append('\n');
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            log.debug("分析历史片段检索失败，忽略: {}", e.getMessage());
+            return prompt;
+        }
+    }
+
     @PostMapping("/analyze")
     public ResponseEntity<?> analyzeGroupMessages(@RequestBody Map<String, Object> request) {
         String groupId = (String) request.get("groupId");
@@ -455,6 +494,8 @@ public class AstrBotController {
 
             // 旧模板 analysis.group 可能没有 {messageContents} 变量，手动追加到 prompt 末尾
             prompt = prompt + "\n\n以下是最近群聊消息：\n" + messageContents;
+            // P2：附带群历史检索片段作为背景（可关；检索不可用时静默跳过）
+            prompt = appendKbAnalysisBackground(prompt, resolvedGroupId, analysisType, messageContents);
             // 有图时补充「可以直接看图」的说明（否则模板里的保守规则会让模型答"内容未知"）
             prompt = mediaSupport.augmentPromptForImages(prompt, rendered.getAllImageUrls());
 
@@ -665,6 +706,8 @@ public class AstrBotController {
                 templateVars.put("groupTypeLabel", groupInfo.get("groupTypeLabel"));
 
             String prompt = promptTemplateService.render("analysis.selected", groupType, templateVars);
+            // P2：附带群历史检索片段作为背景（可关；检索不可用时静默跳过）
+            prompt = appendKbAnalysisBackground(prompt, groupId, analysisType, messageContents);
             // 有图时补充「可以直接看图」的说明（同 /analyze）
             prompt = mediaSupport.augmentPromptForImages(prompt, rendered.getAllImageUrls());
 

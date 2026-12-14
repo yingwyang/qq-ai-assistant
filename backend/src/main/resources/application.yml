@@ -250,6 +250,8 @@ messages:
 # 群聊 RAG（P0 群内问答）：C1 只用关键词召回；enabled=false 时对话链路完全不变
 kb:
   enabled: ${KB_ENABLED:true}
+  digest-history: ${KB_DIGEST_HISTORY:true}
+  analysis-history: ${KB_ANALYSIS_HISTORY:true}
   embedding:
     base-url: ${KB_EMBEDDING_BASE_URL:http://127.0.0.1:8099/v1}
     model: ${KB_EMBEDDING_MODEL:BAAI/bge-small-zh-v1.5}
@@ -260,6 +262,7 @@ kb:
     final-k: ${KB_FINAL_K:5}
     max-chars: ${KB_MAX_CHARS:300}
     recall-per-term: ${KB_RECALL_PER_TERM:20}
+    recall-k: ${KB_RECALL_K:20}
     max-terms: ${KB_MAX_TERMS:5}
     min-score: ${KB_MIN_SCORE:0.8}
 

@@ -15,6 +15,12 @@ public class KbProperties {
     /** 总开关：false 时对话链路完全不受影响（不检索、不拼证据块）。 */
     private boolean enabled = true;
 
+    /** 六维分析（/analyze、/analyze-selected）是否附带检索到的历史背景片段（P2）。 */
+    private boolean analysisHistory = true;
+
+    public boolean isAnalysisHistory() { return analysisHistory; }
+    public void setAnalysisHistory(boolean analysisHistory) { this.analysisHistory = analysisHistory; }
+
     /** 群日报生成时是否附带历史相关片段（P1）。 */
     private boolean digestHistory = true;
 
