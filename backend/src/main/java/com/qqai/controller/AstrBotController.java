@@ -80,6 +80,18 @@ public class AstrBotController {
     private com.qqai.service.ByokService byokService;
 
     @Autowired
+    private com.qqai.kb.KbSearchService kbSearchService;
+
+    @Autowired
+    private com.qqai.kb.KbContextBuilder kbContextBuilder;
+
+    @Autowired
+    private com.qqai.kb.KbProperties kbProperties;
+
+    private static final java.time.format.DateTimeFormatter KB_TIME_FORMAT =
+            java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    @Autowired
     private CreditRuleService creditRuleService;
 
     @Autowired
@@ -1065,8 +1077,27 @@ public class AstrBotController {
             List<Map<String, String>> context = conversationService.buildConversationContext(currentConversationId, 10);
             log.debug("sendMessage 上下文条数={}（仅计费用）", context.size());
 
-            // 3. 保存用户消息到数据库
+            // 3. 保存用户消息到数据库（存原文，检索证据只进模型输入，不进会话历史）
             conversationService.addUserMessage(currentConversationId, message, null);
+
+            // 3.2 RAG：勾选「引用群历史」时检索群内片段，拼成证据块
+            boolean useKb = Boolean.TRUE.equals(request.get("useKb"))
+                    || "true".equalsIgnoreCase(String.valueOf(request.get("useKb")));
+            java.util.List<com.qqai.kb.KbSnippet> kbSnippets = java.util.List.of();
+            String modelInput = message;
+            if (useKb && kbProperties.isEnabled() && groupId != null && !groupId.isBlank()) {
+                try {
+                    kbSnippets = kbSearchService.search(groupId, message, 0);
+                    if (!kbSnippets.isEmpty()) {
+                        modelInput = kbContextBuilder.build(
+                                message, kbSnippets, kbProperties.getRetrieval().getMaxChars());
+                    }
+                } catch (Exception kbEx) {
+                    // 检索失败降级为无检索回答，不影响主链路
+                    log.warn("群历史检索失败，降级为无检索: {}", kbEx.getMessage());
+                    kbSnippets = java.util.List.of();
+                }
+            }
 
             // 3.5 先预估本次费用（基于当前已有的上下文消息数，传入 context.size()），
             // 用于前端显示预估消耗；实际扣费放在成功拿到 AstrBot 回复之后，失败时不扣费。
@@ -1090,7 +1121,7 @@ public class AstrBotController {
             // 4. 调用 AstrBot（传输/模型/人格/会话统一由 ChatProvider 适配器负责）
             com.qqai.capability.chat.ChatReply chatReply = chatProvider.chat(
                     new com.qqai.capability.chat.ChatRequest(
-                            userId, currentConversationId, message, requestImageUrls,
+                            userId, currentConversationId, modelInput, requestImageUrls,
                             model, cfgName, cfgId, userQq, null,
                             com.qqai.capability.chat.ChatPurpose.CHAT));
             String finalReply = chatReply.text();
@@ -1155,6 +1186,17 @@ public class AstrBotController {
             result.put("billing", byok ? "byok" : "platform");
             if (balanceAfter != null) {
                 result.put("balance", balanceAfter);
+            }
+            if (!kbSnippets.isEmpty()) {
+                ArrayNode citations = result.putArray("citations");
+                for (com.qqai.kb.KbSnippet snippet : kbSnippets) {
+                    ObjectNode item = citations.addObject();
+                    item.put("messageId", snippet.messageId());
+                    item.put("sendTime", snippet.sendTime() == null ? null
+                            : KB_TIME_FORMAT.format(snippet.sendTime()));
+                    item.put("sender", snippet.sender());
+                    item.put("content", snippet.content());
+                }
             }
 
             // 直接返回 ObjectNode，让 Spring 自动转换为 JSON

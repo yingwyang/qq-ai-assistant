@@ -247,6 +247,16 @@ messages:
     # 刷新间隔=未读与最后消息时间的最大滞后；调小更实时、更耗 CPU
     refresh-ms: ${MESSAGES_RECENT_GROUPS_REFRESH_MS:5000}
 
+# 群聊 RAG（P0 群内问答）：C1 只用关键词召回；enabled=false 时对话链路完全不变
+kb:
+  enabled: ${KB_ENABLED:true}
+  retrieval:
+    final-k: ${KB_FINAL_K:5}
+    max-chars: ${KB_MAX_CHARS:300}
+    recall-per-term: ${KB_RECALL_PER_TERM:20}
+    max-terms: ${KB_MAX_TERMS:5}
+    min-score: ${KB_MIN_SCORE:0.8}
+
 # JWT配置
 jwt:
   secret: ${JWT_SECRET:}

@@ -563,6 +563,15 @@
               :section-mode="!message.isSelf && !message.isSystem"
               :scroll-container="messagesContainer"
             />
+            <div v-if="message.citations && message.citations.length" class="kb-citations">
+              <span class="kb-citations-label">引用：</span>
+              <span
+                v-for="(c, i) in message.citations"
+                :key="c.messageId"
+                class="kb-citation"
+                :title="c.content"
+              >[{{ i + 1 }}] {{ c.sender }}</span>
+            </div>
             <!-- AI 回复操作按钮 -->
             <div v-if="!message.isSelf && !message.isSystem" class="message-actions">
               <button
@@ -724,6 +733,10 @@
           <span class="pending-image-name">{{ pendingImage.name }}</span>
           <button class="pending-image-remove" title="移除图片" @click="clearPendingImage">✕</button>
         </div>
+        <label v-if="$props.groupId" class="kb-toggle" title="只检索当前群的历史消息，回答会标注引用编号">
+          <input type="checkbox" v-model="useKb" :disabled="isLoading" />
+          <span>引用群历史</span>
+        </label>
         <div class="input-row">
           <button class="attach-btn" :disabled="isLoading || imageUploading" title="发送图片（也可直接粘贴图片）" @click="triggerImagePick">
             <Icon name="image" :size="16" />
@@ -783,6 +796,8 @@ export default {
     const messagesContainer = ref(null);
     const inputRef = ref(null);
     const isLoading = ref(false);
+    // RAG：是否让本轮回答引用群历史（默认关，避免每次都多一次检索）
+    const useKb = ref(false);
     const isOnline = ref(true);
     const botAvatarInput = ref(null);
 
@@ -1993,6 +2008,7 @@ export default {
         if (props.groupId) request.groupId = props.groupId;
         if (props.userId) request.userId = props.userId;
         if (props.userNickname) request.userNickname = props.userNickname;
+        if (useKb.value && props.groupId) request.useKb = true;
         // 模型选择：本次会话显式选择 -> 使用该模型；否则传 'default' 由后端按用户默认模型处理
         request.model = currentModel.value || 'default';
 
@@ -2028,12 +2044,17 @@ export default {
           }
           // 使用独立的过滤模块处理响应
           const replyText = processAstrBotResponse(response);
+          const citations = Array.isArray(response.citations) ? response.citations : [];
           messages.value.push({
             text: replyText,
             sender: 'AstrBot',
             isSelf: false,
-            time: new Date()
+            time: new Date(),
+            citations
           });
+          if (citations.length) {
+            showToast(`已引用 ${citations.length} 条群记录`, 'success');
+          }
           // 扣费成功：轻量提示
           if (typeof response.cost === 'number' && typeof response.balance === 'number') {
             showCreditHintBriefly(response.cost, response.balance, response.billing);
@@ -2486,6 +2507,7 @@ export default {
       clearPendingImage,
       botAvatarInput,
       isLoading,
+      useKb,
       isOnline,
       conversations,
       currentConversationId,
@@ -4892,5 +4914,42 @@ export default {
 .theme-dark .send-btn:disabled {
   background-color: #3a4560;
   color: #94a3b8;
+}
+
+/* ===================== RAG：引用开关与引用列表 ===================== */
+.kb-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px 4px;
+  font-size: 12px;
+  color: #64748b;
+  cursor: pointer;
+  user-select: none;
+}
+.kb-toggle input { accent-color: #6366f1; cursor: pointer; }
+.kb-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #64748b;
+}
+.kb-citations-label { color: #94a3b8; }
+.kb-citation {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(99, 102, 241, 0.1);
+  color: #4f46e5;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.theme-dark .kb-toggle { color: #94a3b8; }
+.theme-dark .kb-citation {
+  background: rgba(129, 140, 248, 0.16);
+  color: #c7d2fe;
 }
 </style>

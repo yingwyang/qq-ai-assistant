@@ -1,0 +1,47 @@
+package com.qqai.kb;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+
+/**
+ * 群聊 RAG（P0 群内问答）配置。
+ *
+ * <p>C1 阶段只用到 {@code enabled} 与关键词召回参数；向量相关配置在 B 阶段启用。</p>
+ */
+@Component
+@ConfigurationProperties(prefix = "kb")
+public class KbProperties {
+
+    /** 总开关：false 时对话链路完全不受影响（不检索、不拼证据块）。 */
+    private boolean enabled = true;
+
+    private final Retrieval retrieval = new Retrieval();
+
+    public boolean isEnabled() { return enabled; }
+    public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public Retrieval getRetrieval() { return retrieval; }
+
+    public static class Retrieval {
+        /** 最终注入提示词的片段数。 */
+        private int finalK = 5;
+        /** 单片段最大字符数，超出截断。 */
+        private int maxChars = 300;
+        /** 每个检索词召回多少条候选。 */
+        private int recallPerTerm = 20;
+        /** 一次查询最多用几个检索词。 */
+        private int maxTerms = 5;
+        /** 低于该分数的候选不注入。 */
+        private double minScore = 0.8;
+
+        public int getFinalK() { return finalK; }
+        public void setFinalK(int finalK) { this.finalK = finalK; }
+        public int getMaxChars() { return maxChars; }
+        public void setMaxChars(int maxChars) { this.maxChars = maxChars; }
+        public int getRecallPerTerm() { return recallPerTerm; }
+        public void setRecallPerTerm(int recallPerTerm) { this.recallPerTerm = recallPerTerm; }
+        public int getMaxTerms() { return maxTerms; }
+        public void setMaxTerms(int maxTerms) { this.maxTerms = maxTerms; }
+        public double getMinScore() { return minScore; }
+        public void setMinScore(double minScore) { this.minScore = minScore; }
+    }
+}

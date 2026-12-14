@@ -1,0 +1,220 @@
+# RAG（P0 群内问答）实施清单
+
+> 状态：**C0 + C1 已完成（2026-12-14）**——总开关、`/api/kb/search`、对话「引用群历史」、引用回填均已落地；B1 及以后（建表、向量、重排）尚未开始。
+> 关联文档：[知识库（RAG）接入方案](frontend/src/docs/development/rag-knowledge-base-design.md)（早期设计稿，覆盖日报/分析场景）。
+
+## 0. 范围与验收总览
+
+| 项 | 内容 |
+|---|---|
+| 做 | 群内 @机器人 问答、网页对话「引用群历史」开关、引用可点击回原消息 |
+| 不做 | 单条消息摘要、私聊检索、跨群检索、AstrBot 自带知识库写入 |
+| 硬约束 | 只能检索当前群；回答必须带 `[n]` 引用；证据不足要明确说「群记录里没有」 |
+| 总验收 | 100–200 条评测集上 Recall@5 ≥ 0.8、faithfulness ≥ 4.0/5、引用准确率 ≥ 90%、P95 ≤ 3s（不含模型生成） |
+
+## 1. 数据模型
+
+### 1.1 表 `message_embedding`
+
+```sql
+CREATE TABLE message_embedding (
+  id            BIGINT       NOT NULL AUTO_INCREMENT,
+  message_id    BIGINT       NOT NULL COMMENT 'messages.id',
+  group_id      VARCHAR(50)  NOT NULL COMMENT '群号，检索隔离用',
+  chunk_text    TEXT         NOT NULL COMMENT '实际向量化文本（渲染后截断）',
+  vector        MEDIUMTEXT   NOT NULL COMMENT 'JSON 数组，bge-small-zh 512 维',
+  model         VARCHAR(64)  NOT NULL COMMENT 'BAAI/bge-small-zh-v1.5',
+  dim           INT          NOT NULL,
+  content_hash  CHAR(64)     NOT NULL COMMENT 'chunk_text 的 SHA-256，幂等用',
+  created_at    DATETIME(3)  NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_message (message_id),
+  KEY idx_group (group_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+```
+
+要点：
+
+- `uk_message` 保证一条消息只索引一次；重复消费用 `content_hash` 判断是否需要重算
+- 不做向量库：单群几千条、全库几万条，应用内余弦足够；量级上来再迁 Milvus/pgvector
+- 消息撤回/删除时同步删 embedding（挂在现有撤回逻辑后）
+
+### 1.2 JPA 实体
+
+`com.qqai.entity.MessageEmbedding`，字段与上表一一对应；`vector` 用 `String` 存 JSON，读取时用 Jackson 转 `float[]`。
+
+## 2. 配置
+
+```yaml
+kb:
+  enabled: false                 # 总开关，false 时完全走原链路
+  embedding:
+    # 本地模式：Python sidecar 加载本地模型，Spring 只调 127.0.0.1
+    base-url: http://127.0.0.1:8099/v1
+    model: BAAI/bge-small-zh-v1.5
+    dim: 512
+    local-path: ${KB_MODEL_PATH:D:/ai/models/bge-small-zh-v1.5}
+    batch-size: 16
+    timeout-ms: 3000
+  rerank:
+    enabled: true
+    # 本地暂不接 reranker；先用 RRF 排序，B3 再决定是否上 bge-reranker-base
+    mode: none
+  retrieval:
+    recall-k: 20                 # 向量/关键词各召回多少
+    final-k: 5                   # 重排后注入多少
+    min-score: 0.2
+    max-chars: 300               # 单片段截断
+    timeout-ms: 1500             # 检索超时直接降级为“无检索回答”
+  index:
+    daily-cron: "0 30 3 * * ?"   # 每日增量兜底
+```
+
+模型选型：**本地 `BAAI/bge-small-zh-v1.5`（512 维，约 95MB）**，CPU 可跑、单条 5–15ms；模型文件放 `D:\ai\models\bge-small-zh-v1.5`，**不进仓库**，由 `KB_MODEL_PATH` 指向。Sidecar 用 `sentence-transformers + FastAPI`，与 GPT-SoVITS 的进程模式一致，Spring 侧不引入 JNI。
+
+配置读取沿用 `ConfigService.getEffectiveValue`（支持后台热改），密钥不回显。
+
+## 3. 队列与索引链路
+
+| 项 | 值 |
+|---|---|
+| Exchange | `qqai.kb`（Direct） |
+| Queue | `kb.index.queue` |
+| DLQ | `kb.index.dlq` |
+| Routing key | `kb.index` |
+
+发布时机：**消息事务提交后**（`TransactionSynchronization.afterCommit`），避免回滚消息被索引。
+
+消费者 `KbIndexConsumer`：
+
+1. 按 `messageId` 查消息，已删除/已撤回直接 ack
+2. 渲染文本：`content` + `replyToContent`（截断 120 字）+ 转发摘要；剥离 CQ 码与纯占位符
+3. 长度 < 10 字或纯表情/纯链接 → 跳过（记 `skipped` 指标）
+4. `content_hash` 未变 → 跳过
+5. 调 embedding（批量攒够 16 条或 200ms 刷出）→ upsert
+6. 失败重试 3 次进 `kb.index.dlq`，DLQ 消费者只记日志与计数，不回写业务
+
+## 4. 代码清单
+
+包 `com.qqai.kb`：
+
+| 类 | 职责 |
+|---|---|
+| `KbProperties` | 绑定 `kb.*` |
+| `EmbeddingClient` | `POST /embeddings`，批量、超时、失败重试；返回 `float[]` |
+| `RerankClient` | `POST /rerank`，输入 query + 候选文本，返回分数 |
+| `KbChunkService` | 消息 → 可向量化文本（渲染、截断、去噪） |
+| `KbIndexService` | 单条/区间索引、状态统计、删除同步 |
+| `KbSearchService` | 关键词召回（复用 `messages/search` 的 SQL）+ 向量召回 → RRF → rerank → Top-K |
+| `KbContextBuilder` | 片段 → 提示词证据块（带编号与元数据） |
+| `KbController` | `/api/kb/*` |
+| `KbIndexConsumer` | MQ 消费入口 |
+
+改动点（尽量小）：
+
+- `RabbitMQConfig`：新增 exchange/queue/DLQ 与 `RabbitTemplate` 转换器
+- 消息入库处（`MessageService` 保存后）发索引消息
+- 撤回/删除处调 `KbIndexService.deleteByMessageId`
+- `AiChatService`：按开关取证据块，拼进 `ChatRequest.text`
+- `ChatRequest`：新增 `String kbGroupId`、`boolean useKb` 两个字段（或包一层 `KbOptions`）
+
+## 5. 接口
+
+```
+POST /api/kb/reindex        ADMIN   {groupId?, start?, end?, limit?} → {queued, skipped}
+GET  /api/kb/status         ADMIN   ?groupId= → {indexed, pending, lastRunAt, model, enabled}
+GET  /api/kb/search         登录    ?q=&groupId=&topK=5 → [{messageId, sendTime, sender, text, score}]
+POST /api/kb/ask            登录    {groupId, question, topK?} → {answer, citations:[{n, messageId, sendTime}]}
+```
+
+权限与限流：
+
+- `search/ask` 走群可见性校验（复用 `MessageService` 的群权限判断），ADMIN 旁路
+- 每用户 30 次/分钟，超限 429
+- 全部写审计日志（`AuditLogService`），记录 groupId、命中条数、耗时
+
+## 6. 提示词模板
+
+证据块作为**本轮 user message 的前缀**，不写进人格或 system，避免污染后续轮次：
+
+```
+[群历史相关片段]
+[1] 2026-09-15 21:03 张三(QQ 123456): ……
+[2] 2026-09-16 11:20 李四(QQ 654321): ……
+
+[本次问题]
+上周说的那个部署方案，最后定了吗？
+
+[回答要求]
+1. 只依据上面的片段回答；片段不足时明确说“群记录里没有相关内容”，不要推测。
+2. 引用时在句末标注 [1][2]，编号必须来自上面，禁止编造。
+3. 不要编造消息 ID、时间、发言人；不确定就说不确定。
+```
+
+Token 预算：证据块 ≤ 1200 字（5 条 × 300 字上限），超出按分数截断。
+
+## 7. 前端
+
+| 位置 | 改动 |
+|---|---|
+| AI 对话面板 | 顶部加「引用群历史」开关 + 群选择器（默认关）；开启后请求带 `kbGroupId` |
+| 回答气泡 | 解析 `[n]`，渲染为可点击 chip；点击滚动/跳转到原消息（复用消息定位能力） |
+| 后台 | 概览页加「知识库索引」小卡：已索引/待索引/最近运行；数据来自 `/api/kb/status` |
+
+## 8. 评测
+
+数据集 `bench/rag/questions.jsonl`：
+
+```json
+{"id":"q001","group_id":"674405515","question":"上次说的部署方案定了吗","gold_message_ids":[84852,84860],"type":"decision"}
+```
+
+覆盖 5 类：事实查找、时间线、决策结论、链接/文件、多跳推理；共 120 条（至少 100）。
+
+指标：
+
+| 指标 | 口径 |
+|---|---|
+| Recall@5 | gold 消息是否进 Top-5 |
+| MRR | gold 首次出现的排名倒数 |
+| Faithfulness | LLM 裁判 1–5 分，只看是否被证据支持 |
+| 引用准确率 | 回答中的 `[n]` 是否真的支持该句 |
+| P50/P95 | 检索耗时（不含生成） |
+| token/成本 | 每次问答的输入输出 token |
+
+三组对照：`no-rag` / `full-context`（当天全部，12000 字上限）/ `rag`；脚本 `bench/rag_eval.py` 输出 CSV，论文直接用。
+
+## 9. 任务拆解与验收
+
+| # | 任务 | 估时 | 验收标准 |
+|---|---|---|---|
+| C0 | 配置开关 + `KbController` 骨架 + 审计 | 0.5d | `kb.enabled=false` 时行为与现在完全一致 |
+| C1 | 关键词检索接口 + 对话注入（无向量） | 1d | 30 条冒烟集 Recall@5 ≥ 0.6；回答出现可点击引用 |
+| B1 | 建表 + 索引队列 + reindex + 删除同步 | 1d | 1000 条索引成功；重复消费不重复；撤回后 embedding 消失 |
+| B2 | embedding + 向量召回 + RRF | 1.5d | 120 条评测集 Recall@5 ≥ 0.8 |
+| B3 | rerank + 引用格式 + 降级 | 1d | faithfulness ≥ 4.0/5；引用准确率 ≥ 90%；检索超时自动降级 |
+| B4 | 前端开关与引用跳转 | 1d | 开关关闭时零额外请求；点击引用能定位原消息 |
+| B5 | 评测报告与消融 | 1d | 三组对照 CSV + 图表 + 结论段落 |
+
+合计约 7 人日；C1 结束即可演示，B2 结束达到论文主结果。
+
+## 10. 风险与回滚
+
+| 风险 | 对策 |
+|---|---|
+| embedding 成本/限流 | 按 `content_hash` 缓存、批量、每日配额、失败退避 |
+| 群数据泄漏 | 检索 SQL 强制 `group_id = ?`；单测覆盖跨群不可见 |
+| 索引与消息不一致 | afterCommit 发布；撤回/删除同步删；每日全量对账任务 |
+| 上下文污染 | 证据块只拼本轮 user message；不写人格、不写会话历史 |
+| 延迟拖垮对话 | BM25 与向量并行、整体 1.5s 超时、超时降级为无检索 |
+| 效果不达标 | `kb.enabled=false` 一键回滚；C1 与 B2 分开验收，随时可停在上一阶段 |
+
+## 11. 提交前检查清单
+
+- [ ] `kb.enabled=false` 全量测试通过，行为无变化
+- [ ] 索引幂等：同一消息重复投递不产生第二行
+- [ ] 跨群检索返回空（单测 + 手工验证）
+- [ ] 撤回消息后 `/api/kb/search` 不再命中
+- [ ] 引用编号与证据块一一对应，无编造 ID
+- [ ] `/api/kb/*` 全部鉴权 + 审计 + 限流
+- [ ] 评测脚本可复跑，CSV 入库 `bench/rag/results/`
