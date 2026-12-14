@@ -23,7 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 同一对方同时只处理一条，避免并发刷屏；回复动作本身由 OneBot 回传的 message_sent 入库，
  * 这里不重复写库。</p>
  *
- * <p>开关：{@code qqai.private-ai.enabled}（默认 true）。失败只记日志，不影响消息入库。</p>
+ * <p>开关：后台「AI 回复」页（ai.reply.enabled / ai.reply.private-enabled / 人白黑名单，默认全部关闭）。
+ * 失败只记日志，不影响消息入库。</p>
  */
 @Service
 public class PrivateMessageReplyService {
@@ -42,8 +43,9 @@ public class PrivateMessageReplyService {
     @Autowired(required = false)
     private KbProperties kbProperties;
 
-    @Value("${qqai.private-ai.enabled:true}")
-    private boolean enabled;
+    /** 总开关 + 私聊开关 + 人白黑名单（后台「AI 回复」页配置，默认关闭） */
+    @Autowired
+    private AiReplySettingsService aiReplySettingsService;
 
     @Value("${qqai.private-ai.max-reply-chars:1500}")
     private int maxReplyChars;
@@ -60,7 +62,11 @@ public class PrivateMessageReplyService {
      */
     @Async("messageTaskExecutor")
     public void replyAsync(String peer, String groupId, String content) {
-        if (!enabled || peer == null || peer.isBlank() || content == null || content.isBlank()) {
+        if (peer == null || peer.isBlank() || content == null || content.isBlank()) {
+            return;
+        }
+        if (aiReplySettingsService == null || !aiReplySettingsService.isAllowed(null, peer, true)) {
+            log.debug("私聊 AI 回复未开启或对方不在允许范围，跳过: peer={}", peer);
             return;
         }
         if (!inFlight.add(peer)) {

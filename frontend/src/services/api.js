@@ -788,6 +788,14 @@ export const adminApi = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data || {}),
   }),
+  // ===== QQ AI 自动回复配置（私聊/群聊开关 + 群/人白黑名单，默认关闭）=====
+  // 字段：{ enabled, privateEnabled, groupEnabled, groupWhitelist, groupBlacklist, userWhitelist, userBlacklist }
+  getAiReplyConfig: () => request('/admin/ai-reply/config'),
+  updateAiReplyConfig: (data) => request('/admin/ai-reply/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data || {}),
+  }),
   // ===== 媒体保留策略（超过 N 天自动删除；运行时开关 + dry-run 预检）=====
   // 字段：{ enabled, days, types }。默认关闭，必须由管理员显式打开。
   getMediaRetentionConfig: () => request('/admin/media-retention/config'),

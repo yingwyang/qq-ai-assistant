@@ -72,6 +72,10 @@ public class RootWebhookController {
     @Autowired
     private com.qqai.service.PrivateMessageReplyService privateMessageReplyService;
 
+    /** QQ 群聊 AI 自动回复（群内 @机器人 触发，默认关闭） */
+    @Autowired
+    private com.qqai.service.GroupMessageReplyService groupMessageReplyService;
+
     /**
      * 处理 notice 事件。目前只接 `group_recall`（撤回）。
      * 官方机器人没有撤回事件，走不到这里；NapCat / SnowLuma 共用 OneBot 形状。
@@ -292,6 +296,23 @@ public class RootWebhookController {
                     }
                 }
                 log.info("已投递 {} 个媒体任务, dbId={}", parsed.getMediaTasks().size(), savedMessage.getId());
+            }
+
+            // 群聊 AI 自动回复：仅当消息 @ 登录账号时触发（开关与群/人白黑名单在后台「AI 回复」页）
+            if (!isSelfMessage && currentSelfQq != null && currentSelfQq.matches("\\d+")
+                    && savedMessage.getContent() != null
+                    && savedMessage.getContent().contains("[CQ:at,qq=" + currentSelfQq + "]")) {
+                String aiText = savedMessage.getContent()
+                        .replaceAll("\\[CQ:[^\\]]+]", " ")
+                        .replaceAll("\\s+", " ").trim();
+                if (!aiText.isEmpty()) {
+                    try {
+                        groupMessageReplyService.replyAsync(groupIdStr, String.valueOf(parsed.getUserId()),
+                                nickname, aiText);
+                    } catch (Exception e) {
+                        log.debug("投递群聊 AI 回复失败: {}", e.getMessage());
+                    }
+                }
             }
 
             // 保存群聊信息

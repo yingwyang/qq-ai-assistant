@@ -266,11 +266,12 @@ kb:
     max-terms: ${KB_MAX_TERMS:5}
     min-score: ${KB_MIN_SCORE:0.8}
 
-# QQ 私聊 AI 自动回复：对方发来私聊文本后异步调用 AstrBot 并回发
+# QQ 私聊 AI 自动回复的回复长度上限（开关与白黑名单在 ai.reply.* / 后台「AI 回复」页）
 qqai:
   private-ai:
-    enabled: ${QQAI_PRIVATE_AI_ENABLED:true}
     max-reply-chars: ${QQAI_PRIVATE_AI_MAX_REPLY_CHARS:1500}
+  group-ai:
+    max-reply-chars: ${QQAI_GROUP_AI_MAX_REPLY_CHARS:1500}
 
 # JWT配置
 jwt:
@@ -304,7 +305,8 @@ app:
     # 部署在 nginx / 网关之后时，把网关地址（如 172.17.0.0/16）加进来。
     trusted-proxies: "${TRUSTED_PROXIES:127.0.0.1,::1}"
 
-# AI 摘要（阶段 1 单条按需 / 阶段 2 批量 / 阶段 3 群日报）
+# QQ AI 自动回复（私聊 + 群聊）：开关与白黑名单在后台「AI 回复」页运行时配置，
+# 这里只是没有落盘覆盖时的默认值——默认全部关闭、名单为空。
 ai:
   summary:
     enabled: ${AI_SUMMARY_ENABLED:true}          # 总开关，关闭后摘要接口返回 403
@@ -317,6 +319,14 @@ ai:
     # 定时日报 cron：必须 6 段含秒（如 0 50 23 * * ?）；留空 = 不启用定时任务（应用照常启动）
     digest-cron: ${AI_SUMMARY_DIGEST_CRON:}
     digest-groups: ${AI_SUMMARY_DIGEST_GROUPS:}       # 定时日报的群号，逗号分隔；空 = 今天有消息的群
+  reply:
+    enabled: ${AI_REPLY_ENABLED:false}                # 总开关（默认关闭）
+    private-enabled: ${AI_REPLY_PRIVATE_ENABLED:false}
+    group-enabled: ${AI_REPLY_GROUP_ENABLED:false}
+    group-whitelist: ${AI_REPLY_GROUP_WHITELIST:}     # 群白名单，逗号分隔；空 = 不限制
+    group-blacklist: ${AI_REPLY_GROUP_BLACKLIST:}     # 群黑名单（优先于白名单）
+    user-whitelist: ${AI_REPLY_USER_WHITELIST:}       # 人（QQ）白名单，逗号分隔；空 = 不限制
+    user-blacklist: ${AI_REPLY_USER_BLACKLIST:}       # 人（QQ）黑名单（优先于白名单）
   admin:
     init-password: ${ADMIN_INIT_PASSWORD:}
   debug:

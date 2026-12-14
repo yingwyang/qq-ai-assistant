@@ -19,8 +19,11 @@ class PrivateMessageReplyServiceTest {
         PrivateMessageReplyService s = new PrivateMessageReplyService();
         ReflectionTestUtils.setField(s, "astrBotService", astrBot);
         ReflectionTestUtils.setField(s, "imGateway", gateway);
-        ReflectionTestUtils.setField(s, "enabled", true);
         ReflectionTestUtils.setField(s, "maxReplyChars", 50);
+        AiReplySettingsService settings = new AiReplySettingsService();
+        ReflectionTestUtils.setField(settings, "enabled", true);
+        ReflectionTestUtils.setField(settings, "privateEnabled", true);
+        ReflectionTestUtils.setField(s, "aiReplySettingsService", settings);
         return s;
     }
 
