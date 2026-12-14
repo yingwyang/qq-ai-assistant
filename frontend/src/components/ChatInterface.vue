@@ -407,7 +407,7 @@
           <Icon name="search" :size="14" />
           {{ searchTag ? `标签：${searchTag}` : '搜索消息' }}
         </span>
-        <button class="tag-search-close" @click="closeSearch">✕</button>
+        <button class="tag-search-close" @click="closeSearch"><Icon name="close" :size="14" /></button>
       </div>
       <div class="tag-search-bar">
         <input
@@ -465,11 +465,11 @@
         <span v-if="replyTarget" class="composer-chip chip-reply">
           <Icon name="back" :size="11" />
           回复 {{ replyTarget.userNickname || replyTarget.userQq || '该消息' }}：{{ replyPreview }}
-          <button class="chip-close" title="取消回复" @click="cancelReply">✕</button>
+          <button class="chip-close" title="取消回复" @click="cancelReply"><Icon name="close" :size="12" /></button>
         </span>
         <span v-for="t in atTargets" :key="'at-' + t.qq" class="composer-chip chip-at">
           @{{ t.nickname }}
-          <button class="chip-close" :title="'取消 @' + t.nickname" @click="removeAtTarget(t.qq)">✕</button>
+          <button class="chip-close" :title="'取消 @' + t.nickname" @click="removeAtTarget(t.qq)"><Icon name="close" :size="12" /></button>
         </span>
       </div>
 
@@ -477,7 +477,7 @@
       <div v-if="showAtPicker" class="at-picker">
         <div class="at-picker-head">
           <input v-model.trim="atSearch" type="text" placeholder="搜索群成员昵称或 QQ…" class="at-picker-search" />
-          <button class="at-picker-close" @click="showAtPicker = false">✕</button>
+          <button class="at-picker-close" @click="showAtPicker = false"><Icon name="close" :size="14" /></button>
         </div>
         <div class="at-picker-body">
           <div v-if="membersLoading" class="at-picker-empty">加载中…</div>

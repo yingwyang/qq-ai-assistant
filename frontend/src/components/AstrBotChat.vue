@@ -419,7 +419,7 @@
                       <option v-for="p in PROVIDER_PRESETS" :key="p.key" :value="p.key">{{ p.label }} · {{ p.baseUrl }}</option>
                     </select>
                     <input v-model="currentProvider.baseUrl" type="text" class="form-input" placeholder="输入 API 地址，例如 https://api.openai.com/v1">
-                    <p v-if="baseUrlHint" class="provider-url-hint" :class="{ danger: baseUrlHint.startsWith('⚠') }">{{ baseUrlHint }}</p>
+                    <p v-if="baseUrlHint" class="provider-url-hint" :class="{ danger: baseUrlHint.startsWith('注意') }">{{ baseUrlHint }}</p>
                   </div>
                   <p class="model-source-note">
                     点「保存配置」会把这个提供商同步进 AstrBot（provider_sources），并把已拉取的模型登记为可选模型；
@@ -732,7 +732,7 @@
         <div v-if="pendingImage" class="pending-image">
           <img :src="pendingImagePreview" class="pending-image-thumb" alt="待发送图片" />
           <span class="pending-image-name">{{ pendingImage.name }}</span>
-          <button class="pending-image-remove" title="移除图片" @click="clearPendingImage">✕</button>
+          <button class="pending-image-remove" title="移除图片" @click="clearPendingImage"><Icon name="close" :size="14" /></button>
         </div>
         <label v-if="$props.groupId" class="kb-toggle" title="只检索当前群的历史消息，回答会标注引用编号">
           <input type="checkbox" v-model="useKb" :disabled="isLoading" />
@@ -1268,7 +1268,7 @@ export default {
       const provider = currentProvider.value || {};
       const url = String(provider.baseUrl || '');
       if (/opencode\.ai\/inference\/openai\/v1/.test(url) && /go/i.test(provider.name || '')) {
-        return '⚠ 这是 OpenCode Console（按量付费）地址，Go 订阅会 402；请改成 https://opencode.ai/inference/go/v1';
+        return '注意：这是 OpenCode Console（按量付费）地址，Go 订阅会 402；请改成 https://opencode.ai/inference/go/v1';
       }
       if (editPreset.value && editPreset.value.note) return editPreset.value.note;
       return '';
@@ -1859,11 +1859,11 @@ export default {
             localStorage.removeItem('astrbot_current_conversation');
           }
         } else {
-          logger.error('❌ API 返回错误:', response);
+          logger.error('API 返回错误:', response);
           showToast('删除失败: ' + (response?.message || '未知错误'), 'error');
         }
       } catch (error) {
-        logger.error('❌ 删除对话失败:', error);
+        logger.error('删除对话失败:', error);
         showToast('删除对话失败: ' + error.message, 'error');
       } finally {
         isLoading.value = false;
@@ -2091,7 +2091,7 @@ export default {
           showInsufficientCredits.value = true;
           // 替换最后一条用户消息为系统说明（保留用户消息，增加系统提示）
           messages.value.push({
-            text: `⚠️ 消息发送失败：${error.message || '积分不足'}`,
+            text: `消息发送失败：${error.message || '积分不足'}`,
             sender: '系统',
             isSelf: false,
             isSystem: true,
@@ -2377,7 +2377,7 @@ export default {
             .slice(0, 3);
           if (labels.length > 0) {
             const gtLabel = result.groupTypeLabel ? `（当前群：${result.groupTypeLabel}）` : '';
-            extraHint = `<div class="analysis-extra-hint">💡 同类群还推荐尝试：<b>${labels.join(' / ')}</b> ${gtLabel}</div>\n\n`;
+            extraHint = `<div class="analysis-extra-hint">同类群还推荐尝试：<b>${labels.join(' / ')}</b> ${gtLabel}</div>\n\n`;
           }
         }
 
@@ -2403,7 +2403,7 @@ export default {
           insufficientBalance.value = balance;
           showInsufficientCredits.value = true;
           messages.value.push({
-            text: `⚠️ 分析失败：${error.message || '积分不足'}`,
+            text: `分析失败：${error.message || '积分不足'}`,
             sender: '系统',
             isSelf: false,
             isSystem: true,

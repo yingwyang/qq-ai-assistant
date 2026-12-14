@@ -56,19 +56,19 @@
           </div>
           <div class="beginner-shortcuts">
             <button class="shortcut-card" type="button" @click="goHome">
-              <span class="shortcut-icon">💬</span>
+              <span class="shortcut-icon"><Icon name="chat" :size="24" /></span>
               <span class="shortcut-text"><b>和 AI 聊天</b><em>回首页问问题</em></span>
             </button>
             <button class="shortcut-card" type="button" @click="handleNavClick('ai-reply')">
-              <span class="shortcut-icon">🤖</span>
+              <span class="shortcut-icon"><Icon name="robot" :size="24" /></span>
               <span class="shortcut-text"><b>设置自动回复</b><em>让机器人自动回私信/群里 @</em></span>
             </button>
             <button class="shortcut-card" type="button" @click="handleNavClick('credits')">
-              <span class="shortcut-icon">💎</span>
+              <span class="shortcut-icon"><Icon name="diamond" :size="24" /></span>
               <span class="shortcut-text"><b>看看我的积分</b><em>签到、明细、充值</em></span>
             </button>
             <button class="shortcut-card" type="button" @click="handleNavClick('profile')">
-              <span class="shortcut-icon">👤</span>
+              <span class="shortcut-icon"><Icon name="user" :size="24" /></span>
               <span class="shortcut-text"><b>修改个人信息</b><em>头像、昵称、密码</em></span>
             </button>
           </div>
@@ -2752,7 +2752,7 @@ export default {
   border-color: var(--accent-color, #3498db);
   box-shadow: 0 4px 12px var(--card-shadow, rgba(52, 152, 219, .12));
 }
-.shortcut-icon { font-size: 24px; line-height: 1; }
+.shortcut-icon { display: inline-flex; align-items: center; justify-content: center; color: var(--accent-color, #3498db); flex: none; }
 .shortcut-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .shortcut-text b { font-size: 13.5px; color: var(--text-primary, #333); }
 .shortcut-text em { font-style: normal; font-size: 11.5px; color: var(--text-muted, #888); line-height: 1.4; }

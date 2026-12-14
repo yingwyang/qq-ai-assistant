@@ -178,7 +178,7 @@ function processSections(html) {
   toc.className = 'rt-section-toc';
   const tocTitle = doc.createElement('div');
   tocTitle.className = 'rt-section-toc-title';
-  tocTitle.textContent = '📑 目录';
+  tocTitle.textContent = '目录';
   toc.appendChild(tocTitle);
   const tocList = doc.createElement('ul');
   toc.appendChild(tocList);
