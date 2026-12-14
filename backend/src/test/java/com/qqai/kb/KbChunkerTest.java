@@ -35,6 +35,12 @@ class KbChunkerTest {
     }
 
     @Test
+    void pureImagePathYieldsNothing() {
+        assertTrue(KbChunker.split("/images/images/1121567934/2026-12-13/abc.jpg").isEmpty());
+        assertTrue(KbChunker.split("https://example.com/a.png").isEmpty());
+    }
+
+    @Test
     void blankOrPlaceholderOnlyYieldsNothing() {
         assertTrue(KbChunker.split("   ").isEmpty());
         assertTrue(KbChunker.split("[图片已过期] [CQ:image,file=x]").isEmpty());

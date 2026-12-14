@@ -77,6 +77,25 @@ class KbIndexServiceTest {
     }
 
     @Test
+    void mediaMessageIsSkipped() {
+        MessageRepository messageRepository = mock(MessageRepository.class);
+        MessageEmbeddingRepository embeddingRepository = mock(MessageEmbeddingRepository.class);
+        KbEmbeddingClient client = mock(KbEmbeddingClient.class);
+        Message image = new Message();
+        image.setId(9L);
+        image.setMessageType(Message.MessageType.IMAGE);
+        image.setContent("/images/images/g/2026/a.jpg");
+        when(messageRepository.findById(9L)).thenReturn(Optional.of(image));
+
+        KbIndexService service = new KbIndexService(messageRepository, embeddingRepository,
+                client, properties, mock(MessageQueueService.class));
+
+        assertEquals("skipped", service.indexMessage(9L));
+        verify(embeddingRepository).deleteByMessageId(9L);
+        verify(client, never()).embed(anyList());
+    }
+
+    @Test
     void disabledServiceSkipsEverything() {
         properties.setEnabled(false);
         KbIndexService service = new KbIndexService(mock(MessageRepository.class),

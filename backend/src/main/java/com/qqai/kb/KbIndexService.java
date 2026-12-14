@@ -30,6 +30,11 @@ public class KbIndexService {
 
     private static final Logger log = LoggerFactory.getLogger(KbIndexService.class);
 
+    /** 只有这些类型的消息 content 才是可检索文本。 */
+    private static final java.util.Set<Message.MessageType> INDEXABLE_TYPES =
+            java.util.EnumSet.of(Message.MessageType.TEXT, Message.MessageType.AT,
+                    Message.MessageType.REPLY, Message.MessageType.APP);
+
     private final MessageRepository messageRepository;
     private final MessageEmbeddingRepository embeddingRepository;
     private final KbEmbeddingClient embeddingClient;
@@ -66,6 +71,11 @@ public class KbIndexService {
         }
         Message message = messageRepository.findById(messageId).orElse(null);
         if (message == null || message.isDeleted() || message.isRecalled() || message.isArchived()) {
+            embeddingRepository.deleteByMessageId(messageId);
+            return "skipped";
+        }
+        // 只索引有文本语义的消息；图片/视频/语音/文件/合并转发的 content 多为路径或占位符
+        if (message.getMessageType() != null && !INDEXABLE_TYPES.contains(message.getMessageType())) {
             embeddingRepository.deleteByMessageId(messageId);
             return "skipped";
         }
@@ -160,6 +170,9 @@ public class KbIndexService {
         data.put("enabled", properties.isEnabled());
         data.put("model", properties.getEmbedding().getModel());
         data.put("dim", properties.getEmbedding().getDim());
+        if (groupId == null || groupId.isBlank()) {
+            data.put("chunks", embeddingRepository.count());
+        }
         if (groupId != null && !groupId.isBlank()) {
             long eligible = messageRepository.countKbEligible(groupId);
             long pending = messageRepository.countKbPending(groupId);

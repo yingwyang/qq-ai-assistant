@@ -46,6 +46,10 @@ public final class KbChunker {
         String s = content.replaceAll("\\[CQ:[^\\]]+]", " ");
         s = s.replaceAll("\\[图片已过期]|\\[视频已过期]|\\[媒体已过期]|\\[语音转码失败]", " ");
         s = s.replaceAll("\\s+", " ").trim();
+        // 纯图片路径 / 纯链接没有语义，索引了只会污染向量空间
+        if (s.matches("^(/?images?/\\S+|/uploads/\\S+|https?://\\S+)$")) {
+            return "";
+        }
         return s;
     }
 }

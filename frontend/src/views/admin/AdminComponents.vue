@@ -49,6 +49,33 @@
       </div>
     </div>
 
+    <!-- 知识库（RAG）：只读状态；按群补索引用 POST /api/kb/reindex -->
+    <div class="metrics-card">
+      <div class="metrics-head">
+        <h4>知识库（RAG）</h4>
+        <button class="btn-link" :disabled="kbLoading" @click="loadKbStatus">
+          {{ kbLoading ? '刷新中...' : '刷新' }}
+        </button>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric">
+          <span class="metric-label">向量检索</span>
+          <span class="metric-value">{{ kb.enabled ? '已启用' : '已关闭' }}</span>
+          <span class="metric-sub">模式 {{ kb.mode || '—' }} · {{ kb.vector ? '含向量' : '仅关键词' }}</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Embedding 模型</span>
+          <span class="metric-value">{{ kb.model || '—' }}</span>
+          <span class="metric-sub">维度 {{ kb.dim || '—' }}</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">已索引切片</span>
+          <span class="metric-value">{{ kb.chunks ?? 0 }} 片</span>
+          <span class="metric-sub">按群补索引：POST /api/kb/reindex</span>
+        </div>
+      </div>
+    </div>
+
     <div class="component-grid">
       <div v-for="item in components" :key="item.key" class="component-card">
         <div class="component-header">
@@ -260,12 +287,28 @@ export default {
     const pct = (v) => (v === null || v === undefined ? '—' : Number(v).toFixed(1) + '%');
     let metricsTimer = null;
 
+    // RAG 知识库状态：只读总览，详细按群统计走 /api/kb/status?groupId=
+    const kb = ref({});
+    const kbLoading = ref(false);
+    const loadKbStatus = async () => {
+      kbLoading.value = true;
+      try {
+        const res = await adminApi.getKbStatus();
+        kb.value = (res && res.data) || {};
+      } catch (e) {
+        // 知识库未启用或接口异常不影响组件控制
+      } finally {
+        kbLoading.value = false;
+      }
+    };
+
     onMounted(() => {
       loadSummaryConfig();
       loadPersonas();
       loadAdmission();
       loadMetrics();
-      metricsTimer = setInterval(loadMetrics, 30000);
+      loadKbStatus();
+      metricsTimer = setInterval(() => { loadMetrics(); loadKbStatus(); }, 30000);
     });
     onUnmounted(() => {
       if (metricsTimer) clearInterval(metricsTimer);
@@ -302,6 +345,9 @@ export default {
       metrics,
       metricsLoading,
       loadMetrics,
+      kb,
+      kbLoading,
+      loadKbStatus,
       pct,
       personas,
       personaLoading,

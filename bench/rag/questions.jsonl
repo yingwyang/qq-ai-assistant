@@ -1,0 +1,30 @@
+{"id":"q001","group_id":"1121567934","question":"群里提到哪位数学家在数学上很有成就？","gold_message_ids":[61295],"type":"fact"}
+{"id":"q002","group_id":"1121567934","question":"望月新一做过什么被说不道德的事？","gold_message_ids":[61256],"type":"fact"}
+{"id":"q003","group_id":"1121567934","question":"莱文特声称证明了哪个猜想？","gold_message_ids":[61255],"type":"fact"}
+{"id":"q004","group_id":"1121567934","question":"为什么普通投资者没法投资 OpenAI？","gold_message_ids":[61132],"type":"fact"}
+{"id":"q005","group_id":"1121567934","question":"Atiyah 和 Yau 跟哪些数学难题有关？","gold_message_ids":[61299,61293],"type":"multi-hop"}
+{"id":"q006","group_id":"1121567934","question":"那个积分题要用什么特殊函数来化简？","gold_message_ids":[61162],"type":"fact"}
+{"id":"q007","group_id":"1121567934","question":"现在还能构造看起来简单做起来很难的知乎钓鱼题吗？","gold_message_ids":[61154],"type":"decision"}
+{"id":"q008","group_id":"1121567934","question":"为什么没人愿意做丢番图方程？","gold_message_ids":[61217],"type":"decision"}
+{"id":"q009","group_id":"1121567934","question":"望月新一的 abc 工作为什么能引发热议？","gold_message_ids":[61254,61256],"type":"decision"}
+{"id":"q010","group_id":"1121567934","question":"短线投机本质是什么？","gold_message_ids":[61145],"type":"fact"}
+{"id":"q011","group_id":"1121567934","question":"数学通关之后可以考虑研究什么方向？","gold_message_ids":[61107],"type":"decision"}
+{"id":"q012","group_id":"1121567934","question":"同时训练 Sonnet 和 Opus 有什么问题？","gold_message_ids":[61105],"type":"decision"}
+{"id":"q013","group_id":"1121567934","question":"群里怎么比较 oai 和莱文特的路线？","gold_message_ids":[61224,61262],"type":"multi-hop"}
+{"id":"q014","group_id":"1121567934","question":"ANT 打算进入哪个指数？","gold_message_ids":[61152],"type":"fact"}
+{"id":"q015","group_id":"1121567934","question":"核爆幸存的小问题是怎么回事？","gold_message_ids":[61222,61287],"type":"fact"}
+{"id":"q016","group_id":"1121567934","question":"sin(sin(-)) 的积分有什么特点？","gold_message_ids":[61194],"type":"fact"}
+{"id":"q017","group_id":"1121567934","question":"NS 方程、Hopf 问题被拿来讨论什么？","gold_message_ids":[61293],"type":"fact"}
+{"id":"q018","group_id":"1121567934","question":"知乎钓鱼题最重要的是什么？","gold_message_ids":[61191],"type":"decision"}
+{"id":"q019","group_id":"1121567934","question":"“12 个数学问题”是怎么被处理的？","gold_message_ids":[61234],"type":"fact"}
+{"id":"q020","group_id":"1121567934","question":"locally 成立的定理多不多？","gold_message_ids":[61025],"type":"decision"}
+{"id":"q021","group_id":"1121567934","question":"最后看到关于他的新闻是什么？","gold_message_ids":[61020],"type":"fact"}
+{"id":"q022","group_id":"1121567934","question":"发论文怎样才算有贡献？","gold_message_ids":[61262],"type":"decision"}
+{"id":"q023","group_id":"1121567934","question":"A 出的大的应该是哪个模型？","gold_message_ids":[61155],"type":"fact"}
+{"id":"q024","group_id":"1121567934","question":"那个定义可以用什么办法给出？","gold_message_ids":[61071],"type":"fact"}
+{"id":"q025","group_id":"1121567934","question":"群里感叹什么比科幻片还科幻？","gold_message_ids":[61034],"type":"fact"}
+{"id":"q026","group_id":"1121567934","question":"据说有人顺着他的思路做了什么？","gold_message_ids":[61046],"type":"fact"}
+{"id":"q027","group_id":"1121567934","question":"那个 A1 平方加 A2 三次方的公式等于多少？","gold_message_ids":[61298],"type":"fact"}
+{"id":"q028","group_id":"1121567934","question":"带平方运算的题为什么钓鱼钓不到人？","gold_message_ids":[61323],"type":"decision"}
+{"id":"q029","group_id":"1121567934","question":"望月新一的 abc 为什么能炒？","gold_message_ids":[61254],"type":"fact"}
+{"id":"q030","group_id":"1121567934","question":"GPT 新模型对 ANT 股价会有什么影响？","gold_message_ids":[61132],"type":"decision"}
