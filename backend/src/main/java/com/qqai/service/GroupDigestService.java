@@ -105,6 +105,13 @@ public class GroupDigestService {
     @Autowired(required = false)
     private ConfigService configService;
 
+    /** P1：群日报附带历史相关片段（RAG）。 */
+    @Autowired(required = false)
+    private com.qqai.kb.KbSearchService kbSearchService;
+
+    @Autowired(required = false)
+    private com.qqai.kb.KbProperties kbProperties;
+
     // ==================== 对外能力 ====================
 
     /**
@@ -154,12 +161,13 @@ public class GroupDigestService {
         }
 
         String input = buildDigestInput(candidates);
+        java.util.List<com.qqai.kb.KbSnippet> history = historyForDigest(groupId, target, candidates);
         String raw;
         try {
             // 人层：按调用方（触发者）选定的人格挑档案；后台定时任务没有用户 → 用默认
             String personaConfig = astrBotPersonaService == null
                     ? null : astrBotPersonaService.resolveConfigName(personaUserId, false);
-            raw = astrBotService.chat(buildPrompt(groupId, target, input), null, MODEL_TAG, personaConfig);
+            raw = astrBotService.chat(buildPrompt(groupId, target, input, history), null, MODEL_TAG, personaConfig);
         } catch (Exception e) {
             log.warn("群日报调用大模型失败 groupId={}, date={}: {}", groupId, target, e.getMessage());
             throw new BizException(503, "AI 服务暂不可用：" + e.getMessage());
@@ -412,15 +420,84 @@ public class GroupDigestService {
 
     /** 群日报提示词：要求模型只输出 JSON */
     public String buildPrompt(String groupId, LocalDate date, String content) {
-        return "你是一个群聊日报助手。以下是 QQ 群 " + groupId + " 在 " + date + " 的聊天记录：\n\n"
-                + content + "\n\n"
-                + "请阅读以上聊天记录，生成这个群「今日速览」。\n"
-                + "【输出要求】只输出一个 JSON 对象，不要输出任何解释、前后缀或 Markdown 代码块围栏。\n"
-                + "JSON 格式：{\"summary\":\"一句话总览（80 字内）\",\"tags\":[\"标签1\",\"标签2\"],\"sentiment\":\"positive|neutral|negative\"}\n"
-                + "字段说明：\n"
-                + "- summary：一句话概括今天群里主要聊了什么（80 字内）\n"
-                + "- tags：2-5 个主题标签（如：组队、攻略、吐槽）\n"
-                + "- sentiment：整体氛围，只能从 positive（积极）/ neutral（中性）/ negative（消极）中三选一";
+        return buildPrompt(groupId, date, content, java.util.List.of());
+    }
+
+    /** 群日报提示词（P1：可附带更早聊天的历史相关片段，仅作背景，不算今天发生的事）。 */
+    public String buildPrompt(String groupId, LocalDate date, String content,
+                              java.util.List<com.qqai.kb.KbSnippet> history) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("你是一个群聊日报助手。以下是 QQ 群 ").append(groupId)
+                .append(" 在 ").append(date).append(" 的聊天记录：\n\n")
+                .append(content).append("\n\n");
+        if (history != null && !history.isEmpty()) {
+            sb.append("【历史背景片段】（来自更早的聊天，仅用于理解背景，不是今天发生的事；")
+                    .append("不要把其中的内容当成今天的新消息，也不要在标签里照抄）\n");
+            int idx = 1;
+            for (com.qqai.kb.KbSnippet s : history) {
+                sb.append('[').append(idx++).append("] ");
+                if (s.sendTime() != null) {
+                    sb.append(s.sendTime().toLocalDate()).append(' ');
+                }
+                sb.append(s.sender() == null ? "群成员" : s.sender()).append(": ")
+                        .append(truncate(s.content() == null ? "" : s.content(), 200)).append('\n');
+            }
+            sb.append('\n');
+        }
+        sb.append("请阅读以上聊天记录，生成这个群「今日速览」。\n")
+                .append("【输出要求】只输出一个 JSON 对象，不要输出任何解释、前后缀或 Markdown 代码块围栏。\n")
+                .append("JSON 格式：{\"summary\":\"一句话总览（80 字内）\",\"tags\":[\"标签1\",\"标签2\"],\"sentiment\":\"positive|neutral|negative\"}\n")
+                .append("字段说明：\n")
+                .append("- summary：一句话概括今天群里主要聊了什么（80 字内）\n")
+                .append("- tags：2-5 个主题标签（如：组队、攻略、吐槽）\n")
+                .append("- sentiment：整体氛围，只能从 positive（积极）/ neutral（中性）/ negative（消极）中三选一");
+        return sb.toString();
+    }
+
+    /**
+     * P1：用当天标签/消息生成查询，检索该群更早的相关片段（排除当天消息，取前 3 条）。
+     * 检索不可用或未启用时返回空列表，日报退化为原逻辑。
+     */
+    private java.util.List<com.qqai.kb.KbSnippet> historyForDigest(String groupId, LocalDate date,
+                                                                   List<Message> candidates) {
+        if (kbSearchService == null || kbProperties == null || !kbProperties.isEnabled()
+                || !kbProperties.isDigestHistory()) {
+            return java.util.List.of();
+        }
+        try {
+            java.util.Set<Long> todayIds = new java.util.HashSet<>();
+            StringBuilder query = new StringBuilder();
+            int appended = 0;
+            for (Message m : candidates) {
+                if (m == null || m.getId() == null) continue;
+                todayIds.add(m.getId());
+                if (appended < 4 && notBlank(m.getAiTags())) {
+                    query.append(m.getAiTags()).append(' ');
+                    appended++;
+                }
+                if (appended < 8 && notBlank(m.getContent()) && !m.getContent().startsWith("/images/")
+                        && m.getContent().length() >= 8) {
+                    query.append(truncate(m.getContent(), 60)).append(' ');
+                    appended++;
+                }
+                if (appended >= 8) break;
+            }
+            if (query.length() == 0) return java.util.List.of();
+            java.util.List<com.qqai.kb.KbSnippet> hits =
+                    kbSearchService.search(groupId, query.toString(), 10);
+            java.util.List<com.qqai.kb.KbSnippet> selected = hits.stream()
+                    .filter(h -> h.messageId() != null && !todayIds.contains(h.messageId()))
+                    .filter(h -> h.sendTime() == null || h.sendTime().toLocalDate().isBefore(date))
+                    .limit(3)
+                    .toList();
+            if (!selected.isEmpty()) {
+                log.info("群日报附带历史片段 {} 条 groupId={}, date={}", selected.size(), groupId, date);
+            }
+            return selected;
+        } catch (Exception e) {
+            log.debug("日报历史片段检索失败，退化为无历史: {}", e.getMessage());
+            return java.util.List.of();
+        }
     }
 
     // ==================== 解析（模仿 AiSummaryParser 的写法） ====================

@@ -169,6 +169,21 @@ class GroupDigestServiceTest {
     }
 
     @Test
+    @DisplayName("P1：附带历史片段时提示词出现历史背景段，且不改变原 JSON 要求")
+    void shouldIncludeHistorySnippetsInPrompt() {
+        java.util.List<com.qqai.kb.KbSnippet> history = java.util.List.of(
+                new com.qqai.kb.KbSnippet(1L, java.time.LocalDateTime.of(2026, 12, 10, 20, 0),
+                        "张三(QQ 1)", "之前讨论过部署方案", 0.03));
+        String prompt = service.buildPrompt("808521399", java.time.LocalDate.of(2026, 12, 14),
+                "小明: 今天把部署做完了", history);
+
+        assertTrue(prompt.contains("历史背景片段"));
+        assertTrue(prompt.contains("不要把其中的内容当成今天的新消息"));
+        assertTrue(prompt.contains("[1] 2026-12-10 张三(QQ 1): 之前讨论过部署方案"));
+        assertTrue(prompt.contains("\"summary\""));
+    }
+
+    @Test
     @DisplayName("toView 输出前端约定字段；无日报返回 null")
     void shouldBuildViewForFrontend() {
         GroupDigest digest = new GroupDigest();

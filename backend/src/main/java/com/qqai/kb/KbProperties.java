@@ -15,6 +15,12 @@ public class KbProperties {
     /** 总开关：false 时对话链路完全不受影响（不检索、不拼证据块）。 */
     private boolean enabled = true;
 
+    /** 群日报生成时是否附带历史相关片段（P1）。 */
+    private boolean digestHistory = true;
+
+    public boolean isDigestHistory() { return digestHistory; }
+    public void setDigestHistory(boolean digestHistory) { this.digestHistory = digestHistory; }
+
     private final Retrieval retrieval = new Retrieval();
 
     private final Embedding embedding = new Embedding();
