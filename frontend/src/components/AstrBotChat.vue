@@ -565,12 +565,13 @@
             />
             <div v-if="message.citations && message.citations.length" class="kb-citations">
               <span class="kb-citations-label">引用：</span>
-              <span
+              <button
                 v-for="(c, i) in message.citations"
                 :key="c.messageId"
                 class="kb-citation"
                 :title="c.content"
-              >[{{ i + 1 }}] {{ c.sender }}</span>
+                @click="jumpToCitation(c)"
+              >[{{ i + 1 }}] {{ c.sender }}</button>
             </div>
             <!-- AI 回复操作按钮 -->
             <div v-if="!message.isSelf && !message.isSystem" class="message-actions">
@@ -798,6 +799,25 @@ export default {
     const isLoading = ref(false);
     // RAG：是否让本轮回答引用群历史（默认关，避免每次都多一次检索）
     const useKb = ref(false);
+    // RAG 引用点击：滚动到群聊里的原消息并短暂描边；不在当前加载范围则提示
+    const jumpToCitation = (citation) => {
+      if (!citation || !citation.messageId) return;
+      const el = document.getElementById('msg-' + citation.messageId);
+      if (!el) {
+        showToast('该消息不在当前加载范围内，可在群聊中上滑加载更早消息后重试', 'info');
+        return;
+      }
+      const prevOutline = el.style.outline;
+      const prevOffset = el.style.outlineOffset;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.style.transition = 'outline 0.2s';
+      el.style.outline = '2px solid #6366f1';
+      el.style.outlineOffset = '2px';
+      setTimeout(() => {
+        el.style.outline = prevOutline;
+        el.style.outlineOffset = prevOffset;
+      }, 2500);
+    };
     const isOnline = ref(true);
     const botAvatarInput = ref(null);
 
@@ -2508,6 +2528,7 @@ export default {
       botAvatarInput,
       isLoading,
       useKb,
+      jumpToCitation,
       isOnline,
       conversations,
       currentConversationId,
@@ -4939,14 +4960,18 @@ export default {
 .kb-citations-label { color: #94a3b8; }
 .kb-citation {
   padding: 1px 6px;
+  border: none;
   border-radius: 6px;
   background: rgba(99, 102, 241, 0.1);
   color: #4f46e5;
+  font: inherit;
+  cursor: pointer;
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.kb-citation:hover { background: rgba(99, 102, 241, 0.2); }
 .theme-dark .kb-toggle { color: #94a3b8; }
 .theme-dark .kb-citation {
   background: rgba(129, 140, 248, 0.16);
