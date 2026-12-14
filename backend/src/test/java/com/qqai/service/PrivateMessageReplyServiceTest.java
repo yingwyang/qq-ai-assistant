@@ -1,0 +1,62 @@
+package com.qqai.service;
+
+import com.qqai.capability.im.ImGateway;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class PrivateMessageReplyServiceTest {
+
+    private PrivateMessageReplyService service(AstrBotService astrBot, ImGateway gateway) {
+        PrivateMessageReplyService s = new PrivateMessageReplyService();
+        ReflectionTestUtils.setField(s, "astrBotService", astrBot);
+        ReflectionTestUtils.setField(s, "imGateway", gateway);
+        ReflectionTestUtils.setField(s, "enabled", true);
+        ReflectionTestUtils.setField(s, "maxReplyChars", 50);
+        return s;
+    }
+
+    @Test
+    void sendsPrivateReplyWhenModelReturnsText() throws Exception {
+        AstrBotService astrBot = mock(AstrBotService.class);
+        ImGateway gateway = mock(ImGateway.class);
+        when(astrBot.chat(anyString(), org.mockito.ArgumentMatchers.isNull(), anyString()))
+                .thenReturn("好的，收到。");
+        when(gateway.sendPrivateMessage("10001", "好的，收到。")).thenReturn(true);
+
+        service(astrBot, gateway).replyAsync("10001", "private_10001", "在吗");
+
+        verify(gateway).sendPrivateMessage("10001", "好的，收到。");
+    }
+
+    @Test
+    void blankMessageDoesNotCallModelOrSend() {
+        AstrBotService astrBot = mock(AstrBotService.class);
+        ImGateway gateway = mock(ImGateway.class);
+
+        service(astrBot, gateway).replyAsync("10001", "private_10001", "   ");
+
+        verify(gateway, never()).sendPrivateMessage(anyString(), anyString());
+    }
+
+    @Test
+    void stripsToolCallJsonAndTruncates() {
+        String cleaned = PrivateMessageReplyService.cleanReply(
+                "{\"id\":\"call_1\",\"name\":\"send_message_to_user\"} 你好呀");
+        assertFalse(cleaned.contains("send_message_to_user"));
+        assertTrue(cleaned.contains("你好呀"));
+
+        PrivateMessageReplyService s = service(mock(AstrBotService.class), mock(ImGateway.class));
+        String longText = "字".repeat(80);
+        assertEquals(50, s.truncateReply(longText).length());
+        assertEquals("短句", s.truncateReply("短句"));
+    }
+}

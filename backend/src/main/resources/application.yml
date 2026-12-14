@@ -266,6 +266,12 @@ kb:
     max-terms: ${KB_MAX_TERMS:5}
     min-score: ${KB_MIN_SCORE:0.8}
 
+# QQ 私聊 AI 自动回复：对方发来私聊文本后异步调用 AstrBot 并回发
+qqai:
+  private-ai:
+    enabled: ${QQAI_PRIVATE_AI_ENABLED:true}
+    max-reply-chars: ${QQAI_PRIVATE_AI_MAX_REPLY_CHARS:1500}
+
 # JWT配置
 jwt:
   secret: ${JWT_SECRET:}

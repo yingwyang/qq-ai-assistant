@@ -68,6 +68,10 @@ public class RootWebhookController {
     @Autowired
     private com.qqai.service.MessageReactionService reactionService;
 
+    /** QQ 私聊 AI 自动回复（个人私信） */
+    @Autowired
+    private com.qqai.service.PrivateMessageReplyService privateMessageReplyService;
+
     /**
      * 处理 notice 事件。目前只接 `group_recall`（撤回）。
      * 官方机器人没有撤回事件，走不到这里；NapCat / SnowLuma 共用 OneBot 形状。
@@ -371,6 +375,14 @@ public class RootWebhookController {
             messageService.saveMessage(m);
         } catch (DataIntegrityViolationException e) {
             return;
+        }
+        // 对方发来的私聊文本 → 异步生成 AI 回复（自己发送的回传消息不触发，避免自问自答）
+        if (!isSelf && msgType == Message.MessageType.TEXT && !content.isBlank()) {
+            try {
+                privateMessageReplyService.replyAsync(peer, gid, content);
+            } catch (Exception e) {
+                log.debug("投递私聊 AI 回复失败: {}", e.getMessage());
+            }
         }
         try {
             groupService.saveGroupInfo(selfQq, gid, nickname);
