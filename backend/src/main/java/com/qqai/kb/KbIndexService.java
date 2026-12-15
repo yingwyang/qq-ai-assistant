@@ -9,6 +9,7 @@ import com.qqai.repository.MessageRepository;
 import com.qqai.service.MessageQueueService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +43,10 @@ public class KbIndexService {
     private final MessageQueueService messageQueueService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    /** 向量缓存；索引写入/删除后失效，避免检索用到旧向量。 */
+    @Autowired(required = false)
+    private KbVectorCache vectorCache;
+
     public KbIndexService(MessageRepository messageRepository,
                           MessageEmbeddingRepository embeddingRepository,
                           KbEmbeddingClient embeddingClient,
@@ -72,16 +77,19 @@ public class KbIndexService {
         Message message = messageRepository.findById(messageId).orElse(null);
         if (message == null || message.isDeleted() || message.isRecalled() || message.isArchived()) {
             embeddingRepository.deleteByMessageId(messageId);
+            invalidateAll();
             return "skipped";
         }
         // 只索引有文本语义的消息；图片/视频/语音/文件/合并转发的 content 多为路径或占位符
         if (message.getMessageType() != null && !INDEXABLE_TYPES.contains(message.getMessageType())) {
             embeddingRepository.deleteByMessageId(messageId);
+            invalidate(message.getGroupId());
             return "skipped";
         }
         List<String> chunks = KbChunker.split(message.getContent());
         if (chunks.isEmpty()) {
             embeddingRepository.deleteByMessageId(messageId);
+            invalidate(message.getGroupId());
             return "skipped";
         }
         List<String> hashes = chunks.stream().map(KbIndexService::sha256).toList();
@@ -123,7 +131,20 @@ public class KbIndexService {
             rows.add(row);
         }
         embeddingRepository.saveAll(rows);
+        invalidate(message.getGroupId());
         return "indexed:" + rows.size();
+    }
+
+    private void invalidate(String groupId) {
+        if (vectorCache != null) {
+            vectorCache.invalidate(groupId);
+        }
+    }
+
+    private void invalidateAll() {
+        if (vectorCache != null) {
+            vectorCache.invalidateAll();
+        }
     }
 
     @Transactional
@@ -131,6 +152,7 @@ public class KbIndexService {
         if (messageId == null) return;
         try {
             embeddingRepository.deleteByMessageId(messageId);
+            invalidateAll();
         } catch (Exception e) {
             log.warn("删除消息向量失败 messageId={}: {}", messageId, e.getMessage());
         }
@@ -141,6 +163,7 @@ public class KbIndexService {
         if (groupId == null || groupId.isBlank()) return;
         try {
             embeddingRepository.deleteByGroupId(groupId);
+            invalidate(groupId);
         } catch (Exception e) {
             log.warn("删除群向量失败 groupId={}: {}", groupId, e.getMessage());
         }

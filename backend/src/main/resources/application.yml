@@ -272,6 +272,9 @@ kb:
     recall-k: ${KB_RECALL_K:20}
     max-terms: ${KB_MAX_TERMS:5}
     min-score: ${KB_MIN_SCORE:0.8}
+    vector-cache-enabled: ${KB_VECTOR_CACHE_ENABLED:true}
+    vector-cache-ttl-seconds: ${KB_VECTOR_CACHE_TTL_SECONDS:300}
+    vector-cache-max-groups: ${KB_VECTOR_CACHE_MAX_GROUPS:2}
 
 # QQ 私聊 AI 自动回复的回复长度上限（开关与白黑名单在 ai.reply.* / 后台「AI 回复」页）
 qqai:

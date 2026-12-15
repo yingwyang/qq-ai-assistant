@@ -7,6 +7,7 @@ import com.qqai.repository.MessageRepository;
 import com.qqai.service.MessageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -36,16 +37,28 @@ public class KbSearchService {
     private final KbEmbeddingClient embeddingClient;
     private final MessageEmbeddingRepository embeddingRepository;
     private final MessageRepository messageRepository;
+    private final KbVectorCache vectorCache;
 
+    /** 兼容旧测试的构造器：不启用向量缓存。 */
     public KbSearchService(MessageService messageService, KbProperties properties,
                            KbEmbeddingClient embeddingClient,
                            MessageEmbeddingRepository embeddingRepository,
                            MessageRepository messageRepository) {
+        this(messageService, properties, embeddingClient, embeddingRepository, messageRepository, null);
+    }
+
+    @Autowired
+    public KbSearchService(MessageService messageService, KbProperties properties,
+                           KbEmbeddingClient embeddingClient,
+                           MessageEmbeddingRepository embeddingRepository,
+                           MessageRepository messageRepository,
+                           KbVectorCache vectorCache) {
         this.messageService = messageService;
         this.properties = properties;
         this.embeddingClient = embeddingClient;
         this.embeddingRepository = embeddingRepository;
         this.messageRepository = messageRepository;
+        this.vectorCache = vectorCache;
     }
 
     public boolean isEnabled() {
@@ -153,15 +166,17 @@ public class KbSearchService {
     private List<VectorHit> vectorCandidates(String groupId, String query) {
         try {
             float[] queryVector = embeddingClient.embedOne(query);
-            List<MessageEmbedding> rows = embeddingRepository.findByGroupId(groupId);
+            List<KbVectorCache.CachedVector> rows = vectorCache != null
+                    ? vectorCache.get(groupId, () -> loadVectorRows(groupId))
+                    : loadVectorRows(groupId);
             if (rows == null || rows.isEmpty()) return List.of();
             List<VectorHit> hits = new ArrayList<>();
-            for (MessageEmbedding row : rows) {
-                float[] vector = parseVector(row.getVector());
+            for (KbVectorCache.CachedVector row : rows) {
+                float[] vector = row.vector();
                 if (vector.length == 0 || vector.length != queryVector.length) continue;
                 double score = cosine(queryVector, vector);
                 if (score >= VECTOR_MIN_SCORE) {
-                    hits.add(new VectorHit(row.getMessageId(), row.getChunkText(), score));
+                    hits.add(new VectorHit(row.messageId(), row.chunkText(), score));
                 }
             }
             hits.sort(Comparator.comparingDouble(VectorHit::score).reversed());
@@ -171,6 +186,19 @@ public class KbSearchService {
             log.debug("向量检索不可用，降级关键词: {}", e.getMessage());
             return List.of();
         }
+    }
+
+    /** 从库里读出某群的全部向量并解析成 float[]（缓存未命中时调用）。 */
+    private List<KbVectorCache.CachedVector> loadVectorRows(String groupId) {
+        List<MessageEmbedding> rows = embeddingRepository.findByGroupId(groupId);
+        if (rows == null || rows.isEmpty()) return List.of();
+        List<KbVectorCache.CachedVector> out = new ArrayList<>(rows.size());
+        for (MessageEmbedding row : rows) {
+            float[] vector = parseVector(row.getVector());
+            if (vector.length == 0) continue;
+            out.add(new KbVectorCache.CachedVector(row.getMessageId(), row.getChunkText(), vector));
+        }
+        return out;
     }
 
     private float[] parseVector(String json) {

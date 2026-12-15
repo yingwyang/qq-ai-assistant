@@ -71,6 +71,12 @@ public class KbProperties {
         private int maxTerms = 5;
         /** 低于该分数的候选不注入。 */
         private double minScore = 0.8;
+        /** 是否启用按群的向量解析缓存。 */
+        private boolean vectorCacheEnabled = true;
+        /** 向量缓存 TTL（秒）。 */
+        private int vectorCacheTtlSeconds = 300;
+        /** 最多缓存多少个群的向量（LRU）。 */
+        private int vectorCacheMaxGroups = 2;
 
         public int getFinalK() { return finalK; }
         public void setFinalK(int finalK) { this.finalK = finalK; }
@@ -86,5 +92,11 @@ public class KbProperties {
         public void setMaxTerms(int maxTerms) { this.maxTerms = maxTerms; }
         public double getMinScore() { return minScore; }
         public void setMinScore(double minScore) { this.minScore = minScore; }
+        public boolean isVectorCacheEnabled() { return vectorCacheEnabled; }
+        public void setVectorCacheEnabled(boolean vectorCacheEnabled) { this.vectorCacheEnabled = vectorCacheEnabled; }
+        public int getVectorCacheTtlSeconds() { return vectorCacheTtlSeconds; }
+        public void setVectorCacheTtlSeconds(int vectorCacheTtlSeconds) { this.vectorCacheTtlSeconds = vectorCacheTtlSeconds; }
+        public int getVectorCacheMaxGroups() { return vectorCacheMaxGroups; }
+        public void setVectorCacheMaxGroups(int vectorCacheMaxGroups) { this.vectorCacheMaxGroups = vectorCacheMaxGroups; }
     }
 }

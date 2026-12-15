@@ -369,6 +369,14 @@ python bench/rag/eval_answer.py --ids q009,q043,q063,q068 --modes none,full,rag 
 - 延迟：r20 与 r200 单轮 100 次均值 3671 vs 3640 ms（无显著差异）；绝对延迟从 1711 ms 升到约 4 s 是语料翻倍后向量全量余弦导致（见 5.4 注）。
 - 产物：`100-keyword-r*.csv`、`100-hybrid-r*.csv`、`latency-r*.csv` 及对应 summary。
 
+## 11.12 向量缓存（2026-12-15）
+
+- 问题：每次检索都全量 `findByGroupId` 读 2.43 万条向量并解析 JSON，P50 3.65 s / P95 4.16 s。
+- 方案：`KbVectorCache` 按群缓存解析后的 `float[]`（LRU，默认最多 2 群；TTL 300 s）；`KbIndexService` 在写入/删除向量后主动失效；可用 `KB_VECTOR_CACHE_ENABLED`、`KB_VECTOR_CACHE_TTL_SECONDS`、`KB_VECTOR_CACHE_MAX_GROUPS` 调整。
+- 结果（同语料、300 次）：P50 187.56 ms、P95 499.59 ms、均值 251.20 ms（P95 下降约 88%）；100 题混合检索保持 Recall@5 0.940 / MRR@5 0.861。
+- 产物：`latency-with-cache.csv`、`100-hybrid-with-cache.csv`、`summary-100-hybrid-with-cache.json`；单测 `KbVectorCacheTest`（4）+ `KbSearchServiceTest` 缓存用例（1）。
+- 限制：进程内缓存，多实例/多群各自一份；2.43 万条/群约 50 MB；更大规模仍需 ANN。
+
 ## 12. 提交前检查清单
 
 - [ ] `kb.enabled=false` 全量测试通过，行为无变化

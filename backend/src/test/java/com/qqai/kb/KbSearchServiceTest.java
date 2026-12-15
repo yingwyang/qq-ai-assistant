@@ -63,4 +63,28 @@ class KbSearchServiceTest {
         message.setUserQq("10001");
         return message;
     }
+
+    @Test
+    void vectorPathUsesCacheInsteadOfReloadingRows() {
+        KbVectorCache cache = mock(KbVectorCache.class);
+        when(cache.get(eq("123"), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(new KbVectorCache.CachedVector(1L, "缓存切片", new float[]{1f, 0f})));
+        KbEmbeddingClient client = mock(KbEmbeddingClient.class);
+        when(client.embedOne("部署")).thenReturn(new float[]{1f, 0f});
+        com.qqai.repository.MessageEmbeddingRepository embeddingRepository =
+                mock(com.qqai.repository.MessageEmbeddingRepository.class);
+        com.qqai.repository.MessageRepository messageRepository =
+                mock(com.qqai.repository.MessageRepository.class);
+        Message m = message(1L, "部署方案", LocalDateTime.now());
+        when(messageRepository.findAllById(org.mockito.ArgumentMatchers.anyList())).thenReturn(List.of(m));
+
+        KbSearchService service = new KbSearchService(mock(MessageService.class), properties,
+                client, embeddingRepository, messageRepository, cache);
+        List<KbSnippet> snippets = service.search("123", "部署", 5);
+
+        assertTrue(snippets.stream().anyMatch(s -> "缓存切片".equals(s.content())),
+                "应使用缓存里的向量与切片文本");
+        org.mockito.Mockito.verify(embeddingRepository, org.mockito.Mockito.never())
+                .findByGroupId(org.mockito.ArgumentMatchers.anyString());
+    }
 }
