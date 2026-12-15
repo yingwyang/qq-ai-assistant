@@ -46,6 +46,14 @@ app:
 - Redis 不可用/关闭时回退进程内计数（单实例语义与旧实现一致）；指标 `qqai.redis.command{component="official-seq",op="incr"}`、`qqai.redis.fallback{component="official-seq"}`。
 - 测试：`OfficialReplySequencerTest` 8 个（原 4 个本地语义 + Redis 递增/超限/故障回退/空 source 跳过 Redis）；相关 `OfficialImAdapterTest` 3、`OfficialTtsServiceTest` 4 均通过。
 
+### 3.2 前端 WebSocket 广播（WebSocketBroadcastRelay）
+
+- 问题：原 RabbitMQ `broadcast.queue` 是单个共享队列，多实例下每条广播只会被其中一个实例消费，其他实例上的浏览器收不到推送。
+- 方案：启用 Redis 时 `MessageBroadcastService` 先调用 `WebSocketBroadcastRelay.tryPublish`：把 `{origin, groupId, payload}` 发到频道 `qqai:ws:broadcast`，并直接在本机 `broadcastToGroup` 投递一次（不依赖本机订阅回环）；订阅端收到后忽略同 origin，其他 origin 在本机投递，每条广播在本机恰好投递一次。
+- 订阅生命周期：不随 Spring 上下文自动启动（否则 Redis 离线时 `start()` 抛异常会拖垮应用）；应用就绪后惰性启动，失败每 15 秒重试，成功后由 `RedisMessageListenerContainer` 自身负责断线重连。
+- 回退：`app.redis.enabled=false` 或发布异常时 `tryPublish` 返回 false，继续走 RabbitMQ 旧路径。
+- 验证：`WebSocketBroadcastRelayTest` 5 个（发布信封+本机单次投递、发布异常不本机投递且返回 false、他实例消息投递、同 origin 忽略、禁用不发布）；实测（2026-12-15）：Redis 在线启动后 `PUBSUB NUMSUB qqai:ws:broadcast` = 1；停 Redis 后启动后端健康检查 200（不阻塞），启动 Redis 5 秒内订阅自动建立；运行中重启 Redis 5 秒内自动重订阅。
+
 ## 4. 验证记录
 
 单元测试（测试 profile `app.redis.enabled=false`，不依赖本机 Redis）：
@@ -75,6 +83,6 @@ app:
 
 ## 7. 尚未外置（后续阶段）
 
-- WebSocket 会话/连接表、TTS 串行队列与角色池、插件运行状态、事件去重表、部分 Caffeine 缓存。
+- WebSocket 连接表仍留在各实例（浏览器连接本身是本地会话；消息推送已通过 Redis Pub/Sub 跨实例）、TTS 串行队列与角色池、插件运行状态、事件去重表、部分 Caffeine 缓存。
 - 本机 Redis 无口令仅监听回环；部署到其他主机前需加 `requirepass` 并配置 `REDIS_PASSWORD`。
 - 多实例强一致依赖 Redis 可用；Redis 故障期间回退为单实例语义。

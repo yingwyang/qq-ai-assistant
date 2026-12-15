@@ -82,9 +82,9 @@
 - 剩余风险：Flyway 9.22.3 对 MySQL 9.5 会打「版本未测试」警告（实际 baseline/migrate/validate 均通过）；大表在线变更仍需 gh-ost/pt-osc；初始数据（积分规则等）尚未收敛成迁移脚本。
 
 ### 7. 关键状态仍有部分在单进程内存
-- 已外置到 Redis：JWT 黑名单、限流计数、官方 `msg_seq`（Redis 故障时回退进程内，退化为单实例语义）。
-- 仍在进程内：WS 会话表（`FrontendMessageWebSocketHandler`）、组件状态（`target/test-components-state.json` / `ComponentStateStore`）、部分缓存与插件状态。
-- 影响：重启丢状态；无法水平扩展；官方多实例在 Redis 故障期间可能重复 seq 触发 40054005。
+- 已外置到 Redis：JWT 黑名单、限流计数、官方 `msg_seq`、前端消息广播（Pub/Sub 跨实例；发布失败/关闭时回退 RabbitMQ）。
+- 仍在进程内：WS 连接表（`FrontendMessageWebSocketHandler`，连接本身属于本实例，跨实例推送已支持）、组件状态（`target/test-components-state.json` / `ComponentStateStore`）、部分缓存与插件状态。
+- 影响：重启会断开 WS 连接并丢本地状态；无法水平扩展**入站连接**；Redis 故障期间前端广播回退 RabbitMQ 单共享队列（其他实例可能收不到），官方多实例可能重复 seq 触发 40054005。
 - 缓解：继续用 Redis/DB 承载会话与计数；组件状态入库。
 
 ### 8. 官方网关 session resume（已实现，受官方 5 分钟窗口限制）
