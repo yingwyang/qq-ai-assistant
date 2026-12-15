@@ -60,7 +60,7 @@
 - **Spring Security + JWT** — 登录鉴权
 - **Spring Data JPA (Hibernate)** — 数据持久化
 - **MySQL 8.0+** — 主数据库
-- **RabbitMQ 3.12+** — 消息队列（异步媒体下载 / AI 分析 / 消息广播）
+- **RabbitMQ 3.12+** — 消息队列（异步媒体下载 / AI 分析；WebSocket 广播在 Redis 不可用时回退到 RabbitMQ）
 - **FFmpeg** — 语音格式转换（AMR → MP3）
 - **WebSocket** — 实时消息推送
 - **Maven** — 项目构建
@@ -81,7 +81,8 @@
 
 - **AstrBot** — AI 聊天与消息总结
 - **NapCat** — QQ 消息监听与 OneBot 协议实现
-- **RabbitMQ** — 消息队列（Webhook 异步化 / 媒体下载 / AI 分析 / 广播解耦）
+- **RabbitMQ** — 消息队列（Webhook 异步化 / 媒体下载 / AI 分析；WebSocket 广播回退路径）
+- **Redis 7+**（默认启用）— 限流计数 / JWT 登出黑名单 / 官方 msg_seq / WebSocket 广播 Pub/Sub；故障时回退内存或 RabbitMQ
 - **GPT-SoVITS** — 语音合成（可选）
 - **FFmpeg** — 音视频处理
 
@@ -94,7 +95,9 @@
 | `qqai.media` | Direct | `media.download.queue` | 5 | MediaDownloadConsumer | `media.download.dlq` | 图片/视频异步下载 |
 | `qqai.voice` | Direct | `voice.transcode.queue` | 2 | VoiceTranscodeConsumer | `voice.transcode.dlq` | 语音 SILK→MP3 转码 |
 | `qqai.ai` | Direct | `ai.analysis.queue` | 3 | AiAnalysisConsumer | `ai.analysis.dlq` | AstrBot AI 摘要生成（**2026-09-16 起仅由手动触发**：管理员 `POST /api/messages/process`；消息入库不再自动投递） |
-| `qqai.broadcast` | Fanout | `broadcast.queue` | 3 | BroadcastConsumer | — | WebSocket 消息广播 |
+| `qqai.broadcast` | Fanout | `broadcast.queue` | 3 | BroadcastConsumer | — | WebSocket 消息广播（Redis 未启用或发布失败时的回退路径） |
+
+> 前端 WebSocket 广播默认先走 Redis Pub/Sub（频道 `qqai:ws:broadcast`，跨实例）；Redis 关闭或发布失败时才回退 `qqai.broadcast`。详见 `doc/REDIS-STATE.md` 3.2。
 
 **重试策略**：所有业务消费者使用 RetryTemplate（3 次指数退避 1s→2s→4s），耗尽后 `RejectAndDontRequeueRecoverer` 触发死信路由到 DLQ。DLQ 消费者做兜底处理（回填失败占位符或日志告警）。
 
@@ -503,7 +506,7 @@ finalCost = ceil(rawCost × modelRate × overtaxRate × tierDiscount × tieredDi
 
 ### 步骤二：部署 RabbitMQ 消息队列
 
-RabbitMQ 用于异步处理媒体下载、语音转码、AI 分析和消息广播，是后端启动的必要依赖。
+RabbitMQ 用于异步处理媒体下载、语音转码、AI 分析和消息广播回退，是后端启动的必要依赖。
 
 **方式一：Docker 部署（推荐）**
 

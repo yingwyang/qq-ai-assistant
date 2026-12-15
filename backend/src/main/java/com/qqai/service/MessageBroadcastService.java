@@ -46,6 +46,19 @@ public class MessageBroadcastService {
         broadcast(message.getGroupId(), "message_update", message);
     }
 
+    /** Redis 中继异常也不能阻断广播：返回 false 后由调用方回退 RabbitMQ。 */
+    private boolean tryRedisBroadcast(String groupId, String json) {
+        if (webSocketBroadcastRelay == null) {
+            return false;
+        }
+        try {
+            return webSocketBroadcastRelay.tryPublish(groupId, json);
+        } catch (Exception e) {
+            log.warn("Redis WebSocket 广播异常，回退 RabbitMQ: {}", e.getMessage());
+            return false;
+        }
+    }
+
     private void broadcast(String groupId, String type, Message message) {
         if (groupId == null || groupId.isEmpty()) {
             return;
@@ -58,7 +71,7 @@ public class MessageBroadcastService {
             String json = objectMapper.writeValueAsString(payload);
 
             // Redis 启用且发布成功时走 Pub/Sub（跨实例）；否则回退 RabbitMQ Fanout 旧路径
-            if (webSocketBroadcastRelay != null && webSocketBroadcastRelay.tryPublish(groupId, json)) {
+            if (tryRedisBroadcast(groupId, json)) {
                 return;
             }
             messageQueueService.sendBroadcast(new BroadcastPayload(groupId, json));

@@ -412,7 +412,7 @@ qq-web/
 
 **[MediaDurationBackfill.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/MediaDurationBackfill.java)** - 历史音视频时长回填定时任务（启动 45s 后首跑，之后每 6 小时；按批 200 条扫 `media_duration IS NULL` 的 VOICE/VIDEO/AUDIO，单条失败不中断）
 
-**[MessageBroadcastService.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/MessageBroadcastService.java)** - WebSocket 消息广播
+**[MessageBroadcastService.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/MessageBroadcastService.java)** - WebSocket 消息广播（Redis Pub/Sub 优先、跨实例；Redis 关闭/失败回退 RabbitMQ Fanout；`WebSocketBroadcastRelay` 负责信封与订阅投递）
 
 **[GroupPinService.java](file:///d:/ai/Documents/qq-web/qq-ai-assistant/backend/src/main/java/com/qqai/service/GroupPinService.java)** - 群聊置顶（按「用户 + 群 + ownerQq」持久化到 `group_pins`；重复置顶保留原 `pinned_at` 保持顺序稳定；官方群 ownerQq 存 AppID）
 

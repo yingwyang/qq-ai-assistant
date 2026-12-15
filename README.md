@@ -2,7 +2,7 @@
 
 QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
 
-> **当前状态（2026-12-13）**：后端全量测试 **581 项**全绿；新增看门狗自愈（三服务掉线自动拉起、无窗口）、Prometheus 指标与 traceId 链路追踪。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、群聊置顶、侧栏宽度可调、音视频时长、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
+> **当前状态（2026-12-15）**：后端全量测试 **653 项**全绿；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；管理后台 15 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、群聊置顶、侧栏宽度可调、音视频时长、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
 > 已知短板与演进建议见 [doc/LIMITATIONS.md](doc/LIMITATIONS.md)；答辩/技术细节阅读路径见 [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md)。
 
 ## 技术栈
@@ -13,6 +13,7 @@ QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot
 | 后端 | Spring Boot 3.2.0 · Java 21（编译目标 17） · Spring Data JPA |
 | 数据库 | MySQL 8.0 · H2 (开发) |
 | 消息队列 | RabbitMQ 3.12 |
+| Redis | Redis 7+（默认启用：限流 / JWT 黑名单 / msg_seq / WebSocket 广播；故障回退内存或 RabbitMQ） |
 | 对象存储 | MinIO |
 | 安全 | JWT（HttpOnly Cookie 承载） + Spring Security 权限矩阵 |
 | 可观测性 | Micrometer + Prometheus（`/actuator/prometheus`） · traceId 透传（`X-Trace-Id`） · 业务指标 `qqai.inbound` / `qqai.ai.chat` / `qqai.reply.send` / `qqai.tts.*` |
@@ -96,6 +97,7 @@ qq-ai-assistant/
 | npm | 9+ | 包管理器 |
 | MySQL | 8.0+ | 主数据库 |
 | RabbitMQ | 3.12+ | 消息队列 |
+| Redis | 7+ | 共享状态（默认启用；不可用时自动回退内存/RabbitMQ） |
 | MinIO | 最新版 | 对象存储（可选） |
 | Maven | 3.8+ | 后端构建工具 |
 | Git | 2.x | 版本控制 |
@@ -137,7 +139,7 @@ cp .env.example backend/.env
 | `ASTRBOT_TOKEN` | 调用 AstrBot API 的令牌（在 AstrBot 后台创建） |
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | MinIO 凭据（使用 MinIO 时必填） |
 
-常用可选变量：`RABBITMQ_PASSWORD`、`ADMIN_INIT_PASSWORD`（初始管理员密码）、`CORS_ALLOWED_ORIGINS`、`ASTRBOT_SUMMARY_MODEL`、`FILE_DOWNLOAD_MAX_VIDEO_MB`、`JWT_REMEMBER_ME_EXPIRATION`（勾选"记住我"后的登录有效期，默认 2592000000 = 30 天）。
+常用可选变量：`RABBITMQ_PASSWORD`、`ADMIN_INIT_PASSWORD`（初始管理员密码）、`CORS_ALLOWED_ORIGINS`、`ASTRBOT_SUMMARY_MODEL`、`FILE_DOWNLOAD_MAX_VIDEO_MB`、`JWT_REMEMBER_ME_EXPIRATION`（勾选"记住我"后的登录有效期，默认 2592000000 = 30 天）、`REDIS_ENABLED`（默认 true）、`REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD`、`REGISTRATION_REQUIRE_INVITE`（默认 false，开启后注册必须填写邀请码）。
 
 > **图片识别（AI 摘要 / AI 分析要看图）还依赖 AstrBot 侧的两个配置**：一个主模型支持图片的配置档案（默认名 `vision`）和一个"不挂工具"的档案（默认名 `vision-task`，人格 `tools=[]`）。
 > 缺了它们，图片消息的摘要会退化成「内容未知」、分析里只剩 `[图片]`。一键补齐（幂等）：

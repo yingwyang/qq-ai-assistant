@@ -394,8 +394,8 @@ export default {
 .btn-start:not(:disabled):hover { background: #2980b9; }
 .btn-stop:not(:disabled) { background: #e74c3c; color: #fff; }
 .btn-stop:not(:disabled):hover { background: #c0392b; }
-.btn-restart:not(:disabled) { background: #e67e22; color: #fff; }
-.btn-restart:not(:disabled):hover { background: #ca6f1e; }
+.btn-restart:not(:disabled) { background: #b35c00; color: #fff; }
+.btn-restart:not(:disabled):hover { background: #8f4a00; }
 button:disabled { background: #ddd; color: var(--text-muted, #999); cursor: not-allowed; }
 .theme-dark button:disabled { background: rgba(255, 255, 255, 0.12); color: var(--text-muted, #8c8c8c); }
 .component-error { margin: 0 0 10px 0; font-size: 12px; color: #e74c3c; line-height: 1.5; word-break: break-all; }

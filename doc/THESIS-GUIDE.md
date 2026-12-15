@@ -47,7 +47,7 @@ QQ 客户端
                                           ▼
                         MessageParser/Normalizer → MessageService
                                           ▼
-                     MySQL(messages/chat_groups) + RabbitMQ(媒体/广播)
+                     MySQL(messages/chat_groups) + Redis(限流/黑名单/广播) + RabbitMQ(媒体/分析/广播回退)
                                           ▼
         ┌─────────────── 前端 WebSocket 广播 ───────────────┐
         ▼                                                  ▼
