@@ -81,10 +81,11 @@
 - 已验证：全新库 31 表建表成功、已有库基线化不重复执行、生产库健康检查 200 且行数不变、生产库与基线 415 列逐列一致、后端全量测试通过。
 - 剩余风险：Flyway 9.22.3 对 MySQL 9.5 会打「版本未测试」警告（实际 baseline/migrate/validate 均通过）；大表在线变更仍需 gh-ost/pt-osc；初始数据（积分规则等）尚未收敛成迁移脚本。
 
-### 7. 关键状态都在单进程内存
-- 清单：WS 会话表（`FrontendMessageWebSocketHandler`）、官方 `msg_seq`（`OfficialReplySequencer`）、组件状态（`target/test-components-state.json` / `ComponentStateStore`）、JWT 黑名单、限流计数。
-- 影响：重启丢状态；无法水平扩展；官方多实例会重复 seq 触发 40054005。
-- 缓解：Redis/DB 承载会话与计数；组件状态入库。
+### 7. 关键状态仍有部分在单进程内存
+- 已外置到 Redis：JWT 黑名单、限流计数、官方 `msg_seq`（Redis 故障时回退进程内，退化为单实例语义）。
+- 仍在进程内：WS 会话表（`FrontendMessageWebSocketHandler`）、组件状态（`target/test-components-state.json` / `ComponentStateStore`）、部分缓存与插件状态。
+- 影响：重启丢状态；无法水平扩展；官方多实例在 Redis 故障期间可能重复 seq 触发 40054005。
+- 缓解：继续用 Redis/DB 承载会话与计数；组件状态入库。
 
 ### 8. 官方网关 session resume（已实现，受官方 5 分钟窗口限制）
 - 现状：保存 `session_id + lastSeq`，HELLO 后优先 op=6 Resume，6 秒无响应回退 Identify；op=9 清空 session。

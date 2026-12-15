@@ -33,7 +33,7 @@
 
 **限制**
 
-- 单 active 机器人、单 WebSocket；`msg_seq` 计数在进程内（多实例需 Redis/DB）
+- 单 active 机器人、单 WebSocket；`msg_seq` 计数默认 Redis 共享（`qqai:official:seq:*`，故障回退进程内）
 - 无 session resume，断线期间事件丢失
 - 网页发图片/文件到官方群未实现（`OfficialImAdapter` 拒绝 image/file 段）
 - 群名不随机器人改名自动更新，使用 `previous_bot_name` 旧名替换

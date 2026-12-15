@@ -39,6 +39,13 @@ app:
 - 持久化兜底：DB 仍是事实来源；`@PostConstruct` 与每小时 `purgeExpired` 会把未过期条目同步回本地与 Redis（Redis 独立重启丢 key 时最多一小时内自愈）。
 - 回退：Redis 关闭/故障时退化为原有的“本地缓存 + DB 启动恢复”，单实例行为不变，多实例不保证实时一致。
 
+### 3.1 官方被动回复 msg_seq（OfficialReplySequencer）
+
+- key：`qqai:official:seq:<groupOpenid>:<sourceMessageId>`；Lua 原子 `INCR` + `EXPIRE 3600`（每次取号刷新 1 小时过期，对齐旧实现“1 小时未使用可清理”）。
+- 同一 source message 从 1 递增，最多 5 次，第 6 次抛 `BizException(429)`；`sourceMessageId` 为空时返回 1 且不访问 Redis（主动消息不参与去重）。
+- Redis 不可用/关闭时回退进程内计数（单实例语义与旧实现一致）；指标 `qqai.redis.command{component="official-seq",op="incr"}`、`qqai.redis.fallback{component="official-seq"}`。
+- 测试：`OfficialReplySequencerTest` 8 个（原 4 个本地语义 + Redis 递增/超限/故障回退/空 source 跳过 Redis）；相关 `OfficialImAdapterTest` 3、`OfficialTtsServiceTest` 4 均通过。
+
 ## 4. 验证记录
 
 单元测试（测试 profile `app.redis.enabled=false`，不依赖本机 Redis）：
@@ -68,6 +75,6 @@ app:
 
 ## 7. 尚未外置（后续阶段）
 
-- WebSocket 会话/连接表、`msg_seq` 计数、TTS 串行队列与角色池、插件运行状态、事件去重表、部分 Caffeine 缓存。
+- WebSocket 会话/连接表、TTS 串行队列与角色池、插件运行状态、事件去重表、部分 Caffeine 缓存。
 - 本机 Redis 无口令仅监听回环；部署到其他主机前需加 `requirepass` 并配置 `REDIS_PASSWORD`。
 - 多实例强一致依赖 Redis 可用；Redis 故障期间回退为单实例语义。
