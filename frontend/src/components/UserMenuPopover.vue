@@ -129,11 +129,38 @@
             </div>
           </div>
 
-          <!-- 主题切换（原来这个按钮被删掉了，这里实装回来） -->
-          <div class="menu-item" @click="toggleTheme">
-            <Icon :name="isDark ? 'sun' : 'moon'" :size="18" />
-            <span class="menu-label">{{ isDark ? '浅色模式' : '深色模式' }}</span>
-            <span class="menu-switch" :class="{ on: isDark }"><span class="knob"></span></span>
+          <!-- 外观设置：浅色 / 深色 / 跟随系统 -->
+          <div
+            class="menu-item has-submenu"
+            data-test="appearance-toggle"
+            :aria-expanded="activeSubmenu === 'appearance'"
+            @click="toggleSubmenu($event, 'appearance')"
+          >
+            <Icon name="palette" :size="18" />
+            <span class="menu-label">外观设置</span>
+            <span class="menu-current-theme" data-test="appearance-current">{{ themeModeLabel }}</span>
+            <span class="menu-arrow" :class="{ expanded: activeSubmenu === 'appearance' }">›</span>
+          </div>
+          <div v-show="activeSubmenu === 'appearance'" class="submenu appearance-submenu" data-test="appearance-panel">
+            <div class="theme-options" role="radiogroup" aria-label="外观主题">
+              <button
+                v-for="opt in themeOptions"
+                :key="opt.value"
+                type="button"
+                class="theme-option"
+                :class="{ active: themeMode === opt.value }"
+                :data-test="'theme-option-' + opt.value"
+                role="radio"
+                :aria-checked="themeMode === opt.value"
+                @click.stop="chooseTheme(opt.value)"
+              >
+                <Icon :name="opt.icon" :size="16" />
+                <span>{{ opt.label }}</span>
+              </button>
+            </div>
+            <p class="theme-hint" data-test="appearance-hint">
+              随设备自动切换 · 当前{{ theme === 'dark' ? '深色' : '浅色' }}
+            </p>
           </div>
           <div class="menu-item" @click="$emit('open-docs')">
             <Icon name="book" :size="18" />
@@ -179,8 +206,21 @@ export default {
 
     // 主题（弹层被 Teleport 到 body，拿不到 .theme-* 的 CSS 变量，
     // 所以把主题类挂到弹层自身上，见模板 :class）
-    const { theme, toggleTheme } = useTheme();
-    const isDark = computed(() => theme.value === 'dark');
+    const { theme, themeMode, setTheme } = useTheme();
+    const themeOptions = [
+      { value: 'light', label: '浅色', icon: 'sun' },
+      { value: 'dark', label: '深色', icon: 'moon' },
+      { value: 'system', label: '跟随系统', icon: 'palette' }
+    ];
+    const themeModeLabel = computed(() => {
+      if (themeMode.value === 'light') return '浅色';
+      if (themeMode.value === 'dark') return '深色';
+      return '跟随系统';
+    });
+    const chooseTheme = (mode) => {
+      setTheme(mode);
+      nextTick(() => positionPopover());
+    };
 
     // 全局共享积分状态（与 Sidebar / UserCenter 引用同一份 ref）
     const { balance, todaySigned, isSigningIn, signIn, reload: reloadCredits } = useUserCreditsStore();
@@ -385,8 +425,11 @@ export default {
       goToCredits,
       handleSignIn,
       theme,
-      toggleTheme,
-      isDark,
+      themeMode,
+      setTheme,
+      themeOptions,
+      themeModeLabel,
+      chooseTheme,
     };
   }
 };
@@ -578,6 +621,56 @@ export default {
   transition: transform 0.2s;
 }
 .menu-switch.on .knob { transform: translateX(16px); }
+.menu-current-theme {
+  font-size: 12px;
+  color: var(--text-muted, #999);
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+.appearance-submenu {
+  padding: 10px 14px 12px;
+  background: var(--bg-tertiary, #f8f9fa);
+}
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.theme-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 10px 4px;
+  border: 1px solid var(--border-color, #e0e0e0);
+  border-radius: 8px;
+  background: var(--card-bg, #fff);
+  color: var(--text-primary, #333);
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.theme-option:hover {
+  border-color: var(--accent-color, #3498db);
+}
+.theme-option:focus-visible {
+  outline: 2px solid var(--accent-color, #3498db);
+  outline-offset: 2px;
+}
+.theme-option.active {
+  border-color: var(--accent-color, #3498db);
+  background: color-mix(in srgb, var(--accent-color, #3498db) 14%, var(--card-bg, #fff));
+  color: var(--accent-color, #3498db);
+  font-weight: 600;
+}
+.theme-hint {
+  margin: 9px 2px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary, #666);
+}
 
 .submenu {
   background: var(--bg-tertiary, #f8f9fa);
