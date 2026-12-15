@@ -13,7 +13,7 @@ app:
     require-invite: ${REGISTRATION_REQUIRE_INVITE:false}
 ```
 
-`.env` 设置 `REGISTRATION_REQUIRE_INVITE=true` 后重启后端生效。**注意**：当前前端注册页没有邀请码输入框，开启前需先给注册表单加字段；否则网页注册会被 400 拦住（请求体只有 username/password/nickname）。
+`.env` 设置 `REGISTRATION_REQUIRE_INVITE=true` 后重启后端生效。前端注册表单已包含可选「邀请码」输入框（留空不提交该字段）；开启门禁后用户需填写管理员生成的邀请码。
 
 ## 注册请求
 
@@ -47,3 +47,4 @@ POST /api/auth/register
 - 生产库已执行 V3：`flyway_schema_history` 版本 1/2/3 均为 success=1；`invite_codes` 9 列符合实体。
 - 集成测试 `InviteCodeServiceIntegrationTest` 6 个用例：创建与消费、用尽、无效/空码、过期、停用、并发（10 线程抢 `maxUses=3`，恰好成功 3、`used_count=3`）、列表顺序与参数校验。
 - MySQL 实测（临时以 `REGISTRATION_REQUIRE_INVITE=true` 启动）：管理员 API 创建/列表/停用正常；无码注册 400、有码注册 200、用尽复用 400；测试用户与邀请码已从库中清理，后端已按默认（false）重启。
+- 前端（2026-12-15）：`UserLogin.vue` 注册表单新增邀请码输入框，`authApi.register` 第 4 参数 `inviteCode` 仅在非空时提交，成功后清空；`npm run guard`、`npm run build` 均通过。未做浏览器端真机点击验证（需后端开启门禁并登录界面）。

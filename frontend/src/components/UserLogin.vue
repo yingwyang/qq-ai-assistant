@@ -71,6 +71,19 @@
               :disabled="isProcessing"
             />
           </div>
+
+          <div class="form-group">
+            <label for="reg-invite-code">邀请码</label>
+            <input
+              id="reg-invite-code"
+              v-model.trim="registerForm.inviteCode"
+              type="text"
+              placeholder="邀请码（如未开放注册可留空）"
+              autocomplete="off"
+              maxlength="32"
+              :disabled="isProcessing"
+            />
+          </div>
           
           <div class="form-group">
             <label for="reg-password">密码</label>
@@ -141,7 +154,8 @@ export default {
       username: '',
       nickname: '',
       password: '',
-      confirmPassword: ''
+      confirmPassword: '',
+      inviteCode: ''
     });
     
     const handleLogin = async () => {
@@ -202,7 +216,8 @@ export default {
         await authApi.register(
           registerForm.username, 
           registerForm.password, 
-          registerForm.nickname || registerForm.username
+          registerForm.nickname || registerForm.username,
+          registerForm.inviteCode
         );
         
         // 注册成功后自动登录(登录态由后端 HttpOnly Cookie 维护)
@@ -224,6 +239,7 @@ export default {
         registerForm.nickname = '';
         registerForm.password = '';
         registerForm.confirmPassword = '';
+        registerForm.inviteCode = '';
       } catch (error) {
         errorMessage.value = error.message || '注册失败，请稍后重试';
       } finally {

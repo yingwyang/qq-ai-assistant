@@ -709,9 +709,10 @@ export const authApi = {
     method: 'POST',
     body: JSON.stringify({ username, password, rememberMe }),
   }),
-  register: (username, password, nickname) => request('/auth/register', {
+  register: (username, password, nickname, inviteCode) => request('/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ username, password, nickname }),
+    // inviteCode 为可选（注册门禁开启时必填）；留空不提交该字段，保持原有请求体形状
+    body: JSON.stringify({ username, password, nickname, ...(inviteCode ? { inviteCode } : {}) }),
   }),
   getCurrentUser: () => request('/auth/me'),
   updateProfile: (nickname, email) => request('/auth/profile', {
