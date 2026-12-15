@@ -45,6 +45,12 @@ $tasks = @(
         Description = '每周恢复演练：备份后恢复到临时库并逐表核对行数，失败发 webhook'
     },
     @{
+        Name = 'qqai-redis-backup'
+        Action = "-NoProfile -ExecutionPolicy Bypass -File `"$scripts\backup-redis.ps1`""
+        Trigger = (New-ScheduledTaskTrigger -Daily -At 04:10)
+        Description = '每日 Redis 快照备份（redis-cli --rdb，保留 14 份，SHA-256）'
+    },
+    @{
         Name = 'qqai-healthcheck'
         Action = "-NoProfile -ExecutionPolicy Bypass -File `"$scripts\run-healthcheck.ps1`""
         Trigger = (New-ScheduledTaskTrigger -Once -At ((Get-Date).AddMinutes(2)) `

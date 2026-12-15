@@ -1,5 +1,5 @@
 #!/usr/bin/env pwsh
-# 运维健康检查：后端、RabbitMQ 队列、RAG 待索引、embedding sidecar、磁盘。
+# 运维健康检查：后端、RabbitMQ 队列、RAG 待索引、embedding sidecar、Redis、磁盘。
 # 退出码：0 = 全部通过（允许 warning）；1 = 有 FAIL。
 #
 # 用法：
@@ -22,7 +22,10 @@ param(
     [int]$MinDiskFreeGb = 5,
     [switch]$RequireSidecar,
     [string]$WebhookUrl,
-    [string]$MysqlBin
+    [string]$MysqlBin,
+    [string]$RedisHost = '127.0.0.1',
+    [int]$RedisPort = 6379,
+    [string]$RedisCli = 'D:\Redis\redis-cli.exe'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -136,7 +139,32 @@ try {
     Add-Result 'embedding.sidecar' $status "不可达（检索会降级为关键词）"
 }
 
-# 5) 磁盘
+# 5) Redis（限流/JWT 黑名单共享层；故障时应用回退内存，所以只告警不致命）
+$redisBin = $RedisCli
+if (-not (Test-Path $redisBin)) {
+    $cmd = Get-Command 'redis-cli' -ErrorAction SilentlyContinue
+    if ($cmd) { $redisBin = $cmd.Source }
+}
+if (Test-Path $redisBin) {
+    $oldRedisAuth = $env:REDISCLI_AUTH
+    if ($cfg['REDIS_PASSWORD']) { $env:REDISCLI_AUTH = $cfg['REDIS_PASSWORD'] }
+    try {
+        $pong = & $redisBin -h $RedisHost -p $RedisPort ping 2>&1 | Select-Object -First 1
+        if ("$pong" -match 'PONG') {
+            Add-Result 'redis' 'OK' "$RedisHost`:$RedisPort PONG"
+        } else {
+            Add-Result 'redis' 'WARN' "不可达（应用回退内存）：$pong"
+        }
+    } catch {
+        Add-Result 'redis' 'WARN' "PING 失败（应用回退内存）：$($_.Exception.Message)"
+    } finally {
+        $env:REDISCLI_AUTH = $oldRedisAuth
+    }
+} else {
+    Add-Result 'redis' 'WARN' "找不到 redis-cli（$RedisCli），跳过"
+}
+
+# 6) 磁盘
 try {
     $drive = (Get-Item $RepoRoot).PSDrive
     $freeGb = [math]::Round($drive.Free / 1GB, 1)

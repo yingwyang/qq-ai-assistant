@@ -1,6 +1,6 @@
 # 运维健康检查与告警
 
-> 脚本：`backend/scripts/healthcheck.ps1`。覆盖后端、RabbitMQ 队列、RAG 待索引、embedding sidecar、磁盘五项。
+> 脚本：`backend/scripts/healthcheck.ps1`。覆盖后端、RabbitMQ 队列、RAG 待索引、embedding sidecar、Redis、磁盘六项。
 > 退出码：`0` 全部通过（允许 WARN）；`1` 存在 FAIL，可直接给任务计划/监控系统判失败。
 
 ## 1. 运行
@@ -37,7 +37,10 @@ pwsh backend/scripts/healthcheck.ps1 -RequireSidecar
 | `kb.index.dlq` | 同上 | messages = 0 | 有索引任务反复失败进了死信 |
 | `rag.pending` | MySQL 直接查询（与 `/api/kb/status` 同口径） | ≤ 5000 | 历史消息回填没跟上 |
 | `embedding.sidecar` | `GET :8099/health` | `status=ok` | 默认只 WARN（降级关键词）；`-RequireSidecar` 时 FAIL |
+| `redis` | `redis-cli -h 127.0.0.1 -p 6379 ping`（可用 `-RedisHost/-RedisPort/-RedisCli` 覆盖；口令读 `.env` 的 `REDIS_PASSWORD`） | 返回 PONG | 不可达记 WARN（限流/黑名单自动回退内存，不让整体 FAIL） |
 | `disk` | 仓库所在盘剩余空间 | ≥ 5 GB | 磁盘将满，媒体/备份会写失败 |
+
+`redis` 已实测（2026-12-15）：后端在线时，Redis 在线输出 `[OK] redis 127.0.0.1:6379 PONG`（OK=6 WARN=1 FAIL=0，WARN 为 sidecar 未启动），停掉 Redis 后输出 `[WARN] redis 不可达（应用回退内存）`（OK=5 WARN=2 FAIL=0），两次退出码均为 0。
 
 `rag.pending` 的 SQL 与 `MessageRepository.countKbPending` 一致：排除删除/撤回/归档/媒体，且去掉 `[CQ:...]` 后长度 ≥ 2。
 

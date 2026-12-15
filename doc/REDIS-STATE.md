@@ -53,7 +53,13 @@ app:
 4. 停掉 Redis：登录仍返回 `401,401`（非 500），日志 `RateLimiterService - Redis 限流失败，回退内存计数: Redis command timed out`；重启 Redis 后 `PONG`，黑名单 key 由 AOF 恢复 5 条。
 5. 双实例实测（A=8081，B=8082，B 关闭 RabbitMQ 监听）：错误口令登录 3 次 A + 3 次 B → `401,401,401,401,401,429`（第 6 次在 B 被拒），Redis 计数 6、TTL 60；在 A 实例登出后，同一 token 调 A、B 的 `/api/auth/me` 均返回 401（B 无本地缓存，经 Redis 命中黑名单）。
 
-## 5. 尚未外置（后续阶段）
+## 5. 运维
+
+- 健康检查：`healthcheck.ps1` 新增 `redis` 项（`redis-cli ping`，支持 `-RedisHost/-RedisPort/-RedisCli`，口令读 `.env` 的 `REDIS_PASSWORD`）；不在线记 WARN、退出码不变（回退内存仍可用）。
+- 备份：`backup-redis.ps1` 用 `redis-cli --rdb` 导出到 `backups/redis/dump-*.rdb`，校验 `REDIS` 魔数、记录 SHA-256、保留 14 天；每日 04:10 计划任务 `qqai-redis-backup`。
+- 已验证：备份 RDB 在临时 6380 实例加载成功（6 个 key 与源一致）；任务 `LastTaskResult=0`；健康检查 Redis 在线 OK / 离线 WARN 且退出码 0。
+
+## 6. 尚未外置（后续阶段）
 
 - WebSocket 会话/连接表、`msg_seq` 计数、TTS 串行队列与角色池、插件运行状态、事件去重表、部分 Caffeine 缓存。
 - 本机 Redis 无口令仅监听回环；部署到其他主机前需加 `requirepass` 并配置 `REDIS_PASSWORD`。

@@ -32,7 +32,16 @@ pwsh backend/scripts/db-backup.ps1 -Keep 30
 | `qqai-db-backup` | 每日 03:30 | `db-backup.ps1 -Keep 14` | 2026-12-16 03:30 |
 | `qqai-media-backup` | 每日 03:50 | `backup-media.ps1` | 2026-12-16 03:50 |
 | `qqai-restore-drill` | 每周日 04:30 | `run-restore-drill.ps1`（内部 `db-backup.ps1 -Verify`，失败发 webhook） | 2026-12-20 04:30 |
+| `qqai-redis-backup` | 每日 04:10 | `backup-redis.ps1`（`redis-cli --rdb`，保留 14 份） | 2026-12-16 04:10 |
 | `qqai-healthcheck` | 每 10 分钟 | `run-healthcheck.ps1` | 立即开始，循环 |
+
+### Redis 快照备份
+
+- 脚本：`backend/scripts/backup-redis.ps1`；Redis 在 `D:\Redis`（`127.0.0.1:6379`），数据同时有 AOF（`D:\Redis\data\appendonlydir`）与 RDB。
+- 用 `redis-cli --rdb` 让服务端触发快照并传到 `backups/redis/dump-<yyyyMMdd-HHmmss>.rdb`；校验非空、前 5 字节为 `REDIS`，输出 SHA-256，保留 14 天。
+- 已实测（2026-12-15）：生成 `dump-20261215-164500.rdb`（602 字节，6 个 key）；复制为临时实例（端口 6380）的 `dump.rdb` 后用 `D:\Redis\redis-server.exe` 启动，`PING=PONG`、`DBSIZE=6`、6 个 `qqai:jwt:blacklist:*` 全部存在；随后关闭并删除临时实例。
+- 计划任务 `qqai-redis-backup` 已触发：`LastTaskResult=0`，生成 `dump-20261215-164613.rdb`。
+- 注意：备份文件含 JWT 黑名单等运行态 key，落在本机 `backups/`（gitignore，未加密）；恢复 Redis 时把文件放到 `D:\Redis\data` 并以 `dbfilename` 对应名称启动即可。
 
 任务以当前用户交互式登录身份运行（不需要保存密码）。手工触发一次验证：
 
