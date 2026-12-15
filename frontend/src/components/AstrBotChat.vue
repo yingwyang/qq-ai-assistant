@@ -4725,7 +4725,7 @@ export default {
   display: block;
 }
 
-.input-wrapper input {
+.input-wrapper .input-row input[type="text"] {
   flex: 1;
   padding: 12px 16px;
   border: 1px solid var(--border-color, #ddd);
@@ -4735,11 +4735,11 @@ export default {
   transition: border-color 0.2s;
 }
 
-.input-wrapper input:focus {
+.input-wrapper .input-row input[type="text"]:focus {
   border-color: #3498db;
 }
 
-.input-wrapper input:disabled {
+.input-wrapper .input-row input[type="text"]:disabled {
   background-color: var(--bg-tertiary, #f5f5f5);
   cursor: not-allowed;
 }
@@ -4948,7 +4948,15 @@ export default {
   cursor: pointer;
   user-select: none;
 }
-.kb-toggle input { accent-color: #6366f1; cursor: pointer; }
+.kb-toggle input {
+  accent-color: #6366f1;
+  cursor: pointer;
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+}
 .kb-citations {
   display: flex;
   flex-wrap: wrap;

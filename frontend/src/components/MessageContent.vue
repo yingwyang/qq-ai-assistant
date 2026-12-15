@@ -46,6 +46,10 @@
               @error="onReplyImageError"
             />
             <span v-else-if="replyPreviewType === 'image' && replyImageError" class="reply-preview-placeholder">[图片已过期或未缓存]</span>
+            <span v-else-if="replyPreviewType === 'video' || replyPreviewType === 'audio'" class="reply-preview-media-tag" data-test="reply-media-tag">
+              <Icon :name="replyPreviewType === 'video' ? 'video' : 'audio'" :size="14" />
+              <span>{{ replyPreviewType === 'video' ? '[视频]' : '[语音]' }}</span>
+            </span>
             <span v-else>{{ replyPreview }}</span>
           </div>
         </div>
@@ -212,6 +216,7 @@
 <script>
 import { computed, ref, watch } from 'vue';
 import { showToast } from './Toast.vue';
+import Icon from './Icon.vue';
 import RichTextRenderer from './RichTextRenderer.vue';
 import { systemApi, formatFileSize } from '../services/api';
 import { useImagePreview } from '../composables/useImagePreview';
@@ -220,7 +225,7 @@ import logger from '../utils/logger';
 
 export default {
   name: 'MessageContent',
-  components: { RichTextRenderer },
+  components: { RichTextRenderer, Icon },
   props: {
     message: {
       type: Object,
@@ -420,8 +425,13 @@ export default {
       }
       // 先清理 CQ:reply 码，再把 CQ:at 渲染为 @昵称，最后移除其它 CQ 码
       text = text.replace(/\[CQ:reply[^\]]*\]/g, '').trim();
+      // 去掉历史数据里可能带的后端绝对地址前缀，并按媒体目录给出可读摘要
+      text = text.replace(/https?:\/\/(?:localhost|127\.0\.0\.1):8081/g, '').trim();
       text = formatAtCqCode(text);
       text = text.replace(/\[CQ:[^\]]+\]/g, '').trim();
+      if (/^\/images\/video\//.test(text)) return '[视频]';
+      if (/^\/images\/voice\//.test(text)) return '[语音]';
+      if (/^\/images\/images\//.test(text) || /^\/uploads\//.test(text)) return '[图片]';
       if (!text) return '[查看原消息]';
       return text.length > 60 ? text.slice(0, 60) + '...' : text;
     });
@@ -441,15 +451,20 @@ export default {
       return text;
     });
 
-    // 被引用消息的媒体 URL（支持本地路径与 CQ 码）
+    // 被引用消息的媒体 URL（支持本地路径与 CQ 码）。本地 /images、/uploads 必须走同源相对路径：
+    // 媒体接口要求登录 Cookie，若写死 http://localhost:8081，在 127.0.0.1 访问页面时会因 Cookie 域不一致 401。
     const replyMediaUrl = computed(() => extractMediaUrl(props.message.replyToContent || ''));
 
-    // 被引用消息预览类型（根据解析后的媒体 URL 判断图片/视频/音频/文本）
+    // 被引用消息预览类型（优先按 CQ 段类型判断，再结合 URL 扩展名）
     const replyPreviewType = computed(() => {
+      const raw = props.message.replyToContent || '';
       const url = replyMediaUrl.value;
-      if (/\.(jpg|jpeg|png|gif|webp|bmp)(\?.*)?$/i.test(url)) return 'image';
-      if (/\.(mp4|webm|mov)(\?.*)?$/i.test(url)) return 'video';
-      if (/\.(mp3|wav|amr|ogg)(\?.*)?$/i.test(url)) return 'audio';
+      if (raw.includes('[CQ:image') || /\.?(jpg|jpeg|png|gif|webp|bmp)(\?.*)?$/i.test(url)
+          || /\.(jpg|jpeg|png|gif|webp|bmp)(\?.*)?$/i.test(raw)) return 'image';
+      if (raw.includes('[CQ:video') || /\.(mp4|webm|mov)(\?.*)?$/i.test(url)
+          || /\.(mp4|webm|mov)(\?.*)?$/i.test(raw)) return 'video';
+      if (raw.includes('[CQ:record') || raw.includes('[CQ:voice') || /\.(mp3|wav|amr|ogg)(\?.*)?$/i.test(url)
+          || /\.(mp3|wav|amr|ogg)(\?.*)?$/i.test(raw)) return 'audio';
       return 'text';
     });
 
@@ -457,6 +472,11 @@ export default {
     const onReplyImageError = () => {
       replyImageError.value = true;
     };
+    // 列表虚拟复用/消息更新时重置失败态，避免上一张图片的 401 永久污染下一条引用。
+    // 只监听 props（不要在这里读 replyMediaUrl，它依赖下方尚未初始化的 extractMediaUrl）。
+    watch(() => [props.message?.id, props.message?.replyToContent], () => {
+      replyImageError.value = false;
+    });
 
     // 点击引用条，通知父组件滚动到原消息
     const onReplyClick = () => {
@@ -780,10 +800,13 @@ export default {
     const extractMediaUrl = (text) => {
       if (!text) return '';
       const trimmed = text.trim();
-      if (trimmed.startsWith('http')) return trimmed;
+      // 历史数据里可能存了后端绝对地址：本地媒体统一转同源相对路径，外链保持不变
+      const localAbsolute = trimmed.match(/^https?:\/\/(?:localhost|127\.0\.0\.1):8081(\/(?:images|uploads)\/.*)$/);
+      if (localAbsolute) return localAbsolute[1];
       if (trimmed.startsWith('/images/') || trimmed.startsWith('/uploads/')) {
-        return `http://localhost:8081${trimmed}`;
+        return trimmed;
       }
+      if (trimmed.startsWith('http')) return trimmed;
       // 兼容被引用内容里仍包裹 CQ 码的情况
       const cqMatch = trimmed.match(/\[CQ:(?:image|video|record|voice)[^\]]*\]/);
       if (cqMatch) {
@@ -791,23 +814,26 @@ export default {
         const backtickMatch = cq.match(/url=`([^`]+)`/);
         if (backtickMatch && backtickMatch[1]) {
           const url = backtickMatch[1].replace(/&amp;/g, '&').trim();
-          if (url) return url;
+          if (url) return normalizeMediaUrl(url);
         }
         const urlMatch = cq.match(/url=([^,\]]+)/);
         if (urlMatch && urlMatch[1]) {
           const url = urlMatch[1].replace(/&amp;/g, '&').trim();
-          if (url) return url;
+          if (url) return normalizeMediaUrl(url);
         }
         const fileMatch = cq.match(/file=([^,\]]+)/);
         if (fileMatch && fileMatch[1]) {
           const file = fileMatch[1].replace(/&amp;/g, '&').trim();
-          if (file.startsWith('http')) return file;
-          if (file.startsWith('/images/') || file.startsWith('/uploads/')) {
-            return `http://localhost:8081${file}`;
-          }
+          return normalizeMediaUrl(file);
         }
       }
       return '';
+    };
+
+    const normalizeMediaUrl = (url) => {
+      if (!url) return '';
+      const local = url.match(/^(?:https?:\/\/(?:localhost|127\.0\.0\.1):8081)?(\/(?:images|uploads)\/.*)$/);
+      return local ? local[1] : url;
     };
     
     // 提取图片URL
@@ -1204,6 +1230,18 @@ export default {
 .reply-preview-placeholder {
   color: var(--text-muted, #999);
   font-style: italic;
+}
+
+.reply-preview-media-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--text-secondary, #666);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .reply-text {
