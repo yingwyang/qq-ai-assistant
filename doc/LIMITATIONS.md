@@ -75,10 +75,11 @@
 
 ## 二、数据与架构（P0）
 
-### 6. Flyway 已启用但没有迁移脚本
-- 证据：`application.yml` 中 `spring.flyway.enabled=true`、`locations=classpath:db/migration`，但该目录 **0 个文件**；实际 schema 由 `ddl-auto=update` 维护。
-- 影响：生产库结构不可复现；列长度/唯一索引变更必须手工 `ALTER`（本项目已多次踩：`message_id` 255、`bot_id` 放宽、`uk_group_msgid`）。
-- 缓解：把 `init-mysql.sql` 拆成 V1/V2… 迁移脚本，关闭 `ddl-auto`，启动即校验。
+### 6. 数据库结构迁移（已修复，2026-12-15）
+- 原问题：`spring.flyway.enabled=true` 但 `db/migration` 目录 **0 个脚本**，schema 实际由 `ddl-auto=update` 维护；生产库结构不可复现，改列/索引只能手工 `ALTER`。
+- 现状：新增 `V1__baseline.sql`（31 张表 / 415 列，从生产库导出），`baseline-on-migrate=true`、`baseline-version=1`，`ddl-auto` 默认改为 `none`；生产库启动时写入 `BASELINE` 记录，新库由 Flyway 建表。详见 `doc/DB-MIGRATIONS.md`。
+- 已验证：全新库 31 表建表成功、已有库基线化不重复执行、生产库健康检查 200 且行数不变、生产库与基线 415 列逐列一致、后端全量测试通过。
+- 剩余风险：Flyway 9.22.3 对 MySQL 9.5 会打「版本未测试」警告（实际 baseline/migrate/validate 均通过）；大表在线变更仍需 gh-ost/pt-osc；初始数据（积分规则等）尚未收敛成迁移脚本。
 
 ### 7. 关键状态都在单进程内存
 - 清单：WS 会话表（`FrontendMessageWebSocketHandler`）、官方 `msg_seq`（`OfficialReplySequencer`）、组件状态（`target/test-components-state.json` / `ComponentStateStore`）、JWT 黑名单、限流计数。

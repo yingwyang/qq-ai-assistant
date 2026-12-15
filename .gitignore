@@ -43,6 +43,7 @@ uploads/temp/
 uploads/archive/
 backend/uploads/
 backend/data/
+backups/
 
 # ==================== 调试与临时文件 ====================
 backend/effective-pom
