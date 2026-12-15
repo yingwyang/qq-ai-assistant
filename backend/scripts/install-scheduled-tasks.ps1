@@ -40,9 +40,9 @@ $tasks = @(
     },
     @{
         Name = 'qqai-restore-drill'
-        Action = "-NoProfile -ExecutionPolicy Bypass -File `"$scripts\db-backup.ps1`" -Verify"
+        Action = "-NoProfile -ExecutionPolicy Bypass -File `"$scripts\run-restore-drill.ps1`""
         Trigger = (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 04:30)
-        Description = '每周恢复演练：备份后恢复到临时库并逐表核对行数'
+        Description = '每周恢复演练：备份后恢复到临时库并逐表核对行数，失败发 webhook'
     },
     @{
         Name = 'qqai-healthcheck'

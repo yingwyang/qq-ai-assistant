@@ -31,7 +31,7 @@ pwsh backend/scripts/db-backup.ps1 -Keep 30
 |---|---|---|---|
 | `qqai-db-backup` | 每日 03:30 | `db-backup.ps1 -Keep 14` | 2026-12-16 03:30 |
 | `qqai-media-backup` | 每日 03:50 | `backup-media.ps1` | 2026-12-16 03:50 |
-| `qqai-restore-drill` | 每周日 04:30 | `db-backup.ps1 -Verify` | 2026-12-20 04:30 |
+| `qqai-restore-drill` | 每周日 04:30 | `run-restore-drill.ps1`（内部 `db-backup.ps1 -Verify`，失败发 webhook） | 2026-12-20 04:30 |
 | `qqai-healthcheck` | 每 10 分钟 | `run-healthcheck.ps1` | 立即开始，循环 |
 
 任务以当前用户交互式登录身份运行（不需要保存密码）。手工触发一次验证：
@@ -41,7 +41,17 @@ Start-ScheduledTask -TaskName 'qqai-db-backup'
 Get-ScheduledTaskInfo -TaskName 'qqai-db-backup'   # LastTaskResult=0
 ```
 
-已实测触发：`qqai-db-backup` 结果 0（605.9 MB，约 7 秒）；`qqai-media-backup` 结果 0（11403 个文件 / 9245.8 MB，robocopy=0）；`qqai-healthcheck` 结果 0，日志写入 `backups/logs/health-20261215.log`。
+已实测触发：`qqai-db-backup` 结果 0（605.9 MB，约 7 秒）；`qqai-media-backup` 结果 0（11403 个文件 / 9245.8 MB，robocopy=0）；`qqai-healthcheck` 结果 0，日志写入 `backups/logs/health-20261215.log`；`qqai-restore-drill` 结果 0（备份 + 恢复到临时库 + **33 张表行数全部一致**，约 50 秒，日志 `backups/logs/restore-drill-20261215.log`）。
+
+### 失败告警
+
+`run-healthcheck.ps1` 与 `run-restore-drill.ps1` 失败（退出码非 0）时，会读取 `backend/.env` 的 `OPS_ALERT_WEBHOOK`（也可用 `-WebhookUrl` 覆盖），POST JSON：
+
+```json
+{ "text": "[qqai restore-drill] 2026-12-15 14:20:08 exit=1\n...输出末尾 1500 字..." }
+```
+
+实测（2026-12-15）：停掉后端点，用本地 mock 接收端验证 `run-healthcheck.ps1` 退出码 1 且收到含 `FAIL backend` 的 POST；后端恢复后退出码 0、不再发送。未配置 `OPS_ALERT_WEBHOOK` 时不发送、只写日志。
 
 原来的 `qqai-watchdog` 任务保持 **Disabled**，不会被这些脚本重新启用。
 
