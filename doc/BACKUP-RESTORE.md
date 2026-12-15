@@ -35,6 +35,8 @@ pwsh backend/scripts/db-backup.ps1 -Keep 30
 | `qqai-redis-backup` | 每日 04:10 | `backup-redis.ps1`（`redis-cli --rdb`，保留 14 份） | 2026-12-16 04:10 |
 | `qqai-healthcheck` | 每 10 分钟 | `run-healthcheck.ps1` | 立即开始，循环 |
 
+> 上述 5 个任务均由 `install-scheduled-tasks.ps1` 通过 `wscript.exe` + `qqai-launcher\run-hidden.vbs` 隐藏启动 pwsh（任务 `Hidden=True`），不会在桌面闪控制台窗口；健康检查实测 `LastTaskResult=0`。看门狗任务 `qqai-watchdog` 是独立安装的任务且默认禁用。
+
 ### Redis 快照备份
 
 - 脚本：`backend/scripts/backup-redis.ps1`；Redis 在 `D:\Redis`（`127.0.0.1:6379`），数据同时有 AOF（`D:\Redis\data\appendonlydir`）与 RDB。

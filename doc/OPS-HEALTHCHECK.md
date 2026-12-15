@@ -60,6 +60,8 @@ Get-Content backups\logs\health-20261215.log -Tail 10
 
 已实测：任务 `LastTaskResult=0`，日志内 6 项全部 OK。任务以当前用户交互式登录身份运行；用户注销/未登录时不会执行。
 
+> 无窗口启动：安装脚本统一注册 `wscript.exe //nologo //B qqai-launcher\run-hidden.vbs "pwsh.exe" ...`（任务设置 `Hidden=True`），而不是直接执行 `pwsh.exe`——后者在 Interactive 计划任务下每 10 分钟会闪一次控制台窗口（2026-12-16 修复并实测 `LastTaskResult=0`）。`qqai-watchdog` 早已使用同一包装，默认仍为禁用状态。
+
 需要即时通知时：在 `backend/.env` 设置 `OPS_ALERT_WEBHOOK=<url>`（示例见 `.env.example`），`run-healthcheck.ps1` 在退出码非 0 时会 POST `{"text": "...输出末尾..."}`；也可调用时加 `-WebhookUrl` 覆盖。已实测（本地 mock 接收端）：后端停机时退出码 1 且收到含 `FAIL backend` 的告警，恢复后退出码 0 不发送。未配置时只写日志。
 
 ## 4. 告警 webhook

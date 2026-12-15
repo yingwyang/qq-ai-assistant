@@ -20,9 +20,14 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $pwsh = (Get-Command pwsh).Source
 $scripts = Join-Path $repo 'backend\scripts'
 $userId = "$env:USERDOMAIN\$env:USERNAME"
+# 直接用 pwsh.exe 注册到 Interactive 计划任务时，每 10 分钟的健康检查会弹出一个控制台窗口再消失；
+# 统一用 wscript + run-hidden.vbs 包一层，进程全程无窗口（与 qqai-watchdog 一致）。
+$vbs = Join-Path $repo 'qqai-launcher\run-hidden.vbs'
+if (-not (Test-Path $vbs)) { throw "找不到无窗口启动器: $vbs" }
+$wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
 
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
-    -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+    -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -Hidden
 $principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited
 
 $tasks = @(
@@ -63,7 +68,9 @@ $tasks = @(
 $failed = 0
 foreach ($t in $tasks) {
     try {
-        $action = New-ScheduledTaskAction -Execute $pwsh -Argument $t.Action
+        # 计划任务直接执行 wscript.exe，再由 run-hidden.vbs 以隐藏窗口启动 pwsh
+        $argLine = "//nologo //B `"$vbs`" `"$pwsh`" $($t.Action)"
+        $action = New-ScheduledTaskAction -Execute $wscript -Argument $argLine
         Register-ScheduledTask -TaskName $t.Name -Action $action -Trigger $t.Trigger `
             -Settings $settings -Principal $principal -Description $t.Description -Force:$true | Out-Null
         Write-Host "[task] 已注册 $($t.Name)"

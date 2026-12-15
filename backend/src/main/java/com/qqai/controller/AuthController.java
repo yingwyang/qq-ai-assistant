@@ -8,6 +8,8 @@ import com.qqai.config.AppRegistrationProperties;
 import com.qqai.dto.auth.AuthResponse;
 import com.qqai.dto.auth.ChangePasswordRequest;
 import com.qqai.dto.auth.LoginRequest;
+import com.qqai.dto.auth.PasswordResetConfirmRequest;
+import com.qqai.dto.auth.PasswordResetRequest;
 import com.qqai.dto.auth.RegisterRequest;
 import com.qqai.dto.auth.UpdateProfileRequest;
 import com.qqai.dto.common.ApiResponse;
@@ -19,6 +21,7 @@ import com.qqai.security.JwtUtil;
 import com.qqai.security.TokenBlacklistService;
 import com.qqai.service.CreditService;
 import com.qqai.service.InviteCodeService;
+import com.qqai.service.PasswordResetService;
 import com.qqai.service.PluginEnsureService;
 import com.qqai.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,6 +44,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -92,6 +96,11 @@ public class AuthController {
 
     @Autowired
     private PluginEnsureService pluginEnsureService;
+
+    @Autowired
+    private PasswordResetService passwordResetService;
+
+    private static final String STRONG_PASSWORD_PATTERN = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)[A-Za-z\\d@$!%*?&]{8,64}$";
 
     @Autowired
     private CreditService creditService;
@@ -170,6 +179,50 @@ public class AuthController {
         );
 
         return ResponseEntity.ok(ApiResponse.success(authResponse));
+    }
+
+    /**
+     * 找回密码第一步：向绑定邮箱发送 6 位验证码。
+     * 无论邮箱是否绑定账号都返回同一成功响应（防账号枚举）；发送失败同样不对外暴露细节。
+     */
+    @PostMapping("/password-reset/request")
+    public ResponseEntity<ApiResponse<Void>> requestPasswordReset(@RequestBody @Valid PasswordResetRequest req,
+                                                                  HttpServletRequest request) {
+        String clientIp = resolveClientIp(request);
+        String email = req.email().trim().toLowerCase(Locale.ROOT);
+        if (!rateLimiterService.isAllowed("pwdreset:req:ip:" + clientIp, 10, 10)
+                || !rateLimiterService.isAllowed("pwdreset:req:email:" + email, 5, 10)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(ApiResponse.error(429, "请求过于频繁，请稍后再试"));
+        }
+        passwordResetService.requestReset(email);
+        return ResponseEntity.ok(ApiResponse.success());
+    }
+
+    /**
+     * 找回密码第二步：校验邮箱验证码并重置密码；成功后该用户所有登录态失效。
+     */
+    @PostMapping("/password-reset/confirm")
+    public ResponseEntity<ApiResponse<Void>> confirmPasswordReset(@RequestBody @Valid PasswordResetConfirmRequest req,
+                                                                  HttpServletRequest request) {
+        String clientIp = resolveClientIp(request);
+        String email = req.email().trim().toLowerCase(Locale.ROOT);
+        if (!rateLimiterService.isAllowed("pwdreset:confirm:ip:" + clientIp, 20, 10)
+                || !rateLimiterService.isAllowed("pwdreset:confirm:email:" + email, 10, 10)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(ApiResponse.error(429, "尝试过于频繁，请稍后再试"));
+        }
+        String newPassword = req.newPassword();
+        if (newPassword == null || !newPassword.matches(STRONG_PASSWORD_PATTERN)) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error(400, "新密码强度不足，至少 8 位且包含大小写字母与数字"));
+        }
+        boolean ok = passwordResetService.confirmReset(email, req.code(), newPassword);
+        if (!ok) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error(400, "验证码错误或已过期"));
+        }
+        return ResponseEntity.ok(ApiResponse.success());
     }
 
     @PostMapping("/register")

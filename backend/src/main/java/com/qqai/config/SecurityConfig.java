@@ -137,7 +137,8 @@ public class SecurityConfig implements WebSocketConfigurer {
             )
             .authorizeHttpRequests(auth -> auth
                 // 认证与健康检查
-                .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/logout").permitAll()
+                .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/logout",
+                "/api/auth/password-reset/**").permitAll()
                 .requestMatchers("/api/system/health").permitAll()
                 // NapCat 上行入口(token 在控制器内校验)
                 .requestMatchers("/", "/webhook", "/api/napcat", "/api/napcat/**").permitAll()

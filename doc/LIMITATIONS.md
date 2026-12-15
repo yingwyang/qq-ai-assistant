@@ -52,10 +52,11 @@
 - 现状：启用 Redis（默认）时用 Lua 原子执行 INCR + 首次 EXPIRE，key `qqai:rl:<windowMinutes>:<key>`，多实例共享同一计数；Redis 不可用/关闭时回退 Caffeine 固定窗口（只在本实例有效）。
 - 剩余风险：Redis 故障期间回退内存，重启清零、多实例各自计数；Redis 仅本机无口令。
 
-### 4. 注册无邮箱验证 / 无找回密码（已补可选邀请码）
+### 4. 注册无邮箱验证（已补可选邀请码与邮箱找回密码）
 - 位置：`controller/AuthController.java` 注册接口（IP 限流 + 可选 `app.registration.require-invite` 邀请码，默认关闭）。
-- 影响：可批量注册刷新人额度；无密码找回；邀请码默认未开启（前端注册页已支持可选邀请码输入）。
-- 缓解：开启邀请码 + 后续邮箱验证码与找回密码流程。
+- 找回密码：已实现「绑定邮箱 + 6 位验证码」自助重置（`/api/auth/password-reset/request`、`/confirm`）；需管理员在 `.env` 配置 `MAIL_*` SMTP，且账号须在「个人中心」绑定唯一邮箱；默认未开启注册邮件验证。
+- 影响：可批量注册刷新人额度（缓解：开启邀请码）；未绑定邮箱的用户仍需管理员后台重置密码。
+- 缓解：开启邀请码 + SMTP 邮箱找回 + 后续注册邮箱验证。
 
 ### 5. 单实例、无租户隔离
 - 现状：`ADMIN/USER` 两角色；所有用户共享同一 MySQL、AstrBot、GPT-SoVITS。

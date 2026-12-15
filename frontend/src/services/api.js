@@ -714,6 +714,14 @@ export const authApi = {
     // inviteCode 为可选（注册门禁开启时必填）；留空不提交该字段，保持原有请求体形状
     body: JSON.stringify({ username, password, nickname, ...(inviteCode ? { inviteCode } : {}) }),
   }),
+  requestPasswordReset: (email) => request('/auth/password-reset/request', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  }),
+  confirmPasswordReset: (email, code, newPassword) => request('/auth/password-reset/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ email, code, newPassword }),
+  }),
   getCurrentUser: () => request('/auth/me'),
   updateProfile: (nickname, email) => request('/auth/profile', {
     method: 'PUT',

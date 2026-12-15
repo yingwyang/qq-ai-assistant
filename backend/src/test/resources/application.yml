@@ -65,6 +65,8 @@ file:
 app:
   redis:
     enabled: false
+  mail:
+    enabled: false
   config:
     override-dir: ./target/test-config
   plugin:

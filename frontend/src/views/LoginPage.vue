@@ -138,7 +138,7 @@
               <input type="checkbox" v-model="rememberMe" :disabled="isProcessing" />
               <span>记住我（30 天免登录）</span>
             </label>
-            <a href="#" class="forgot-link" @click.prevent="showForgotDialog = true">忘记密码？</a>
+            <a href="#" class="forgot-link" @click.prevent="$router.push('/reset-password')">忘记密码？</a>
           </div>
 
           <div v-if="errorMessage" class="error-message">

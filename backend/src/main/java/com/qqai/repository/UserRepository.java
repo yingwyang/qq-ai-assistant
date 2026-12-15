@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -29,10 +30,12 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     @Query("SELECT u.active AS active, u.tokenVersion AS tokenVersion, u.role AS role FROM User u WHERE u.id = :id")
     Optional<AuthSnapshot> findAuthSnapshotById(@Param("id") Long id);
 
-    /**
-     * 根据用户名/账号查找用户
+    /** 根据用户名/账号查找用户
      */
     Optional<User> findByUsername(String username);
+
+    /** 按邮箱（忽略大小写）查找；找回密码要求邮箱只对应一个账号 */
+    List<User> findByEmailIgnoreCase(String email);
     
     /**
      * 根据token查找用户
