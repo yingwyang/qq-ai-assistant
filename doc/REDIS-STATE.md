@@ -45,6 +45,7 @@ app:
 - 同一 source message 从 1 递增，最多 5 次，第 6 次抛 `BizException(429)`；`sourceMessageId` 为空时返回 1 且不访问 Redis（主动消息不参与去重）。
 - Redis 不可用/关闭时回退进程内计数（单实例语义与旧实现一致）；指标 `qqai.redis.command{component="official-seq",op="incr"}`、`qqai.redis.fallback{component="official-seq"}`。
 - 测试：`OfficialReplySequencerTest` 8 个（原 4 个本地语义 + Redis 递增/超限/故障回退/空 source 跳过 Redis）；相关 `OfficialImAdapterTest` 3、`OfficialTtsServiceTest` 4 均通过。
+- 真实 Redis 集成测试（默认不跑）：`mvn "-Dqqai.redis.live=true" "-Dtest=OfficialReplySequencerRedisTest" test`（Windows PowerShell 需加引号；连 127.0.0.1:6379，测试键前后清理）。2026-12-15 实测 1/1 通过：Lua 递增后键值=2、TTL 约 3600s、第 6 次 429、超限后键值=6、结束后测试键已删除。
 
 ### 3.2 前端 WebSocket 广播（WebSocketBroadcastRelay）
 
