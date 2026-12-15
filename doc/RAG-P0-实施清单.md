@@ -338,6 +338,19 @@ CHAR_LENGTH(TRIM(REGEXP_REPLACE(m.content, '\\[CQ:[^]]*\\]', ' '))) >= 2
 - 产物：`bench/rag/results/100-hybrid-v3.csv`、`100-keyword-v3.csv`、`summary-100-*-v3.json`。
 - 答案质量评测未随修订重跑（需要 AstrBot 与 300 次 LLM 调用），5.3 的数字仍对应 2026-12-14 题集。
 
+## 11.10 答案质量评测补跑（待办，2026-12-15）
+
+题目修订后，5.3 的答案质量数字仍对应 2026-12-14 题集（4 道修订题未重新作答评分）。补跑条件与做法：
+
+- 需要 AstrBot（127.0.0.1:6185）在线，且 `backend/.env` 的 `ASTRBOT_TOKEN` 有效；
+- 建议只补跑 4 道修订题 × 3 种模式（none/full/rag，共 12 次调用），再替换 `answer-eval-100.csv` 中对应行并重算总分；
+- 当前阻塞原因：AstrBot 未运行；夜间无人值守不启动外部网关（会拉起 QQ 平台适配器），等有人在时再补。
+- 复跑命令（补跑脚本支持 `--ids` 后）：
+
+```powershell
+python bench/rag/eval_answer.py --ids q009,q043,q063,q068 --modes none,full,rag --out bench/rag/results/answer-eval-fix4.csv
+```
+
 ## 12. 提交前检查清单
 
 - [ ] `kb.enabled=false` 全量测试通过，行为无变化
