@@ -51,7 +51,9 @@ def chart_retrieval():
 
 
 def chart_answer():
-    path = os.path.join(RESULTS, "answer-eval-100.csv")
+    path = os.path.join(RESULTS, "answer-eval-100-v2.csv")
+    if not os.path.exists(path):
+        path = os.path.join(RESULTS, "answer-eval-100.csv")
     if not os.path.exists(path):
         return
     scores = {}

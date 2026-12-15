@@ -48,7 +48,9 @@ python bench/rag/backfill_kb.py --token-file <ADMIN_JWT文件> --groups-file gro
 ## 答案质量三组对照
 
 ```powershell
-python bench/rag/eval_answer.py --limit 60 --out bench/rag/results/answer-eval.csv
+# 默认读取 100 题（questions.jsonl）；需后端 8081、embedding sidecar 8099、AstrBot 6185 在线
+$env:QQAI_TOKEN = "<ADMIN_JWT>"
+python bench/rag/eval_answer.py --limit 100 --workers 6 --out bench/rag/results/answer-eval-100-v2.csv
 ```
 
 - `none`：无检索直接问模型

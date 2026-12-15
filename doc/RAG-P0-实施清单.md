@@ -1,6 +1,8 @@
 # RAG（P0 群内问答）实施清单
 
 > 状态：**RAG P0 + P1 + P2 全部落地（2026-12-14）**——评测集扩到 **100 题**并校验通过（gold 102/102 存在且已索引）；100 题混合检索 Recall@5 0.910 / MRR@5 0.737，答案质量 RAG 4.22 vs 全量拼接 3.11 vs 无检索 1.61，检索 P95 1.71s；论文第 5 章素材见 `doc/RAG-第5章实验素材.md`（含 3 张图）；B3 重排不做。
+>
+> 2026-12-15 更新：修订题集后全量答案复测 **RAG 4.39 / 全量 3.13 / 无检索 1.49**（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；检索 **Recall@5 0.940 / MRR@5 0.861**；向量缓存后检索 P95 **0.50s**。
 > 关联文档：[知识库（RAG）接入方案](frontend/src/docs/development/rag-knowledge-base-design.md)（早期设计稿，覆盖日报/分析场景）。
 
 ## 0.1 方案复核与修订（2026-12-14，模型升级后）
@@ -336,20 +338,13 @@ CHAR_LENGTH(TRIM(REGEXP_REPLACE(m.content, '\\[CQ:[^]]*\\]', ' '))) >= 2
 - 混合检索未漂移，4 道修订题全部命中（q009/q063/q068 第 1 位，q043 第 5 位）。
 - 关键词基线下降是机制问题：每词只取 `recallPerTerm=20` 条候选，语料翻倍后旧 gold 被挤出候选池（15 题掉点、0 题新增命中，掉点 gold 多为 12-06 前后的旧消息）。
 - 产物：`bench/rag/results/100-hybrid-v3.csv`、`100-keyword-v3.csv`、`summary-100-*-v3.json`。
-- 答案质量评测未随修订重跑（需要 AstrBot 与 300 次 LLM 调用），5.3 的数字仍对应 2026-12-14 题集。
+- 答案质量评测已随修订题集于 2026-12-15 全量复测（见 11.13）：RAG 4.39 / 良好率 85.0%。
 
-## 11.10 答案质量评测补跑（待办，2026-12-15）
+## 11.10 答案质量评测补跑（2026-12-15 已完成）
 
-题目修订后，5.3 的答案质量数字仍对应 2026-12-14 题集（4 道修订题未重新作答评分）。补跑条件与做法：
-
-- 需要 AstrBot（127.0.0.1:6185）在线，且 `backend/.env` 的 `ASTRBOT_TOKEN` 有效；
-- 建议只补跑 4 道修订题 × 3 种模式（none/full/rag，共 12 次调用），再替换 `answer-eval-100.csv` 中对应行并重算总分；
-- 当前阻塞原因：AstrBot 未运行；夜间无人值守不启动外部网关（会拉起 QQ 平台适配器），等有人在时再补。
-- 复跑命令（补跑脚本支持 `--ids` 后）：
-
-```powershell
-python bench/rag/eval_answer.py --ids q009,q043,q063,q068 --modes none,full,rag --out bench/rag/results/answer-eval-fix4.csv
-```
+- 原计划只补跑 4 道修订题；AstrBot（6185）与 sidecar（8099）在线后，直接在当前 100 题（含 4 道修订题）上全量重跑三种模式，避免“只替换 4 行”与旧题集混算。
+- 命令：`python bench/rag/eval_answer.py --out bench/rag/results/answer-eval-100-v2.csv --workers 6`（环境 `QQAI_TOKEN` 为 ADMIN JWT）。
+- 结果见 11.13：300 条结果、0 错误；旧版 `answer-eval-100.csv` 保留作对照。
 
 ## 11.11 关键词降级召回改进（2026-12-15）
 
@@ -376,6 +371,21 @@ python bench/rag/eval_answer.py --ids q009,q043,q063,q068 --modes none,full,rag 
 - 结果（同语料、300 次）：P50 187.56 ms、P95 499.59 ms、均值 251.20 ms（P95 下降约 88%）；100 题混合检索保持 Recall@5 0.940 / MRR@5 0.861。
 - 产物：`latency-with-cache.csv`、`100-hybrid-with-cache.csv`、`summary-100-hybrid-with-cache.json`；单测 `KbVectorCacheTest`（4）+ `KbSearchServiceTest` 缓存用例（1）。
 - 限制：进程内缓存，多实例/多群各自一份；2.43 万条/群约 50 MB；更大规模仍需 ANN。
+
+## 11.13 答案质量全量复测（2026-12-15）
+
+- 条件：AstrBot 6185 在线（`opencodego/deepseek-v4.1-flash`），embedding sidecar 8099 在线；后端 8081 当前版本（关键词候选 200、混合关键词前 20、向量缓存）；100 题（fact 67 / decision 27 / multi-hop 3 / file 2 / timeline 1）。
+- 结果（300 条结果，每题每组各一次作答+一次评分，共 600 次模型调用，0 错误）：
+
+| 方案 | 旧版（2026-12-14） | 新版（2026-12-15） |
+|---|---:|---:|
+| 无检索 | 1.61 / 4.0% | 1.49 / 6.0% |
+| 全量拼接 | 3.11 / 48.0% | 3.13 / 51.0% |
+| **RAG** | 4.22 / 82.0% | **4.39 / 85.0%** |
+
+- RAG 分题型：fact 4.43（67）、decision 4.37（27）、multi-hop 3.67（3）、file 5.00（2）、timeline 3.00（1）。
+- 产物：`bench/rag/results/answer-eval-100-v2.csv`；图表 `doc/assets/rag/fig5-2-answer-quality.png` 已按新版重绘；第 5 章 5.3/5.6/5.7/5.8/5.9 与实验素材已更新。
+- 说明：单次采样、同源裁判；无检索与全量的 ±0.1–0.2 波动说明存在采样/裁判噪声，RAG 相对优势结论不变。
 
 ## 12. 提交前检查清单
 
