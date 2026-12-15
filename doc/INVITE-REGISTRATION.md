@@ -49,6 +49,8 @@ POST /api/auth/register
 - MySQL 实测（临时以 `REGISTRATION_REQUIRE_INVITE=true` 启动）：管理员 API 创建/列表/停用正常；无码注册 400、有码注册 200、用尽复用 400；测试用户与邀请码已从库中清理，后端已按默认（false）重启。
 - 前端（2026-12-15）：`UserLogin.vue` 注册表单新增邀请码输入框，`authApi.register` 第 4 参数 `inviteCode` 仅在非空时提交，成功后清空；`npm run guard`、`npm run build` 均通过。未做浏览器端真机点击验证（需后端开启门禁并登录界面）。
 
+补充（2026-12-15 晚）：`/login` 主登录页 `LoginPage.vue` 的注册表单此前漏加邀请码输入（只有 `UserLogin.vue` 有），门禁开启后经该页面注册会被 400 拒绝。现已补齐：可选邀请码输入（自动转大写、最多 32 字符）、草稿持久化、注册成功后清空，并作为第 4 参数传给 `authApi.register`（空值不提交字段）。`npm run guard`、`npm run build` 通过。
+
 ## 管理后台页面（2026-12-15）
 
 - 入口：`/admin?tab=invite-codes`，侧栏系统分组「邀请码管理」（`AdminInviteCodes.vue`，懒加载）。

@@ -246,6 +246,24 @@
             </div>
           </div>
 
+          <div class="form-group">
+            <div class="input-wrapper">
+              <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path>
+              </svg>
+              <input
+                v-model.trim="registerForm.inviteCode"
+                type="text"
+                placeholder="邀请码（开启注册门禁时必填，可留空）"
+                autocomplete="off"
+                maxlength="32"
+                :disabled="isProcessing"
+                class="form-input"
+                @input="registerForm.inviteCode = registerForm.inviteCode.toUpperCase()"
+              />
+            </div>
+          </div>
+
           <div v-if="errorMessage" class="error-message">
             <svg class="error-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
@@ -334,7 +352,8 @@ export default {
       username: '',
       nickname: '',
       password: '',
-      confirmPassword: ''
+      confirmPassword: '',
+      inviteCode: ''
     }));
 
     // 恢复上次的登录/注册标签页
@@ -457,7 +476,8 @@ export default {
         await authApi.register(
           registerForm.username,
           registerForm.password,
-          registerForm.nickname || registerForm.username
+          registerForm.nickname || registerForm.username,
+          registerForm.inviteCode
         );
 
         const data = await authApi.login(registerForm.username, registerForm.password);
