@@ -105,6 +105,12 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
                                                    Pageable pageable);
 
     /**
+     * 查询早于 cutoff 仍处于 mediaPending 的消息（按 id 升序，供排队超时/任务丢失后的补偿重入队）。
+     */
+    @Query("SELECT m FROM Message m WHERE m.mediaPending = true AND m.createdAt < :cutoff ORDER BY m.id ASC")
+    List<Message> findPendingMediaBefore(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
+
+    /**
      * 根据群号和消息类型列表查询未删除消息（用于右键按类型删除）
      */
     @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.messageType IN :types AND m.deleted = false AND m.archived = false")

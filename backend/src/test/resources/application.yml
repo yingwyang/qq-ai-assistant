@@ -67,6 +67,10 @@ app:
     enabled: false
   mail:
     enabled: false
+  rabbit:
+    # 测试共用一个本机 RabbitMQ：不启动监听器，防止抢走运行中后端的真实媒体/转码/广播任务
+    listeners-auto-startup: false
+    media-recovery-enabled: false
   config:
     override-dir: ./target/test-config
   plugin:

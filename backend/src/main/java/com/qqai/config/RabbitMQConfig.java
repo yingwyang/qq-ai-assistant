@@ -10,6 +10,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.retry.RejectAndDontRequeueRecoverer;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,6 +37,22 @@ import java.util.Map;
 public class RabbitMQConfig {
 
     private static final Logger log = LoggerFactory.getLogger(RabbitMQConfig.class);
+
+    /**
+     * 消费监听器是否随应用自动启动。测试环境必须设为 false：
+     * 测试上下文连接的是同一个本机 RabbitMQ，若监听器启动，会抢走正在运行的后端队列里的真实媒体任务，
+     * 并在测试的 H2 库里查不到对应消息后直接跳过/确认，导致线上消息永久停在 mediaPending。
+     */
+    @Value("${app.rabbit.listeners-auto-startup:true}")
+    private boolean listenersAutoStartup = true;
+
+    /** 媒体下载并发消费者数量（单消费者会被大视频/突发批量图片阻塞） */
+    @Value("${app.rabbit.media-concurrency:4}")
+    private int mediaConcurrency = 4;
+
+    /** 媒体下载每个消费者的 prefetch（并发数 × prefetch = 在途任务上限） */
+    @Value("${app.rabbit.media-prefetch:2}")
+    private int mediaPrefetch = 2;
 
     // ==================== Exchange 名称 ====================
     public static final String MEDIA_EXCHANGE = "qqai.media";
@@ -295,10 +312,15 @@ public class RabbitMQConfig {
         return template;
     }
 
-    /** 媒体下载消费者容器：prefetch=5 */
+    /** 媒体下载消费者容器：默认 4 并发 × prefetch 2 */
     @Bean("mediaContainerFactory")
     public SimpleRabbitListenerContainerFactory mediaContainerFactory(ConnectionFactory connectionFactory) {
-        return buildListenerFactory(connectionFactory, 5);
+        int concurrency = Math.max(1, Math.min(mediaConcurrency, 16));
+        int prefetch = Math.max(1, Math.min(mediaPrefetch, 20));
+        SimpleRabbitListenerContainerFactory factory = buildListenerFactory(connectionFactory, prefetch);
+        factory.setConcurrentConsumers(concurrency);
+        factory.setMaxConcurrentConsumers(concurrency);
+        return factory;
     }
 
     /** 语音转码消费者容器：prefetch=2（CPU 密集，限制并发） */
@@ -330,6 +352,8 @@ public class RabbitMQConfig {
         factory.setConnectionFactory(connectionFactory);
         factory.setMessageConverter(jacksonMessageConverter());
         factory.setPrefetchCount(prefetch);
+        // 测试上下文不启动监听器，避免消费共享 RabbitMQ 里正在运行后端的真实任务
+        factory.setAutoStartup(listenersAutoStartup);
         // 重试耗尽后不重新入队，由队列 x-dead-letter-exchange 路由到 DLQ
         factory.setDefaultRequeueRejected(false);
         factory.setAdviceChain(RetryInterceptorBuilder.stateless()

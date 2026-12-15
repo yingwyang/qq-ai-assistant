@@ -331,6 +331,20 @@ app:
     frontend-url: ${MAIL_FRONTEND_URL:http://localhost:5173}
     code-ttl-minutes: ${MAIL_CODE_TTL_MINUTES:10}
     max-attempts: 5
+  rabbit:
+    # 测试上下文必须关闭监听器（测试 application.yml 已设 false），否则会抢占运行中后端的真实 RabbitMQ 队列
+    listeners-auto-startup: ${RABBIT_LISTENERS_AUTO_STARTUP:true}
+    # 单消费者下载大视频/突发图片时会长期阻塞后续任务，改为可配置并发；并发 × prefetch 为在途上限
+    media-concurrency: ${MEDIA_DOWNLOAD_CONCURRENCY:4}
+    media-prefetch: ${MEDIA_DOWNLOAD_PREFETCH:2}
+    # 媒体任务丢失/中断后的自愈：启动 30 秒后运行，之后每 60 秒扫一批
+    media-recovery-enabled: ${MEDIA_RECOVERY_ENABLED:true}
+    media-recovery-initial-delay-ms: ${MEDIA_RECOVERY_INITIAL_DELAY_MS:30000}
+    media-recovery-interval-ms: ${MEDIA_RECOVERY_INTERVAL_MS:60000}
+    media-recovery-min-age-seconds: ${MEDIA_RECOVERY_MIN_AGE_SECONDS:900}
+    media-recovery-max-age-hours: ${MEDIA_RECOVERY_MAX_AGE_HOURS:6}
+    media-recovery-batch-size: 200
+    media-recovery-max-batches: 3
   http:
     connect-timeout-ms: ${HTTP_CONNECT_TIMEOUT_MS:10000}     # 连接超时
     response-timeout-ms: ${HTTP_RESPONSE_TIMEOUT_MS:60000}   # 轻量内部调用（NapCat 等）读取超时

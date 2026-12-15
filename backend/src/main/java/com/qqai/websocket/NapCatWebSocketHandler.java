@@ -181,15 +181,23 @@ public class NapCatWebSocketHandler extends TextWebSocketHandler {
 
             // 投递媒体任务到 RabbitMQ(与 HTTP Webhook 通道一致)
             if (hasMediaTasks) {
+                int delivered = 0;
                 for (MediaTaskPayload task : parsed.getMediaTasks()) {
                     task.setMessageId(savedMessage.getId());
-                    if ("voice".equals(task.getMediaType())) {
-                        messageQueueService.sendVoiceTranscode(task);
-                    } else {
-                        messageQueueService.sendMediaDownload(task);
+                    try {
+                        if ("voice".equals(task.getMediaType())) {
+                            messageQueueService.sendVoiceTranscode(task);
+                        } else {
+                            messageQueueService.sendMediaDownload(task);
+                        }
+                        delivered++;
+                    } catch (Exception e) {
+                        // 单条投递失败不阻断其它任务；遗留 mediaPending 由补偿任务重新入队
+                        log.error("投递媒体任务失败（待补偿）: dbId={}, mediaType={}, err={}",
+                                savedMessage.getId(), task.getMediaType(), e.toString());
                     }
                 }
-                log.info("已投递 {} 个媒体任务, dbId={}", parsed.getMediaTasks().size(), savedMessage.getId());
+                log.info("已投递 {}/{} 个媒体任务, dbId={}", delivered, parsed.getMediaTasks().size(), savedMessage.getId());
             }
 
             // 保存群聊信息(与 HTTP Webhook 通道一致)

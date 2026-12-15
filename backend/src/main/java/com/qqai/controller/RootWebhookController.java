@@ -287,15 +287,23 @@ public class RootWebhookController {
 
             // 投递媒体任务到 RabbitMQ（图片/视频 → media.download，语音 → voice.transcode）
             if (hasMediaTasks) {
+                int delivered = 0;
                 for (MediaTaskPayload task : parsed.getMediaTasks()) {
                     task.setMessageId(savedMessage.getId());
-                    if ("voice".equals(task.getMediaType())) {
-                        messageQueueService.sendVoiceTranscode(task);
-                    } else {
-                        messageQueueService.sendMediaDownload(task);
+                    try {
+                        if ("voice".equals(task.getMediaType())) {
+                            messageQueueService.sendVoiceTranscode(task);
+                        } else {
+                            messageQueueService.sendMediaDownload(task);
+                        }
+                        delivered++;
+                    } catch (Exception e) {
+                        // 单条投递失败不能阻断其它任务/群信息保存；遗留的 mediaPending 由补偿任务重新入队
+                        log.error("投递媒体任务失败（待补偿）: dbId={}, mediaType={}, err={}",
+                                savedMessage.getId(), task.getMediaType(), e.toString());
                     }
                 }
-                log.info("已投递 {} 个媒体任务, dbId={}", parsed.getMediaTasks().size(), savedMessage.getId());
+                log.info("已投递 {}/{} 个媒体任务, dbId={}", delivered, parsed.getMediaTasks().size(), savedMessage.getId());
             }
 
             // 群聊 AI 自动回复：仅当消息 @ 登录账号时触发（开关与群/人白黑名单在后台「AI 回复」页）

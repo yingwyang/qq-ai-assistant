@@ -57,9 +57,20 @@ Select-String -Path backend-run.log -Pattern 'mediaType=|媒体下载完成|【D
 
 RabbitMQ 管理台：<http://127.0.0.1:15672>（guest / guest）
 
-- `media.download.queue` 堆积 → 消费者没跟上或卡住；
+- `media.download.queue` 堆积 → 消费者没跟上或卡住；正常并发为 **4 个消费者 × prefetch 2**（`MEDIA_DOWNLOAD_CONCURRENCY` / `MEDIA_DOWNLOAD_PREFETCH`），管理台 `consumers` 应显示至少 4；
+- `media.download.queue` 为 0 但数据库仍有 `media_pending=1` → 任务被错误消费跳过/投递丢失，见下方「永久显示下载中」；
 - `media.download.dlq` 有积压 → 有任务反复失败，看 ② 的日志找原因；
 - 相关队列：`voice.transcode.queue`、`ai.analysis.queue`、`broadcast.queue` 及各自的 `.dlq`。
+
+#### 永久显示“图片下载中...”/“视频下载中...” (2026-12-16 已修复)
+
+- **根因 1（本次实际数据）**：`mvn test` 的 Spring 测试上下文连接同一个本机 RabbitMQ，测试里的 `@RabbitListener` 会抢走运行中后端的真实 `media.download.queue` 任务；测试在 H2 库里查不到消息，直接 return（消息被 ack），线上 MySQL 的 `media_pending` 永远为 1。实测积压 883 条，`media.download.queue` ready/unacked 均为 0。
+  - 修复：`app.rabbit.listeners-auto-startup`（生产默认 true；测试配置 false）→ 所有监听器容器工厂调用 `setAutoStartup`，测试上下文不再有消费者；`RabbitMQConfigListenerTest` 锁定该行为。
+  - 验证：运行中后端 4 个消费者，执行 `mvn -Dtest=ActuatorHealthSecurityTest test` 全程 RabbitMQ 管理台 consumers 始终为 4。
+- **根因 2（突发消息）**：媒体消费者原先只有 1 个线程，大视频或批量图片会串行阻塞。现默认 4 并发 × prefetch 2（可在 `.env` 调 `MEDIA_DOWNLOAD_CONCURRENCY` / `MEDIA_DOWNLOAD_PREFETCH`）。
+- **兜底自愈**：`MediaPendingRecoveryService` 启动 30s 后每 60s 扫描超过 15 分钟仍未完成的 `media_pending=1` 消息：6 小时内的按 `content` 原始 CQ 码重建任务重新入队；超过 6 小时或无法解析的写 `[图片已过期]`/`[视频已过期]`/`[媒体已过期]` 并广播 `message_update`，前端不再无限转圈。本次已把 883 条遗留清到 0。
+- **生产端**：Webhook / NapCat WS 逐条 `try/catch` 投递媒体任务，单个投递失败不会中断其它任务，遗留记录由补偿任务重新入队。
+- 关键配置：`MEDIA_RECOVERY_ENABLED`（默认 true）、`MEDIA_RECOVERY_MIN_AGE_SECONDS`（900）、`MEDIA_RECOVERY_MAX_AGE_HOURS`（6）；测试配置固定关闭补偿与监听器。**运行 `mvn test` 时无需再停后端**（测试不再消费共享 RabbitMQ 队列）。
 
 ### ④ 看磁盘与来源（NapCat / QQ 侧）
 
@@ -212,6 +223,10 @@ Start-Process -FilePath "cmd.exe" -ArgumentList "/c","mvn -q spring-boot:run 1> 
 | `file.download.max-size-mb` | `FILE_DOWNLOAD_MAX_MB` | 100 | 普通媒体下载上限 |
 | `file.download.max-video-size-mb` | `FILE_DOWNLOAD_MAX_VIDEO_MB` | 300 | 视频下载上限 |
 | `app.debug.log-media-payload` | `application.yml` | `false` | 打开后打印图片/视频事件的完整载荷（含聊天内容，仅排查时临时开启） |
+| `app.rabbit.listeners-auto-startup` | `RABBIT_LISTENERS_AUTO_STARTUP` | `true` | 监听器是否随应用启动；测试配置 false，生产保持 true |
+| `app.rabbit.media-concurrency` | `MEDIA_DOWNLOAD_CONCURRENCY` | `4` | 媒体下载并发消费者数（1-16） |
+| `app.rabbit.media-prefetch` | `MEDIA_DOWNLOAD_PREFETCH` | `2` | 每个媒体消费者的 prefetch（1-20） |
+| `app.rabbit.media-recovery-enabled` | `MEDIA_RECOVERY_ENABLED` | `true` | 是否启用 mediaPending 超时补偿；测试固定 false |
 | `enableLocalFile2Url` | NapCat `config/onebot11_<qq>.json` | — | NapCat 侧"本地文件转 URL"开关 |
 
 ### 路径与端口
