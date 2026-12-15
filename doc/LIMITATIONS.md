@@ -147,8 +147,9 @@
 ## 五、工程质量（P2）
 
 ### 17. 测试结构偏「单元/切片」
-- 581 项全绿，但官方网关无集成测试（依赖真实凭证 + IP 白名单）；前端只有 `npm run guard`，无 e2e。
-- 缓解：mock 官方 HTTP/WS 的契约测试；Playwright 关键路径回归。
+- 后端 **665 项全绿**（664 通过 + 1 项可选真实 Redis 集成测试默认跳过，2026-12-16）；官方网关仍无真实集成测试（依赖真实凭证 + IP 白名单），由 mock 官方 HTTP/WS 的契约测试覆盖。
+- 前端 `npm run guard` 为静态守卫；另有 `frontend/scripts/` 下 Playwright 脚本覆盖登录/暗色体检/支付链路/安全加固/找回密码/外观设置等关键路径（需显式指定 JWT 与 CHROME_PATH 运行）。
+- 媒体下载已补测试隔离回归（`RabbitMQConfigListenerTest` 防止测试监听器抢占共享 RabbitMQ）与补偿单测（`MediaPendingRecoveryServiceTest`）。
 
 ### 18. 文档与代码漂移
 - `doc/CODE_WIKI.md` 原本没有官方通道章节（本次补）；`doc/DEFENSE_GUIDE.md` 仍以 NapCat 为主线（本次加现状说明）。

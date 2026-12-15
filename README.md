@@ -2,7 +2,7 @@
 
 QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
 
-> **当前状态（2026-12-16）**：后端全量测试 **665 项**（0 失败 0 错误；664 通过 + 1 项可选真实 Redis 集成测试默认跳过）；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；新增邮箱验证码找回密码（`/reset-password` + SMTP，Flyway V4）；计划任务统一无窗口启动（修复每 10 分钟闪 cmd 窗口）；媒体下载修复测试监听器抢占共享 RabbitMQ 导致永久“下载中”（测试隔离 + 4 并发×prefetch 2 + 超时补偿自愈，已清理 883 条遗留）；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；管理后台 15 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、群聊置顶、侧栏宽度可调、音视频时长、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
+> **当前状态（2026-12-16）**：后端全量测试 **665 项**（0 失败 0 错误；664 通过 + 1 项可选真实 Redis 集成测试默认跳过）；外观设置支持浅色 / 深色 / 跟随系统（默认跟随设备、跨标签页同步）；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；新增邮箱验证码找回密码（`/reset-password` + SMTP，Flyway V4）；计划任务统一无窗口启动（修复每 10 分钟闪 cmd 窗口）；媒体下载修复测试监听器抢占共享 RabbitMQ 导致永久“下载中”（测试隔离 + 4 并发×prefetch 2 + 超时补偿自愈，已清理 883 条遗留）；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；管理后台 15 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、群聊置顶、侧栏宽度可调、音视频时长、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
 > 已知短板与演进建议见 [doc/LIMITATIONS.md](doc/LIMITATIONS.md)；答辩/技术细节阅读路径见 [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md)。
 
 ## 技术栈
@@ -390,11 +390,14 @@ docker-compose up -d
 - 删除 3 篇与代码不符的旧页（`/help`、`/ai <内容>` 等后端并不存在的命令，以及不存在的"插件管理"菜单）。
 - 仓库侧新增/更新：[媒体排查手册](doc/MEDIA_TROUBLESHOOTING.md)、[AI 摘要排查手册](doc/AI_SUMMARY_TROUBLESHOOTING.md)、[AI 摘要实装方案](frontend/src/docs/development/ai-summary-design.md)。
 
-### 七、待办与遗留
+### 七、待办与遗留（2026-12-16 核对）
 
-- **AI 摘要实装**：设计稿已就绪（结构化字段 → 单条按需 → 批量工具 → 群日报），建议按阶段 0→3 推进。
-- **5 处代码与文案不一致**：① 媒体过期占位符在前端被显示成"已删除"；② 绑定 QQ 弹窗文案说"用手机 QQ 发送验证码"，实际是机器人向该 QQ 发私信；③ 双持月卡显示"专属折扣 8 折"，实际按 `all_tier_discount`（0.7）计费；④ `CORS_ALLOWED_ORIGINS` 环境变量实际不生效（`application.yml` 为硬编码白名单）；⑤ 摘要 JSON 在消息气泡里原样展示。
-- `GET /api/system/napcat/login-status` 恒返回 `loggedIn:false`：登录页状态灯是**进程级**检测（端口存活），**不代表 QQ 已登录**。
+- **官方群出站媒体**：网页向官方群发图片/文件尚未接线（`OfficialImAdapter` 显式拒绝 image/file 段）；文本、@、回复、TTS 语音已支持。
+- **官方被动回复窗口/主动频控**：尚未提前建模，目前依赖官方接口报错；事件时间可进一步用于本地判断。
+- **`ChatInterface.vue` 体量较大**：可继续拆 composable（`useChatMessages` / `useComposer` / `useGroupDigest`），当前功能与测试均稳定。
+- **AI 摘要**：阶段 0–3、标签点击搜索、后台摘要设置、群日报定时生成与手动推送均已实装（见 [ai-summary-design.md](frontend/src/docs/development/ai-summary-design.md)）。
+- **已闭环（原遗留清单，逐项核对）**：① 媒体过期占位符已与「已删除」区分展示；② 绑定 QQ 弹窗文案已改为「机器人向该 QQ 发私信验证码」；③ 双持折扣按接口下发 `all_tier_discount` 展示（不再写死 8 折）；④ `CORS_ALLOWED_ORIGINS` 已由 `application.yml` 环境变量占位接管；⑤ 摘要由 `aiSummaryView` 结构化渲染，不再把 JSON 原样贴进气泡。
+- **NapCat 登录态**：`/api/system/napcat/login-status` 已改走 OneBot `/get_login_info`（权威 `loggedIn/qq/nickname`），不再恒为 false；登录页端口状态灯仅表示进程存活，不代表 QQ 已登录。
 
 ### 变更时间线
 
@@ -423,6 +426,11 @@ docker-compose up -d
 | 2026-10-29 | 组件插件化 Phase 4 + 收尾文档：新增 `capability.tts`（TtsProvider）与 `adapter.tts.GptSovitsTtsAdapter`，SystemController 的 /tts、/tts/characters、/tts/switch-character 改走接口；新增 `frontend/src/docs/development/plugin-architecture.md`（分层/描述符/状态机/故障注入/回滚）。TTS 适配器单测覆盖透传与健康探测；四阶段（组件编排、对话、IM、TTS）全部落地 |
 | 2026-10-29 | NapCat 登录态与组件重启：`/api/system/napcat/login-status` 改为走 OneBot `/get_login_info`（权威判据，返回 `loggedIn/qq/nickname`；旧实现依赖配置文件/未公开 WebUI 端点，已登录时会误报 false）；QQ 登录面板登录成功后显示「已登录 昵称 + QQ」并停止轮询二维码，新增「重启 NapCat」按钮（含确认，会断开登录）；组件页每个组件也增加「重启」按钮；新增 `POST /api/system/components/{id}/restart`（ADMIN，审计 COMPONENT_RESTART）。同时修正编排器停止/重启的校验：停止超时端口仍可访问 → FAILED 并报错，重启前确认已停止，按端口兜底杀进程后再用 Stop-Process 重试。实测：login-status 返回 `qq=2488130337, nickname=陰陽`；重启 AstrBot 进程由 13928 换成 18200（端口监听 PID 11636），状态 RUNNING |
 | 2026-10-29 | 组件启停安全加固（真机故障注入）：①**端口被陌生进程占用**时 `start` 返回 409「端口已被其他进程占用」，不再把对方进程误认领为 RUNNING；②健康巡检不再把 STOPPED 状态自动改成 RUNNING（避免假健康）；③`STOPPED` 状态下端口被占用时 UI 不再显示「停止」按钮（防止误杀陌生进程）；④`stop` 在进程树 kill 后**始终**复查端口，若 AstrBot 的 python 孙进程脱离进程树残留则按端口清理（taskkill + Stop-Process 兜底）；⑤停止超时且端口仍可达 → FAILED+502，不再假报 STOPPED。实测：占位 6185 启动 → 409 且占位进程存活；停止 AstrBot 后进程树（cmd/astrbot/python/监听 PID）全部消失、端口释放；全量测试 364 项全绿 |
+
+| 2026-12-16 | 媒体永久“下载中”修复：测试上下文关闭 RabbitMQ 监听器避免抢占运行中后端任务（`app.rabbit.listeners-auto-startup=false`）；媒体下载并发提升至 4×prefetch 2；新增 `MediaPendingRecoveryService` 超时重入队/过期占位及 `message_update` 广播，线上 883 条遗留清零；`MediaPendingRecoveryServiceTest` 5 + `RabbitMQConfigListenerTest` 2，全量 665 项 |
+| 2026-12-16 | 找回密码：`/reset-password` 两步页面 + QQ SMTP 6 位验证码（10 分钟、BCrypt 哈希、最多 5 次、tokenVersion+1 全端下线、IP/邮箱限流、防账号枚举），Flyway V4；计划任务统一 `wscript + run-hidden.vbs` 隐藏启动修复每 10 分钟闪 cmd 窗口；`PasswordResetServiceTest` 8 |
+| 2026-12-16 | 外观设置：`useTheme` 拆分偏好（浅色/深色/跟随系统）与实际主题，默认跟随系统、系统切换实时响应、跨标签页 storage 同步并兼容旧 `app_theme`；用户菜单新增三选一入口，Playwright 12/12，guard/build 通过 |
+| 2026-12-16 | 文档核对：README「待办与遗留」按代码现状更新（原 5 处口径问题与 NapCat 登录态均已闭环），`doc/MEDIA_TROUBLESHOOTING.md` 补测试隔离/并发/补偿手册 |
 
 ## 第三方组件与外部依赖
 
