@@ -36,6 +36,10 @@ public class GroupMessageReplyService {
     @Autowired
     private AiReplySettingsService aiReplySettingsService;
 
+    /** 多轮上下文记忆；关闭或无记录时不影响回复 */
+    @Autowired(required = false)
+    private AiReplyMemoryService aiReplyMemoryService;
+
     @Autowired(required = false)
     private KbSearchService kbSearchService;
 
@@ -79,8 +83,12 @@ public class GroupMessageReplyService {
             }
             reply = truncateReply(reply);
             ImSendResult result = imGateway.sendGroupMessage(groupId, reply);
+            boolean sent = result != null && result.success();
+            if (sent && aiReplyMemoryService != null) {
+                aiReplyMemoryService.record(AiReplyMemoryService.SCOPE_GROUP, groupId, userQq, content, reply);
+            }
             log.info("群聊 AI 回复{} groupId={}, user={}, len={}",
-                    result != null && result.success() ? "已发送" : "发送失败", groupId, userQq, reply.length());
+                    sent ? "已发送" : "发送失败", groupId, userQq, reply.length());
         } catch (Exception e) {
             log.warn("群聊 AI 回复失败 groupId={}: {}", groupId, e.getMessage());
         } finally {
@@ -110,6 +118,12 @@ public class GroupMessageReplyService {
                 }
             } catch (Exception e) {
                 log.debug("群聊历史检索失败，忽略: {}", e.getMessage());
+            }
+        }
+        if (aiReplyMemoryService != null) {
+            String memory = aiReplyMemoryService.render(AiReplyMemoryService.SCOPE_GROUP, groupId);
+            if (memory != null && !memory.isEmpty()) {
+                sb.append('\n').append(memory).append('\n');
             }
         }
         sb.append("\n[群友 ").append(nickname == null || nickname.isBlank() ? "成员" : nickname)

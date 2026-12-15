@@ -62,4 +62,40 @@ class PrivateMessageReplyServiceTest {
         assertEquals(50, s.truncateReply(longText).length());
         assertEquals("短句", s.truncateReply("短句"));
     }
+
+    @Test
+    void promptIncludesMemoryAndRecordsSuccessfulTurn() throws Exception {
+        AstrBotService astrBot = mock(AstrBotService.class);
+        ImGateway gateway = mock(ImGateway.class);
+        AiReplyMemoryService memory = mock(AiReplyMemoryService.class);
+        when(memory.render("PRIVATE", "private_10001"))
+                .thenReturn("【最近的 AI 对话】\n对方: 上一问\n你: 上一答");
+        when(astrBot.chat(anyString(), org.mockito.ArgumentMatchers.isNull(), anyString()))
+                .thenReturn("新答");
+        when(gateway.sendPrivateMessage("10001", "新答")).thenReturn(true);
+
+        PrivateMessageReplyService s = service(astrBot, gateway);
+        ReflectionTestUtils.setField(s, "aiReplyMemoryService", memory);
+        s.replyAsync("10001", "private_10001", "新问");
+
+        String prompt = ReflectionTestUtils.invokeMethod(s, "buildPrompt", "private_10001", "新问");
+        assertTrue(prompt.contains("上一问"));
+        verify(memory).record("PRIVATE", "private_10001", "10001", "新问", "新答");
+    }
+
+    @Test
+    void failedSendDoesNotRecordMemory() throws Exception {
+        AstrBotService astrBot = mock(AstrBotService.class);
+        ImGateway gateway = mock(ImGateway.class);
+        AiReplyMemoryService memory = mock(AiReplyMemoryService.class);
+        when(astrBot.chat(anyString(), org.mockito.ArgumentMatchers.isNull(), anyString()))
+                .thenReturn("新答");
+        when(gateway.sendPrivateMessage("10001", "新答")).thenReturn(false);
+
+        PrivateMessageReplyService s = service(astrBot, gateway);
+        ReflectionTestUtils.setField(s, "aiReplyMemoryService", memory);
+        s.replyAsync("10001", "private_10001", "新问");
+
+        verify(memory, never()).record(anyString(), anyString(), anyString(), anyString(), anyString());
+    }
 }

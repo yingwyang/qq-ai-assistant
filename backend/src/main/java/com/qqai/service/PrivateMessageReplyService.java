@@ -47,6 +47,10 @@ public class PrivateMessageReplyService {
     @Autowired
     private AiReplySettingsService aiReplySettingsService;
 
+    /** 多轮上下文记忆；关闭或无记录时不影响回复 */
+    @Autowired(required = false)
+    private AiReplyMemoryService aiReplyMemoryService;
+
     @Value("${qqai.private-ai.max-reply-chars:1500}")
     private int maxReplyChars;
 
@@ -83,6 +87,9 @@ public class PrivateMessageReplyService {
             }
             reply = truncateReply(reply);
             boolean sent = imGateway.sendPrivateMessage(peer, reply);
+            if (sent && aiReplyMemoryService != null) {
+                aiReplyMemoryService.record(AiReplyMemoryService.SCOPE_PRIVATE, groupId, peer, content, reply);
+            }
             log.info("私聊 AI 回复{} peer={}, len={}", sent ? "已发送" : "发送失败", peer, reply.length());
         } catch (Exception e) {
             log.warn("私聊 AI 回复失败 peer={}: {}", peer, e.getMessage());
@@ -111,6 +118,12 @@ public class PrivateMessageReplyService {
                 }
             } catch (Exception e) {
                 log.debug("私聊历史检索失败，忽略: {}", e.getMessage());
+            }
+        }
+        if (aiReplyMemoryService != null) {
+            String memory = aiReplyMemoryService.render(AiReplyMemoryService.SCOPE_PRIVATE, groupId);
+            if (memory != null && !memory.isEmpty()) {
+                sb.append('\n').append(memory).append('\n');
             }
         }
         sb.append("\n[对方刚才说]\n").append(content.trim());

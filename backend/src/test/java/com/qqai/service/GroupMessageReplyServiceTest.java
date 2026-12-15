@@ -57,4 +57,27 @@ class GroupMessageReplyServiceTest {
         verify(gateway, never()).sendGroupMessage(anyString(), anyString());
         verify(astrBot, never()).chat(anyString(), isNull(), anyString());
     }
+
+    @Test
+    void promptIncludesMemoryAndRecordsSuccessfulTurn() throws Exception {
+        AstrBotService astrBot = mock(AstrBotService.class);
+        ImGateway gateway = mock(ImGateway.class);
+        AiReplySettingsService settings = mock(AiReplySettingsService.class);
+        AiReplyMemoryService memory = mock(AiReplyMemoryService.class);
+        when(settings.isAllowed("1082243522", "10001", false)).thenReturn(true);
+        when(memory.render("GROUP", "1082243522"))
+                .thenReturn("【最近的 AI 对话】\n对方: 上一问\n你: 上一答");
+        when(astrBot.chat(anyString(), isNull(), anyString())).thenReturn("这是群回复");
+        when(gateway.sendGroupMessage("1082243522", "这是群回复"))
+                .thenReturn(new ImSendResult(true, "m1", null));
+
+        GroupMessageReplyService s = service(astrBot, gateway, settings);
+        ReflectionTestUtils.setField(s, "aiReplyMemoryService", memory);
+        s.replyAsync("1082243522", "10001", "张三", "在吗");
+
+        String prompt = (String) ReflectionTestUtils.invokeMethod(
+                s, "buildPrompt", "1082243522", "10001", "张三", "在吗");
+        assertTrue(prompt.contains("上一问"));
+        verify(memory).record("GROUP", "1082243522", "10001", "在吗", "这是群回复");
+    }
 }

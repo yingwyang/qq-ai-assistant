@@ -278,6 +278,12 @@ qqai:
     max-reply-chars: ${QQAI_PRIVATE_AI_MAX_REPLY_CHARS:1500}
   group-ai:
     max-reply-chars: ${QQAI_GROUP_AI_MAX_REPLY_CHARS:1500}
+  # AI 自动回复的多轮上下文记忆（存 ai_reply_turns 表）
+  ai-reply-memory:
+    enabled: ${QQAI_AI_REPLY_MEMORY_ENABLED:true}
+    max-turns: ${QQAI_AI_REPLY_MEMORY_MAX_TURNS:6}
+    max-chars: ${QQAI_AI_REPLY_MEMORY_MAX_CHARS:1200}
+    keep-per-scope: ${QQAI_AI_REPLY_MEMORY_KEEP_PER_SCOPE:50}
 
 # JWT配置
 jwt:
