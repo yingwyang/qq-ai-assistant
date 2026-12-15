@@ -538,6 +538,8 @@
 
     <!-- 全局确认框：admin 域内所有 showConfirm() 调用都靠它渲染（原先只在 HomeView 挂载） -->
     <ConfirmDialog />
+    <!-- 全局 Toast：管理端之前没有挂载，showToast() 在 admin 域不可见；复制成功等提示依赖它 -->
+    <Toast />
   </div>
 </template>
 
@@ -547,6 +549,7 @@ import { ref, reactive, computed, onMounted, onUnmounted, provide, defineAsyncCo
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import ConfirmDialog, { showConfirm } from '../components/ConfirmDialog.vue';
+import Toast from '../components/Toast.vue';
 import { formatFileSize, logout as apiLogout, adminOrdersApi, systemApi } from '../services/api';
 import { useTheme } from '../composables/useTheme';
 import { useAdminNav, adminTabMeta, isAdminTabKey } from '../composables/useAdminNav';
@@ -578,7 +581,7 @@ import logger from '../utils/logger';
 
 export default {
   name: 'AdminView',
-  components: { Icon, ConfirmDialog },
+  components: { Icon, ConfirmDialog, Toast },
   setup() {
     const router = useRouter();
     const route = useRoute();

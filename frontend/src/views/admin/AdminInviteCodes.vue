@@ -119,6 +119,7 @@ import StatePanel from '../../components/common/StatePanel.vue';
 import { showConfirm } from '../../components/ConfirmDialog.vue';
 import { showToast } from '../../components/Toast.vue';
 import { adminApi } from '../../services/api';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export default {
   name: 'AdminInviteCodes',
@@ -200,14 +201,10 @@ export default {
 
     async function copyCode(code) {
       try {
-        if (!navigator.clipboard || !navigator.clipboard.writeText) {
-          showToast('当前环境不支持自动复制，请手动选择', 'warning');
-          return;
-        }
-        await navigator.clipboard.writeText(code);
-        showToast('已复制邀请码', 'success');
+        await copyTextToClipboard(code);
+        showToast('复制成功', 'success');
       } catch (e) {
-        showToast('复制失败，请手动选择', 'warning');
+        showToast('复制失败，请手动选中复制', 'error');
       }
     }
 

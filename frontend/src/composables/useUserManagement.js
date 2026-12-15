@@ -2,6 +2,8 @@ import { computed, reactive, ref } from 'vue';
 import { adminApi } from '../services/api';
 import logger from '../utils/logger';
 import { showConfirm } from '../components/ConfirmDialog.vue';
+import { showToast } from '../components/Toast.vue';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 /** 与后端一致：8-64 位，同时包含大写字母、小写字母与数字 */
 const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[A-Za-z\d@$!%*?&]{8,64}$/;
@@ -318,10 +320,10 @@ export function useUserManagement({ showSystemMsg } = {}) {
     const pwd = resetPasswordModal.password || '';
     if (!pwd) return;
     try {
-      await navigator.clipboard.writeText(pwd);
-      if (showSystemMsg) showSystemMsg('新密码已复制到剪贴板');
+      await copyTextToClipboard(pwd);
+      showToast('复制成功', 'success');
     } catch (e) {
-      if (showSystemMsg) showSystemMsg('复制失败，请手动选中复制', 'error');
+      showToast('复制失败，请手动选中复制', 'error');
     }
   };
 
