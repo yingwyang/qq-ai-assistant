@@ -304,6 +304,7 @@ app:
     long-timeout-ms: ${HTTP_LONG_TIMEOUT_MS:300000}          # 大模型 / 语音合成等长耗时调用的读取超时
   registration:
     enabled: ${APP_REGISTRATION_ENABLED:true}
+    require-invite: ${REGISTRATION_REQUIRE_INVITE:false}
     rate-limit-per-ip: 5
     rate-limit-window-minutes: 1
   cors:

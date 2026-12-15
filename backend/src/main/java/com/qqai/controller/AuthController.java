@@ -18,6 +18,7 @@ import com.qqai.security.JwtAuthenticationFilter;
 import com.qqai.security.JwtUtil;
 import com.qqai.security.TokenBlacklistService;
 import com.qqai.service.CreditService;
+import com.qqai.service.InviteCodeService;
 import com.qqai.service.PluginEnsureService;
 import com.qqai.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -79,6 +80,9 @@ public class AuthController {
 
     @Autowired
     private AppRegistrationProperties registrationProperties;
+
+    @Autowired
+    private InviteCodeService inviteCodeService;
 
     @Autowired
     private RateLimiterService rateLimiterService;
@@ -198,6 +202,11 @@ public class AuthController {
         if (userService.findByUsername(username).isPresent()) {
             return ResponseEntity.badRequest()
                     .body(ApiResponse.error(400, "用户名已存在"));
+        }
+
+        // 可选邀请码门禁：先校验并原子消费，再创建账号；默认关闭（config 默认 false）
+        if (registrationProperties.isRequireInvite()) {
+            inviteCodeService.consume(req.inviteCode());
         }
 
         User user = new User();

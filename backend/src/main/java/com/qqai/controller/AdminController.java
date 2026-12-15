@@ -1,10 +1,14 @@
 package com.qqai.controller;
 
 import com.qqai.dto.common.ApiResponse;
+import com.qqai.dto.auth.CreateInviteCodeRequest;
+import com.qqai.entity.InviteCode;
 import com.qqai.entity.User;
 import com.qqai.security.AuthPrincipal;
 import com.qqai.service.AuditLogService;
+import com.qqai.service.InviteCodeService;
 import com.qqai.service.UserService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -29,6 +33,9 @@ public class AdminController {
     private AuditLogService auditLogService;
 
     @Autowired
+    private InviteCodeService inviteCodeService;
+
+    @Autowired
     private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
     /**
@@ -47,6 +54,32 @@ public class AdminController {
             return ap.username();
         }
         return "unknown";
+    }
+
+    /**
+     * 创建注册邀请码（管理员）。
+     */
+    @PostMapping("/invite-codes")
+    public ResponseEntity<ApiResponse<InviteCode>> createInviteCode(@RequestBody @Valid CreateInviteCodeRequest req) {
+        InviteCode code = inviteCodeService.create(currentUsername(), req.maxUses(), req.expiresAt(), req.note());
+        return ResponseEntity.ok(ApiResponse.success(code));
+    }
+
+    /**
+     * 查看最近的邀请码（最多 100 条）。
+     */
+    @GetMapping("/invite-codes")
+    public ResponseEntity<ApiResponse<List<InviteCode>>> listInviteCodes() {
+        return ResponseEntity.ok(ApiResponse.success(inviteCodeService.list()));
+    }
+
+    /**
+     * 停用邀请码（管理员）。
+     */
+    @PostMapping("/invite-codes/{id}/revoke")
+    public ResponseEntity<ApiResponse<Void>> revokeInviteCode(@PathVariable Long id) {
+        inviteCodeService.revoke(id);
+        return ResponseEntity.ok(ApiResponse.success());
     }
 
     /**

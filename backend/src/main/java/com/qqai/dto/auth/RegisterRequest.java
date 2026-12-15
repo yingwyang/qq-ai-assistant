@@ -12,6 +12,9 @@ public record RegisterRequest(
         @Size(min = 8, max = 64, message = "密码长度为 8-64 个字符")
         String password,
 
-        String nickname
+        String nickname,
+
+        /** 可选的注册邀请码；仅当 app.registration.require-invite=true 时必填 */
+        String inviteCode
 ) {
 }
