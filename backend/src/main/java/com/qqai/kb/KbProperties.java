@@ -61,8 +61,10 @@ public class KbProperties {
         private int finalK = 5;
         /** 单片段最大字符数，超出截断。 */
         private int maxChars = 300;
-        /** 每个检索词召回多少条候选。 */
-        private int recallPerTerm = 20;
+        /** 每个检索词召回多少条候选（关键词降级路径使用；混合路径只取前 hybridKeywordK 条参与融合）。 */
+        private int recallPerTerm = 200;
+        /** 混合融合时关键词侧最多取多少条参与 RRF，避免扩大召回后噪声稀释向量结果。 */
+        private int hybridKeywordK = 20;
         /** 向量召回多少条候选。 */
         private int recallK = 20;
         /** 一次查询最多用几个检索词。 */
@@ -76,6 +78,8 @@ public class KbProperties {
         public void setMaxChars(int maxChars) { this.maxChars = maxChars; }
         public int getRecallPerTerm() { return recallPerTerm; }
         public void setRecallPerTerm(int recallPerTerm) { this.recallPerTerm = recallPerTerm; }
+        public int getHybridKeywordK() { return hybridKeywordK; }
+        public void setHybridKeywordK(int hybridKeywordK) { this.hybridKeywordK = hybridKeywordK; }
         public int getRecallK() { return recallK; }
         public void setRecallK(int recallK) { this.recallK = recallK; }
         public int getMaxTerms() { return maxTerms; }

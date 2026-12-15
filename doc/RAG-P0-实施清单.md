@@ -351,6 +351,24 @@ CHAR_LENGTH(TRIM(REGEXP_REPLACE(m.content, '\\[CQ:[^]]*\\]', ' '))) >= 2
 python bench/rag/eval_answer.py --ids q009,q043,q063,q068 --modes none,full,rag --out bench/rag/results/answer-eval-fix4.csv
 ```
 
+## 11.11 关键词降级召回改进（2026-12-15）
+
+5.2.2 发现语料翻倍后关键词 Recall@5 从 0.680 降到 0.530，定位为每词候选上限 `recallPerTerm=20`。同题集、同语料对照：
+
+| recallPerTerm | 关键词 Recall@5 | 关键词 MRR@5 |
+|---|---:|---:|
+| 20 | 0.530 | 0.441 |
+| 50 | 0.590 | 0.515 |
+| 100 | 0.700 | 0.618 |
+| **200（默认）** | **0.780** | **0.677** |
+| 400 | 0.780 | 0.677 |
+
+混合路径：r200 全部关键词候选参与 RRF 时 Recall 降到 0.900（低分候选稀释向量结果）；新增 `hybridKeywordK=20` 只取关键词前 20 条融合后，混合 Recall@5 0.940 / MRR 0.861（原 0.930/0.762）。
+
+- 配置：`KB_RECALL_PER_TERM` 默认 200、`KB_HYBRID_KEYWORD_K` 默认 20（`KbProperties` 默认值同步）。
+- 延迟：r20 与 r200 单轮 100 次均值 3671 vs 3640 ms（无显著差异）；绝对延迟从 1711 ms 升到约 4 s 是语料翻倍后向量全量余弦导致（见 5.4 注）。
+- 产物：`100-keyword-r*.csv`、`100-hybrid-r*.csv`、`latency-r*.csv` 及对应 summary。
+
 ## 12. 提交前检查清单
 
 - [ ] `kb.enabled=false` 全量测试通过，行为无变化

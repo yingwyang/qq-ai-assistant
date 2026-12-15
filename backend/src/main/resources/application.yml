@@ -267,7 +267,8 @@ kb:
   retrieval:
     final-k: ${KB_FINAL_K:5}
     max-chars: ${KB_MAX_CHARS:300}
-    recall-per-term: ${KB_RECALL_PER_TERM:20}
+    recall-per-term: ${KB_RECALL_PER_TERM:200}
+    hybrid-keyword-k: ${KB_HYBRID_KEYWORD_K:20}
     recall-k: ${KB_RECALL_K:20}
     max-terms: ${KB_MAX_TERMS:5}
     min-score: ${KB_MIN_SCORE:0.8}

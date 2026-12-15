@@ -79,7 +79,9 @@ public class KbSearchService {
         kwSorted.sort(Comparator.comparingDouble(Candidate::score).reversed());
 
         Map<Long, Double> rrf = new HashMap<>();
-        for (int i = 0; i < kwSorted.size(); i++) {
+        int kwLimit = Math.max(1, properties.getRetrieval().getHybridKeywordK());
+        int kwCount = Math.min(kwSorted.size(), kwLimit);
+        for (int i = 0; i < kwCount; i++) {
             rrf.merge(kwSorted.get(i).message.getId(), 1.0 / (RRF_K + i + 1), Double::sum);
         }
         for (int i = 0; i < vectorHits.size(); i++) {
