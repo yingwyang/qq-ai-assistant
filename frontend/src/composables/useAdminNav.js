@@ -90,6 +90,15 @@ export const ADMIN_TABS = [
     loader: () => import('../views/admin/AdminAstrBotConfig.vue'),
   },
   {
+    key: 'invite-codes',
+    label: '邀请码管理',
+    icon: 'key',
+    group: 'system',
+    title: '邀请码管理',
+    subtitle: '生成、查看与停用注册邀请码（注册开关开启后生效）',
+    loader: () => import('../views/admin/AdminInviteCodes.vue'),
+  },
+  {
     key: 'log',
     label: '系统日志',
     icon: 'file',

@@ -19,6 +19,7 @@ const COMPONENT = path.join(SRC, 'components', 'common', 'StatePanel.vue');
 /** 必须使用共享状态面板的列表页 */
 const MUST_USE = [
   'views/admin/AdminUsers.vue',
+  'views/admin/AdminInviteCodes.vue',
   'views/admin/AdminCreditsUsers.vue',
   'views/admin/AdminLogs.vue',
   'views/admin/AdminOrders.vue',

@@ -77,14 +77,14 @@ check('非法 tab 被规整到 ?tab=dashboard', /[?&]tab=dashboard/.test(urlAfte
 apiCalls.length = 0;
 await page.locator('.nav-item:has-text("组件控制")').first().click();
 await page.waitForTimeout(6500);
-const withPolling = apiCalls.filter((u) => u.startsWith('/api/system/component-status')).length;
+const withPolling = apiCalls.filter((u) => u.startsWith('/api/system/components')).length;
 check('进入组件控制后出现 component-status 轮询', withPolling >= 2, `6.5s 内 ${withPolling} 次`);
 
 await page.locator('.nav-item:has-text("数据概览")').first().click();
 await page.waitForTimeout(1200);
 apiCalls.length = 0;
 await page.waitForTimeout(6500);
-const afterLeave = apiCalls.filter((u) => u.startsWith('/api/system/component-status')).length;
+const afterLeave = apiCalls.filter((u) => u.startsWith('/api/system/components')).length;
 check('离开组件控制后停止轮询', afterLeave === 0, `离开后 6.5s 内 ${afterLeave} 次`);
 
 // ---- 5. 所有 tab 都能打开且都有页头 + 无 window.confirm ----
@@ -95,6 +95,7 @@ await page.evaluate(() => {
 const TABS = [
   ['数据概览', '.admin-dashboard'],
   ['用户管理', '.admin-users'],
+  ['邀请码管理', '.admin-invite-codes'],
   ['组件控制', '.admin-components'],
   ['配置管理', '.admin-config'],
   ['系统日志', '.admin-logs'],
@@ -116,8 +117,8 @@ for (const [label, selector] of TABS) {
   if ((await page.locator(selector).count()) === 0) missing.push(label);
   else if ((await page.locator(`${selector} .page-header`).count()) === 0) withoutHeader.push(label);
 }
-check('14 个页面都能打开', missing.length === 0, missing.join(', ') || 'all ok');
-check('14 个页面都有统一页头', withoutHeader.length === 0, withoutHeader.join(', ') || 'all ok');
+check('15 个页面都能打开', missing.length === 0, missing.join(', ') || 'all ok');
+check('15 个页面都有统一页头', withoutHeader.length === 0, withoutHeader.join(', ') || 'all ok');
 
 const confirmCalls = await page.evaluate(() => window.__confirmCalls);
 check('管理端未使用 window.confirm', confirmCalls === 0, `调用 ${confirmCalls} 次`);

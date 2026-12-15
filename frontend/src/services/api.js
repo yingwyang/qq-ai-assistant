@@ -741,6 +741,13 @@ export const aiReplyApi = {
 };
 
 export const adminApi = {
+  // 邀请码管理（注册门禁开启时使用）
+  listInviteCodes: () => request('/admin/invite-codes'),
+  createInviteCode: (payload) => request('/admin/invite-codes', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }),
+  revokeInviteCode: (id) => request(`/admin/invite-codes/${id}/revoke`, { method: 'POST' }),
   // 业务指标摘要（进程启动以来的 AI/入站/回复 成功率与耗时）
   getMetricsSummary: () => request('/admin/metrics/summary'),
   getKbStatus: () => request('/kb/status'),
