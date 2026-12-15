@@ -2,6 +2,7 @@ package com.qqai.security;
 
 import com.qqai.entity.TokenBlacklistEntry;
 import com.qqai.repository.TokenBlacklistEntryRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -101,5 +102,35 @@ class TokenBlacklistServiceTest {
         svc.invalidateJti("jti-local", System.currentTimeMillis() + 60_000);
         assertTrue(svc.isJtiBlacklisted("jti-local"), "Redis 写失败时本地缓存仍生效");
         assertFalse(svc.isJtiBlacklisted("jti-other"), "Redis 读失败时按本地缓存判断");
+    }
+
+    @Test
+    void redisWriteRecordsCommandTimer() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        @SuppressWarnings("unchecked")
+        ValueOperations<String, String> ops = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(ops);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        TokenBlacklistService svc = new TokenBlacklistService(jwtUtil, repository, redis, true, registry);
+
+        svc.invalidateJti("jti-timer", System.currentTimeMillis() + 60_000);
+
+        assertEquals(1L, registry.get("qqai.redis.command")
+                .tag("component", "jwt-blacklist").tag("op", "write").timer().count());
+        assertNull(registry.find("qqai.redis.fallback").tag("component", "jwt-blacklist").counter());
+    }
+
+    @Test
+    void redisReadFailureRecordsFallbackMetrics() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        when(redis.hasKey(anyString())).thenThrow(new RuntimeException("redis down"));
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        TokenBlacklistService svc = new TokenBlacklistService(jwtUtil, repository, redis, true, registry);
+
+        assertFalse(svc.isJtiBlacklisted("jti-metrics"));
+        assertEquals(1.0, registry.get("qqai.redis.fallback")
+                .tag("component", "jwt-blacklist").counter().count());
+        assertEquals(1L, registry.get("qqai.redis.command")
+                .tag("component", "jwt-blacklist").tag("op", "read").timer().count());
     }
 }

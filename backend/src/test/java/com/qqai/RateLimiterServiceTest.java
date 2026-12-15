@@ -1,6 +1,7 @@
 package com.qqai;
 
 import com.qqai.common.RateLimiterService;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -115,5 +116,34 @@ class RateLimiterServiceTest {
         assertTrue(limiter.isAllowed("register:ip2", 2, 1));
         assertTrue(limiter.isAllowed("register:ip2", 2, 1));
         assertFalse(limiter.isAllowed("register:ip2", 2, 1), "回退内存后第 3 次应拒绝");
+    }
+
+    @Test
+    @DisplayName("Redis 正常路径记录 command 计时，不记录 fallback")
+    void redisSuccessRecordsCommandTimer() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        when(redis.execute(any(), anyList(), any())).thenReturn(1L);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        RateLimiterService limiter = new RateLimiterService(redis, true, registry);
+
+        assertTrue(limiter.isAllowed("metrics-ok", 5, 1));
+        assertEquals(1L, registry.get("qqai.redis.command")
+                .tag("component", "rate-limiter").tag("op", "incr").timer().count());
+        assertNull(registry.find("qqai.redis.fallback").tag("component", "rate-limiter").counter());
+    }
+
+    @Test
+    @DisplayName("Redis 失败路径记录 fallback 计数与 command 计时")
+    void redisFailureRecordsFallbackMetrics() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        when(redis.execute(any(), anyList(), any())).thenThrow(new RuntimeException("redis down"));
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        RateLimiterService limiter = new RateLimiterService(redis, true, registry);
+
+        assertTrue(limiter.isAllowed("metrics-fail", 2, 1), "仍由内存回退放行");
+        assertEquals(1.0, registry.get("qqai.redis.fallback")
+                .tag("component", "rate-limiter").counter().count());
+        assertEquals(1L, registry.get("qqai.redis.command")
+                .tag("component", "rate-limiter").tag("op", "incr").timer().count());
     }
 }

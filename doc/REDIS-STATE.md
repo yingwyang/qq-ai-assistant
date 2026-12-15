@@ -59,7 +59,14 @@ app:
 - 备份：`backup-redis.ps1` 用 `redis-cli --rdb` 导出到 `backups/redis/dump-*.rdb`，校验 `REDIS` 魔数、记录 SHA-256、保留 14 天；每日 04:10 计划任务 `qqai-redis-backup`。
 - 已验证：备份 RDB 在临时 6380 实例加载成功（6 个 key 与源一致）；任务 `LastTaskResult=0`；健康检查 Redis 在线 OK / 离线 WARN 且退出码 0。
 
-## 6. 尚未外置（后续阶段）
+## 6. 指标（Micrometer / Prometheus）
+
+- `qqai_redis_command_seconds{component="rate-limiter"|"jwt-blacklist", op="incr"|"read"|"write"}`：Redis 调用耗时 Timer（含 `_count`/`_sum`/`_max`）。
+- `qqai_redis_fallback_total{component="rate-limiter"|"jwt-blacklist"}`：Redis 失败/返回空而回退内存的次数 Counter；告警可基于 `rate(qqai_redis_fallback_total[5m]) > 0`。
+- 实测（2026-12-15，`/actuator/prometheus` 管理员 Cookie）：正常路径出现 `qqai_redis_command_seconds_count{component="rate-limiter",op="incr"} 1`、`{component="jwt-blacklist",op="write"}` 等；停掉 Redis 后触发 2 次登录 + 1 次 `/api/auth/me`，重启后 `qqai_redis_fallback_total{component="rate-limiter"} 2`、`{component="jwt-blacklist"} 2`。
+- 单测：`SimpleMeterRegistry` 断言正常路径只有 Timer、失败路径 Timer + fallback Counter 各 +1。
+
+## 7. 尚未外置（后续阶段）
 
 - WebSocket 会话/连接表、`msg_seq` 计数、TTS 串行队列与角色池、插件运行状态、事件去重表、部分 Caffeine 缓存。
 - 本机 Redis 无口令仅监听回环；部署到其他主机前需加 `requirepass` 并配置 `REDIS_PASSWORD`。

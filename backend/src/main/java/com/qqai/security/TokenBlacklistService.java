@@ -5,6 +5,8 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 import com.qqai.entity.TokenBlacklistEntry;
 import com.qqai.repository.TokenBlacklistEntryRepository;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,20 +50,29 @@ public class TokenBlacklistService {
     private final TokenBlacklistEntryRepository repository;
     private final StringRedisTemplate redis;
     private final boolean redisEnabled;
+    private final MeterRegistry meterRegistry;
     private final AtomicLong lastRedisWarnAt = new AtomicLong();
 
     /** 兼容旧测试/无 Redis 场景。 */
     public TokenBlacklistService(JwtUtil jwtUtil, TokenBlacklistEntryRepository repository) {
-        this(jwtUtil, repository, null, false);
+        this(jwtUtil, repository, null, false, null);
+    }
+
+    /** 兼容已有单测的四参构造（不注入指标）。 */
+    public TokenBlacklistService(JwtUtil jwtUtil, TokenBlacklistEntryRepository repository,
+                                 StringRedisTemplate redis, boolean redisEnabled) {
+        this(jwtUtil, repository, redis, redisEnabled, null);
     }
 
     @Autowired
     public TokenBlacklistService(JwtUtil jwtUtil, TokenBlacklistEntryRepository repository,
                                  StringRedisTemplate redis,
-                                 @Value("${app.redis.enabled:true}") boolean redisEnabled) {
+                                 @Value("${app.redis.enabled:true}") boolean redisEnabled,
+                                 MeterRegistry meterRegistry) {
         this.repository = repository;
         this.redis = redis;
         this.redisEnabled = redisEnabled;
+        this.meterRegistry = meterRegistry;
         this.maxTokenTtlMillis = Math.max(jwtUtil.getExpirationTime(), jwtUtil.getRememberMeExpirationTime());
         this.blacklistCache = Caffeine.newBuilder()
                 .maximumSize(100_000)
@@ -123,10 +134,17 @@ public class TokenBlacklistService {
         if (ttlMillis <= 0) {
             return;
         }
+        Timer.Sample sample = meterRegistry != null ? Timer.start(meterRegistry) : null;
         try {
             redis.opsForValue().set(KEY_PREFIX + jti, "1", Duration.ofMillis(ttlMillis));
         } catch (Exception e) {
+            recordFallback();
             warnRedis("JWT 黑名单写 Redis 失败（本地缓存与 DB 仍生效）: " + e.getMessage());
+        } finally {
+            if (sample != null) {
+                sample.stop(meterRegistry.timer("qqai.redis.command",
+                        "component", "jwt-blacklist", "op", "write"));
+            }
         }
     }
 
@@ -168,6 +186,7 @@ public class TokenBlacklistService {
                     writeRedis(row.getJti(), row.getExpiresAt());
                 }
             } catch (Exception e) {
+                recordFallback();
                 warnRedis("JWT 黑名单 Redis 同步失败: " + e.getMessage());
             }
         }
@@ -186,6 +205,7 @@ public class TokenBlacklistService {
             return true;
         }
         if (redis != null && redisEnabled) {
+            Timer.Sample sample = meterRegistry != null ? Timer.start(meterRegistry) : null;
             try {
                 if (Boolean.TRUE.equals(redis.hasKey(KEY_PREFIX + jti))) {
                     // 其他实例已注销：按最长寿命保守放入本地缓存，后续请求不再查 Redis
@@ -193,7 +213,13 @@ public class TokenBlacklistService {
                     return true;
                 }
             } catch (Exception e) {
+                recordFallback();
                 warnRedis("JWT 黑名单读 Redis 失败，按本地缓存判断: " + e.getMessage());
+            } finally {
+                if (sample != null) {
+                    sample.stop(meterRegistry.timer("qqai.redis.command",
+                            "component", "jwt-blacklist", "op", "read"));
+                }
             }
         }
         return false;
@@ -205,6 +231,13 @@ public class TokenBlacklistService {
         long last = lastRedisWarnAt.get();
         if (now - last > 60_000L && lastRedisWarnAt.compareAndSet(last, now)) {
             log.warn(message);
+        }
+    }
+
+    /** 回退次数计数（Micrometer），便于 Prometheus 告警。 */
+    private void recordFallback() {
+        if (meterRegistry != null) {
+            meterRegistry.counter("qqai.redis.fallback", "component", "jwt-blacklist").increment();
         }
     }
 }

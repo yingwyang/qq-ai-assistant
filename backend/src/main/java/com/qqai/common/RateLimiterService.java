@@ -2,6 +2,8 @@ package com.qqai.common;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,18 +55,25 @@ public class RateLimiterService {
 
     private final StringRedisTemplate redis;
     private final boolean redisEnabled;
+    private final MeterRegistry meterRegistry;
     private final AtomicLong lastRedisWarnAt = new AtomicLong();
 
     /** 兼容旧测试/无 Redis 场景：纯内存实现。 */
     public RateLimiterService() {
-        this(null, false);
+        this(null, false, null);
+    }
+
+    public RateLimiterService(StringRedisTemplate redis, boolean redisEnabled) {
+        this(redis, redisEnabled, null);
     }
 
     @Autowired
     public RateLimiterService(StringRedisTemplate redis,
-                              @Value("${app.redis.enabled:true}") boolean redisEnabled) {
+                              @Value("${app.redis.enabled:true}") boolean redisEnabled,
+                              MeterRegistry meterRegistry) {
         this.redis = redis;
         this.redisEnabled = redisEnabled;
+        this.meterRegistry = meterRegistry;
     }
 
     /**
@@ -81,15 +90,23 @@ public class RateLimiterService {
         int window = Math.max(1, windowMinutes);
 
         if (redis != null && redisEnabled) {
+            Timer.Sample sample = meterRegistry != null ? Timer.start(meterRegistry) : null;
             try {
                 String redisKey = KEY_PREFIX + window + ":" + key;
                 Long count = redis.execute(INCR_EXPIRE, List.of(redisKey), String.valueOf(window * 60L));
                 if (count != null) {
                     return count <= maxRequests;
                 }
+                recordFallback("rate-limiter");
                 warnRedis("Redis 限流返回空值，回退内存计数");
             } catch (Exception e) {
+                recordFallback("rate-limiter");
                 warnRedis("Redis 限流失败，回退内存计数: " + e.getMessage());
+            } finally {
+                if (sample != null) {
+                    sample.stop(meterRegistry.timer("qqai.redis.command",
+                            "component", "rate-limiter", "op", "incr"));
+                }
             }
         }
 
@@ -107,6 +124,13 @@ public class RateLimiterService {
         long last = lastRedisWarnAt.get();
         if (now - last > 60_000L && lastRedisWarnAt.compareAndSet(last, now)) {
             log.warn(message);
+        }
+    }
+
+    /** 回退次数计数（Micrometer），便于 Prometheus 告警：Redis 故障时 qqai_redis_fallback_total 增加。 */
+    private void recordFallback(String component) {
+        if (meterRegistry != null) {
+            meterRegistry.counter("qqai.redis.fallback", "component", component).increment();
         }
     }
 }
