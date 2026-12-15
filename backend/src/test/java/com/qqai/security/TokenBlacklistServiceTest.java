@@ -4,12 +4,17 @@ import com.qqai.entity.TokenBlacklistEntry;
 import com.qqai.repository.TokenBlacklistEntryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class TokenBlacklistServiceTest {
@@ -56,5 +61,45 @@ class TokenBlacklistServiceTest {
     void unknownJtiIsNotBlacklisted() {
         assertFalse(service.isJtiBlacklisted("never-seen"));
         assertFalse(service.isJtiBlacklisted(null));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void invalidateWritesRedisKeyWithTokenTtl() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> ops = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(ops);
+        TokenBlacklistService svc = new TokenBlacklistService(jwtUtil, repository, redis, true);
+
+        long expiresAt = System.currentTimeMillis() + 60_000;
+        svc.invalidateJti("jti-r", expiresAt);
+
+        verify(ops).set(eq("qqai:jwt:blacklist:jti-r"), eq("1"), any(Duration.class));
+    }
+
+    @Test
+    void redisHitMakesOtherInstanceLogoutVisible() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        when(redis.hasKey("qqai:jwt:blacklist:jti-other")).thenReturn(true);
+        TokenBlacklistService svc = new TokenBlacklistService(jwtUtil, repository, redis, true);
+
+        assertTrue(svc.isJtiBlacklisted("jti-other"), "本地未命中时 Redis 命中应判为黑名单");
+        assertTrue(svc.isJtiBlacklisted("jti-other"));
+        verify(redis, times(1)).hasKey("qqai:jwt:blacklist:jti-other");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void redisFailureFallsBackToLocalBlacklist() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> ops = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(ops);
+        doThrow(new RuntimeException("redis down")).when(ops).set(anyString(), anyString(), any(Duration.class));
+        when(redis.hasKey(anyString())).thenThrow(new RuntimeException("redis down"));
+        TokenBlacklistService svc = new TokenBlacklistService(jwtUtil, repository, redis, true);
+
+        svc.invalidateJti("jti-local", System.currentTimeMillis() + 60_000);
+        assertTrue(svc.isJtiBlacklisted("jti-local"), "Redis 写失败时本地缓存仍生效");
+        assertFalse(svc.isJtiBlacklisted("jti-other"), "Redis 读失败时按本地缓存判断");
     }
 }

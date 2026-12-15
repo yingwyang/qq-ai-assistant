@@ -4,6 +4,13 @@ spring:
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:}
     driver-class-name: ${DB_DRIVER:com.mysql.cj.jdbc.Driver}
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+      connect-timeout: 2s
   jpa:
     hibernate:
       # 结构由 Flyway 管理（V1__baseline.sql 起）；默认不再让 Hibernate 改表。
@@ -59,6 +66,10 @@ server:
 # 写在那边只会在 --spring.profiles.active=dev 时生效（曾经踩过：端点只暴露了 health）。
 # 端点的访问权限在 SecurityConfig 中收口为仅 ADMIN。
 management:
+  # Redis 是可选加速/共享层（故障自动回退内存）：不让 Actuator 整体健康因 Redis 被判 DOWN。
+  health:
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -298,6 +309,8 @@ jwt:
 # 出站 HTTP 超时（毫秒）。所有出站调用都必须有超时：下游卡死时无超时的客户端会永久占用调用线程，
 # 并发一高就把 Tomcat 线程池占满、整个服务无响应。
 app:
+  redis:
+    enabled: ${REDIS_ENABLED:true}
   http:
     connect-timeout-ms: ${HTTP_CONNECT_TIMEOUT_MS:10000}     # 连接超时
     response-timeout-ms: ${HTTP_RESPONSE_TIMEOUT_MS:60000}   # 轻量内部调用（NapCat 等）读取超时

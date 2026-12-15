@@ -63,6 +63,8 @@ file:
     allowed-types: image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip
 
 app:
+  redis:
+    enabled: false
   config:
     override-dir: ./target/test-config
   plugin:
@@ -75,6 +77,9 @@ archive:
 # 测试用的 Actuator 配置：与生产一致地打开详情（该端点已收权为 ADMIN），
 # 便于 ActuatorHealthSecurityTest 断言 db 组件探测存在。
 management:
+  health:
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:

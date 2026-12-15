@@ -3,6 +3,7 @@ package com.qqai;
 import com.qqai.common.RateLimiterService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -11,6 +12,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * 限流器回归（企业级化批次 E）。
@@ -85,5 +90,30 @@ class RateLimiterServiceTest {
 
         assertEquals(0, errors.get(), "并发调用不应抛异常（旧实现会因非线程安全队列出错）");
         assertEquals(limit, allowed.get(), "放行次数必须精确等于上限，多放=限流失效，少放=误伤用户");
+    }
+
+    @Test
+    @DisplayName("Redis 计数路径：返回的原子计数决定放行，超过上限拒绝")
+    void redisCounterDecidesAllowance() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        when(redis.execute(any(), anyList(), any())).thenReturn(1L, 2L, 3L, 4L);
+        RateLimiterService limiter = new RateLimiterService(redis, true);
+
+        assertTrue(limiter.isAllowed("login:ip1:admin", 3, 1));
+        assertTrue(limiter.isAllowed("login:ip1:admin", 3, 1));
+        assertTrue(limiter.isAllowed("login:ip1:admin", 3, 1));
+        assertFalse(limiter.isAllowed("login:ip1:admin", 3, 1), "Redis 计数 4 超过上限 3 应拒绝");
+    }
+
+    @Test
+    @DisplayName("Redis 异常时回退内存计数，仍能限制请求")
+    void fallsBackToMemoryWhenRedisFails() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        when(redis.execute(any(), anyList(), any())).thenThrow(new RuntimeException("redis down"));
+        RateLimiterService limiter = new RateLimiterService(redis, true);
+
+        assertTrue(limiter.isAllowed("register:ip2", 2, 1));
+        assertTrue(limiter.isAllowed("register:ip2", 2, 1));
+        assertFalse(limiter.isAllowed("register:ip2", 2, 1), "回退内存后第 3 次应拒绝");
     }
 }

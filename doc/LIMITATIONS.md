@@ -43,19 +43,19 @@
 - 后续：接入 KMS/环境密钥托管，增加密钥版本号与轮换脚本。
 - 答辩口径：先讲「掩码只解决回显」，再讲「AES-GCM + 启动迁移」的落地方式。
 
-### 2. JWT 登出黑名单（已持久化，多实例仍需共享存储）
-- 现状：`token_blacklist` 表 + 启动载入内存，重启不再复活；每小时清理过期条目。
-- 剩余风险：运行期只读内存，多实例部署时 A 实例登出、B 实例仍认；需改为 Redis 或每请求查库。
+### 2. JWT 登出黑名单（Redis 共享，DB 持久化兜底）
+- 现状：`token_blacklist` 表 + 进程内 Caffeine + Redis（`qqai:jwt:blacklist:<jti>`，TTL 对齐 token 过期）；登出写三处，本地未命中查 Redis，启动/每小时从 DB 同步回 Redis；Redis 不可用回退本地缓存 + DB。
+- 剩余风险：Redis 关闭或故障时退化为单实例语义（A 实例登出、B 实例可能仍认）；本机 Redis 仅回环监听且未设口令；跨实例强一致需保证 Redis 可用。
 
-### 3. 限流器在进程内存
-- 位置：`common/RateLimiterService.java`（Caffeine 固定窗口）。
-- 影响：重启清零；多实例各自计数，登录/群发/官方 TTS 限流可被绕过。
-- 缓解：Redis 计数器或网关层限流。
+### 3. 限流器（Redis 共享计数，故障回退内存）
+- 位置：`common/RateLimiterService.java`。
+- 现状：启用 Redis（默认）时用 Lua 原子执行 INCR + 首次 EXPIRE，key `qqai:rl:<windowMinutes>:<key>`，多实例共享同一计数；Redis 不可用/关闭时回退 Caffeine 固定窗口（只在本实例有效）。
+- 剩余风险：Redis 故障期间回退内存，重启清零、多实例各自计数；Redis 仅本机无口令。
 
-### 4. 注册无邮箱验证 / 无审核
-- 位置：`controller/AuthController.java` 注册接口（仅 IP 限流）。
-- 影响：可批量注册刷新人额度；无密码找回。
-- 缓解：邮箱验证码 + 邀请码/审核开关 + 找回密码流程。
+### 4. 注册无邮箱验证 / 无找回密码（已补可选邀请码）
+- 位置：`controller/AuthController.java` 注册接口（IP 限流 + 可选 `app.registration.require-invite` 邀请码，默认关闭）。
+- 影响：可批量注册刷新人额度；无密码找回；邀请码默认未开启且前端注册页尚无输入框。
+- 缓解：开启邀请码 + 后续邮箱验证码与找回密码流程。
 
 ### 5. 单实例、无租户隔离
 - 现状：`ADMIN/USER` 两角色；所有用户共享同一 MySQL、AstrBot、GPT-SoVITS。
