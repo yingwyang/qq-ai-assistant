@@ -25,18 +25,42 @@ pwsh backend/scripts/db-backup.ps1 -Keep 30
 
 ## 2. 定时任务
 
-Windows 任务计划（每天 03:30，示例）：
+已注册（`backend/scripts/install-scheduled-tasks.ps1`，可重复执行覆盖同名任务）：
+
+| 任务名 | 时间 | 动作 | 下次运行（2026-12-15 12:00 查询） |
+|---|---|---|---|
+| `qqai-db-backup` | 每日 03:30 | `db-backup.ps1 -Keep 14` | 2026-12-16 03:30 |
+| `qqai-media-backup` | 每日 03:50 | `backup-media.ps1` | 2026-12-16 03:50 |
+| `qqai-restore-drill` | 每周日 04:30 | `db-backup.ps1 -Verify` | 2026-12-20 04:30 |
+| `qqai-healthcheck` | 每 10 分钟 | `run-healthcheck.ps1` | 立即开始，循环 |
+
+任务以当前用户交互式登录身份运行（不需要保存密码）。手工触发一次验证：
 
 ```powershell
-$action = New-ScheduledTaskAction -Execute 'pwsh.exe' `
-  -Argument '-NoProfile -File "D:\ai\Documents\qq-web\qq-ai-assistant\backend\scripts\db-backup.ps1" -Keep 14'
-$trigger = New-ScheduledTaskTrigger -Daily -At 03:30
-Register-ScheduledTask -TaskName 'qqai-db-backup' -Action $action -Trigger $trigger -RunLevel Highest
+Start-ScheduledTask -TaskName 'qqai-db-backup'
+Get-ScheduledTaskInfo -TaskName 'qqai-db-backup'   # LastTaskResult=0
 ```
 
-建议再加一条每周日带 `-Verify` 的任务，用来持续验证备份可用，而不是只验证“文件存在”。
+已实测触发：`qqai-db-backup` 结果 0（605.9 MB，约 7 秒）；`qqai-media-backup` 结果 0（11403 个文件 / 9245.8 MB，robocopy=0）；`qqai-healthcheck` 结果 0，日志写入 `backups/logs/health-20261215.log`。
 
-## 3. 恢复演练结果（2026-12-15）
+原来的 `qqai-watchdog` 任务保持 **Disabled**，不会被这些脚本重新启用。
+
+## 3. 媒体与运行时配置备份
+
+数据库备份不包含上传的图片/语音/文件与运行时配置，单独用 `backup-media.ps1`：
+
+```powershell
+pwsh backend/scripts/backup-media.ps1
+```
+
+- `backend/uploads` → `backups/media`（robocopy `/MIR` 增量镜像）
+- `backend/data` → `backups/data`
+- 日志：`backups/logs/media-backup-<时间戳>.log`
+- 实测（2026-12-15）：uploads 11,403 个文件 / 9,245.8 MB；data 7 个文件；镜像后磁盘剩余 68.3 GB
+
+注意：`/MIR` 是镜像而非多版本，源端删除会同步到备份端；上传的媒体基本不可变，所以接受这个取舍。需要“历史版本”时应在对象存储侧开版本化。
+
+## 4. 恢复演练结果（2026-12-15）
 
 | 项 | 结果 |
 |---|---|
@@ -49,7 +73,7 @@ Register-ScheduledTask -TaskName 'qqai-db-backup' -Action $action -Trigger $trig
 
 结论：RTO 约 1 分钟内（791 MB 库、本机 SSD）；实际灾难恢复还需加上停服、回滚版本、验证业务的时间。
 
-## 4. 真实恢复步骤
+## 5. 恢复步骤
 
 ```powershell
 # 1) 停后端，避免恢复期间继续写入
@@ -73,20 +97,22 @@ mysql -h 127.0.0.1 -u root -D qq_chat -e "SELECT COUNT(*) FROM messages; SELECT 
 - 导入前确认 `flyway_schema_history` 随备份一起恢复；若备份来自 Flyway 启用前的旧版本，首次启动会按基线自动补记录。
 - 恢复后如果代码版本比备份新，先启动一次让 Flyway 应用缺失的迁移（见 `doc/DB-MIGRATIONS.md`）。
 
-## 5. 覆盖范围与缺口
+## 6. 覆盖范围与缺口
 
 | 内容 | 是否覆盖 | 说明 |
 |---|---|---|
-| MySQL 业务数据（消息、用户、积分、订单等） | ✅ | 本脚本 |
+| MySQL 业务数据（消息、用户、积分、订单等） | ✅ | `db-backup.ps1`，保留 14 份、带 SHA-256 |
 | `flyway_schema_history` | ✅ | 随库导出 |
-| `backend/uploads/` 媒体文件（图片/语音/文件） | ❌ | 需单独备份目录或对象存储快照 |
-| `backend/data/application-override.properties` 等运行时配置 | ❌ | 需单独备份 `backend/data/` |
-| 仓库代码 | ✅（另） | git 远端/本地提交 |
+| `backend/uploads/` 媒体文件（图片/语音/文件） | ✅ | `backup-media.ps1` 每日镜像（单份，无历史版本） |
+| `backend/data/application-override.properties` 等运行时配置 | ✅ | 同上（`backups/data`） |
+| 仓库代码 | ✅（另） | git 本地提交 |
+| 异地副本 | ❌ | 备份与源在同一块磁盘，磁盘坏会一起丢 |
+| 备份加密 | ❌ | 备份含用户 QQ、聊天内容，当前明文落盘 |
 
-媒体与配置的备份建议：与数据库备份同一时间窗，用 `robocopy`/对象存储版本化，保留同样份数。
+磁盘占用：单份数据库备份 605.9 MB × 保留 14 ≈ 8.5 GB；媒体镜像 9.2 GB；2026-12-15 12:00 剩余 68.3 GB。按 `-Keep` 与业务增长调整。
 
-## 6. 待补
+## 7. 待补
 
-- 异地副本（当前只在本机 `backups/`，磁盘损坏会一起丢）
+- 异地副本（复制到另一块盘/对象存储/另一台机器）
 - 备份加密（库内含用户 QQ、聊天内容）
-- 恢复演练自动化到每周任务，并把结果写进日志/告警
+- 恢复演练失败时主动告警（目前只能看任务结果或 `backups/logs/`）

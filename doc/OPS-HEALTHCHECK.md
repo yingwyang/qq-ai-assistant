@@ -41,17 +41,23 @@ pwsh backend/scripts/healthcheck.ps1 -RequireSidecar
 
 `rag.pending` 的 SQL 与 `MessageRepository.countKbPending` 一致：排除删除/撤回/归档/媒体，且去掉 `[CQ:...]` 后长度 ≥ 2。
 
-## 3. 定时执行
+## 3. 定时执行（已注册）
+
+`backend/scripts/install-scheduled-tasks.ps1` 已注册 `qqai-healthcheck`：每 10 分钟运行 `run-healthcheck.ps1`，把输出追加到 `backups/logs/health-<yyyyMMdd>.log`（保留 14 天），退出码与 `healthcheck.ps1` 一致。
 
 ```powershell
-$action = New-ScheduledTaskAction -Execute 'pwsh.exe' `
-  -Argument '-NoProfile -File "D:\ai\Documents\qq-web\qq-ai-assistant\backend\scripts\healthcheck.ps1"'
-$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(5) `
-  -RepetitionInterval (New-TimeSpan -Minutes 10)
-Register-ScheduledTask -TaskName 'qqai-healthcheck' -Action $action -Trigger $trigger -RunLevel Highest
+# 重建/更新全部计划任务（幂等）
+pwsh backend/scripts/install-scheduled-tasks.ps1
+
+# 手工触发一次并查看结果
+Start-ScheduledTask -TaskName 'qqai-healthcheck'
+Get-ScheduledTaskInfo -TaskName 'qqai-healthcheck'   # LastTaskResult = 0
+Get-Content backups\logs\health-20261215.log -Tail 10
 ```
 
-任务计划里可直接根据退出码判断失败；如需通知，加 `-WebhookUrl`。
+已实测：任务 `LastTaskResult=0`，日志内 6 项全部 OK。任务以当前用户交互式登录身份运行；用户注销/未登录时不会执行。
+
+需要即时通知时，可在 `run-healthcheck.ps1` 的调用里加 `-WebhookUrl`，或直接把任务动作改为带 `-WebhookUrl` 的 `healthcheck.ps1`。
 
 ## 4. 告警 webhook
 
