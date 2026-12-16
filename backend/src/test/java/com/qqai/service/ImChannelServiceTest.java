@@ -129,19 +129,21 @@ class ImChannelServiceTest {
         assertTrue(c.forwardSend());
         assertTrue(c.reaction());
         assertTrue(c.poke());
+        assertEquals(20, c.maxUploadMb());
     }
 
     @Test
-    @DisplayName("官方渠道：私聊/群文件/撤回/转发发送全部 false，不能假支持")
+    @DisplayName("官方渠道：群图片/文件已接线；私聊/撤回/转发发送仍为 false")
     void officialCapabilitiesDoNotPromiseUnsupported() {
         ImChannelService service = serviceWith("official", Map.of());
         ImChannelService.Capabilities c = service.capabilities();
         assertFalse(c.privateMessage());
-        assertFalse(c.fileSend());
+        assertTrue(c.fileSend());
         assertFalse(c.recall());
         assertFalse(c.forwardSend());
         assertFalse(c.reaction());
         assertFalse(c.poke());
+        assertEquals(5, c.maxUploadMb());
         assertEquals("openid", c.identityType());
     }
 
@@ -156,6 +158,7 @@ class ImChannelServiceTest {
         assertTrue(c.fileSend());
         assertTrue(c.recall());
         assertTrue(c.forwardSend());
+        assertEquals(20, c.maxUploadMb());
     }
 
     @Test

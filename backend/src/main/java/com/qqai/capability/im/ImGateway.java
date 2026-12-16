@@ -42,6 +42,15 @@ public interface ImGateway {
     /** 私聊发文件（OneBot upload_private_file）；官方渠道返回失败。 */
     ImUploadResult uploadPrivateFile(String qq, String filePath, String fileName);
 
+    /**
+     * 当前渠道网页发送单个图片/文件的字节上限。
+     * 默认不额外限制（沿用 OutboundMediaService 的 20MB 总上限）；
+     * 仅当渠道实现的上传方式更小时覆盖，供服务在落盘与调用前返回明确 400。
+     */
+    default long maxMediaUploadBytes() {
+        return Long.MAX_VALUE;
+    }
+
     ArrayNode getGroupMemberList(String groupId, boolean noCache) throws Exception;
 
     String getStrangerNickname(String qqNumber);

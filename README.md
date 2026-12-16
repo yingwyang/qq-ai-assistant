@@ -2,7 +2,7 @@
 
 QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
 
-> **当前状态（2026-12-16）**：后端全量测试 **667 项**（0 失败 0 错误；666 通过 + 1 项可选真实 Redis 集成测试默认跳过）；外观设置支持浅色 / 深色 / 跟随系统，以及 **暖砂（Claude 风，默认）/ 经典蓝** 两套界面风格（默认跟随设备、跨标签页同步；暖砂覆盖登录、主工作台、AstrBot、用户中心、积分订阅、管理后台与使用文档，令牌守卫校验 AA 对比度）；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；新增邮箱验证码找回密码（`/reset-password` + SMTP，Flyway V4）；计划任务统一无窗口启动（修复每 10 分钟闪 cmd 窗口）；媒体下载修复测试监听器抢占共享 RabbitMQ 导致永久“下载中”（测试隔离 + 4 并发×prefetch 2 + 超时补偿自愈，已清理 883 条遗留）；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；组件控制统一托管 5 个组件（NapCat、SnowLuma、AstrBot、GPT-SoVITS、RAG Embedding sidecar），支持独立启停/重启、自动启动开关与知识库卡片按 sidecar 实际运行态提示混合召回或关键词兜底；管理后台 15 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、群聊置顶、侧栏宽度可调、音视频时长、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
+> **当前状态（2026-12-16）**：后端全量测试 **688 项**（0 失败 0 错误；687 通过 + 1 项可选真实 Redis 集成测试默认跳过）；外观设置支持浅色 / 深色 / 跟随系统，以及 **暖砂（Claude 风，默认）/ 经典蓝** 两套界面风格（默认跟随设备、跨标签页同步；暖砂覆盖登录、主工作台、AstrBot、用户中心、积分订阅、管理后台与使用文档，令牌守卫校验 AA 对比度）；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；新增邮箱验证码找回密码（`/reset-password` + SMTP，Flyway V4）；计划任务统一无窗口启动（修复每 10 分钟闪 cmd 窗口）；媒体下载修复测试监听器抢占共享 RabbitMQ 导致永久“下载中”（测试隔离 + 4 并发×prefetch 2 + 超时补偿自愈，已清理 883 条遗留）；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；组件控制统一托管 5 个组件（NapCat、SnowLuma、AstrBot、GPT-SoVITS、RAG Embedding sidecar），支持独立启停/重启、自动启动开关与知识库卡片按 sidecar 实际运行态提示混合召回或关键词兜底；管理后台 15 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力按渠道位降级——本轮补齐 **官方群出站图片/文件**（`files` 上传 + `msg_type=7`，单文件 ≤5MB，超限/频控/被动窗口可读提示；NapCat/SnowLuma 仍为 20MB）和 **官方被动回复 60 分钟窗口、主动消息本地频控（Bot 30/分、单群 20/分、单群 1000/日，配置可调；失败不会盲发）**；`ChatInterface.vue` 已拆为 5 个职责 composables（消息/日报/搜索/输入附件/选择分析）并加拆分守卫。渠道差异与证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)；官方真实群联调仍需线上凭据与 IP 白名单，本轮以单测、HTTP mock 与只读浏览器夹具验收。
 > 已知短板与演进建议见 [doc/LIMITATIONS.md](doc/LIMITATIONS.md)；答辩/技术细节阅读路径见 [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md)。
 
 ## 技术栈
@@ -392,9 +392,9 @@ docker-compose up -d
 
 ### 七、待办与遗留（2026-12-16 核对）
 
-- **官方群出站媒体**：网页向官方群发图片/文件尚未接线（`OfficialImAdapter` 显式拒绝 image/file 段）；文本、@、回复、TTS 语音已支持。
-- **官方被动回复窗口/主动频控**：尚未提前建模，目前依赖官方接口报错；事件时间可进一步用于本地判断。
-- **`ChatInterface.vue` 体量较大**：可继续拆 composable（`useChatMessages` / `useComposer` / `useGroupDigest`），当前功能与测试均稳定。
+- **本轮已闭环**：官方群网页发图片/文件（单文件 ≤5MB；图片支持被动回复，文本另发一条，文件为主动上传后发 `msg_type=7`；超限提前 400、业务失败透出可读原因）；官方被动回复窗口与主动消息频控本地建模（源消息接收时间记录、重启回查入库 `serverRecvMs`/`sendTime`、60 分钟窗口、Bot/单群每分钟与单群每日配额，发送前拦截并提示）；`ChatInterface.vue` script 已从约 1800 行拆成 5 个 composable，模板与暖砂样式不变，新增 `check-chat-composables.mjs` 防回退。
+- **仍需真实环境联调**：官方出站图片/文件与窗口/频控已通过单测、mock 官方 HttpClient、出站服务测试与只读浏览器夹具；真实官方群的发送/错误码映射尚需线上 AppID/Secret、IP 白名单与真实群成员触发（本机未使用真实群写入）。
+- **官方渠道仍未实现**：撤回同步、私聊、合并转发发送、表情回应、戳一戳（前端按能力位隐藏）。主动消息本地频控为保守提前判定，最终仍以官方返回为准；多实例部署的主动配额尚未共享（进程内按实例计数）。
 - **AI 摘要**：阶段 0–3、标签点击搜索、后台摘要设置、群日报定时生成与手动推送均已实装（见 [ai-summary-design.md](frontend/src/docs/development/ai-summary-design.md)）。
 - **已闭环（原遗留清单，逐项核对）**：① 媒体过期占位符已与「已删除」区分展示；② 绑定 QQ 弹窗文案已改为「机器人向该 QQ 发私信验证码」；③ 双持折扣按接口下发 `all_tier_discount` 展示（不再写死 8 折）；④ `CORS_ALLOWED_ORIGINS` 已由 `application.yml` 环境变量占位接管；⑤ 摘要由 `aiSummaryView` 结构化渲染，不再把 JSON 原样贴进气泡。
 - **NapCat 登录态**：`/api/system/napcat/login-status` 已改走 OneBot `/get_login_info`（权威 `loggedIn/qq/nickname`），不再恒为 false；登录页端口状态灯仅表示进程存活，不代表 QQ 已登录。
@@ -433,6 +433,7 @@ docker-compose up -d
 | 2026-12-16 | 文档核对：README「待办与遗留」按代码现状更新（原 5 处口径问题与 NapCat 登录态均已闭环），`doc/MEDIA_TROUBLESHOOTING.md` 补测试隔离/并发/补偿手册 |
 | 2026-12-16 | UI 暖砂皮肤（Claude Warm）：新增 `styles/tokens.css`、`base.css`、`claude.css`，外观设置增加「暖砂 / 经典蓝」风格切换（默认暖砂、跟随系统/明暗逻辑不变、跨标签页同步）；登录页去紫粉渐变改暖纸分栏，主工作台侧栏/气泡/输入区/回复引用/转发/AI 摘要统一暖中性与陶土强调色，AstrBot、用户中心、积分订阅、后台与文档同步换肤；聊天输入占位符精简防折行；新增 `check-ui-theme-tokens.mjs`（0 裸 hex/0 渐变 + AA 15 组对比度）纳入 guard；Playwright 16/16、后台 15 页暖砂暗色体检通过 |
 | 2026-12-16 | 后台暖砂完善 + 组件收口：配置管理页重构（双栏目录、搜索/筛选、按组编辑、未保存脏态与校验、只提交改动字段、密钥留空不改）；顶栏组件健康改为按 `/api/system/components` 动态统计；组件控制页修复知识库状态拆包并增加按群补索引；Embedding sidecar 注册为第 5 个组件（`auto-start` 可通过环境变量覆盖、无 WebUI 隐藏入口、知识库按 sidecar 实际运行性显示混合召回/关键词兜底），watchdog 默认不再抢启停权；新增组件描述符与 `autoStart` 透传回归，后端全量 667 项（666 通过 + 1 跳过）0 失败，前端 guard/build/budget 与 15 页深色回归通过 |
+| 2026-12-16 | push +1+2+3：官方群出站图片/文件接通（5MB 渠道上限、能力位 `fileSend/maxUploadMb` 动态下发、失败原因透出）；官方被动 60 分钟窗口 + 主动频控本地策略与网关准入（`OfficialMessagingPolicy`，环境变量可调）；`ChatInterface.vue` 拆为 `useChatMessages/useChatDigest/useChatSearch/useChatComposer/useChatSelection`，新增组合守卫与只读浏览器回归；官方通道定向/策略/出站媒体单测补齐，文档同步 |
 
 ## 第三方组件与外部依赖
 

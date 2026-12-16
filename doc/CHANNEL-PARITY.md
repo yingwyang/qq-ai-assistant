@@ -12,11 +12,11 @@
 | 发送群文本 | ✅ | ✅ | ✅ 被动回复 | |
 | 发送 @ | ✅ | ✅ | ✅ openid | |
 | 图片接收 | ✅ | ✅ | ✅ | SnowLuma 走 `get_file`/URL |
-| 图片发送 | ✅ | ✅ **2026-11-24 实测**（file:// 段 → 入库本地图片） | ❌ 未实现 | 官方 adapter 拒绝 image 段 |
+| 图片发送 | ✅ | ✅ **2026-11-24 实测**（file:// 段 → 入库本地图片） | ✅ 本轮接线（单测 + mock，未真机） | 官方 `files` 上传（`file_type=1`，≤5MB）→ `msg_type=7`；图文分两条顺序发送，图片可带 `msg_id/msg_seq` |
 | 语音接收 | ✅ | ✅ | ✅ | amr/silk 都会转 mp3（ffmpeg + pysilk） |
 | 语音发送 | ✅ | ✅ **2026-11-24 实测**（wav → amr/silk → 转 mp3 入库） | ✅ 两步上传 | 官方：files 上传 + msg_type=7 |
 | 文件接收 | ✅ | ✅ | ✅ | 落 `/images/file/` |
-| 文件发送 | ✅ 网页附件 | ✅ **2026-11-25 实测**（`send-media` → `upload_group_file` / `upload_private_file`） | ❌ 附件按钮已隐藏 | 群聊与私聊都支持；私聊走 `upload_private_file` |
+| 文件发送 | ✅ 网页附件（≤20MB） | ✅ **2026-11-25 实测**（`send-media` → `upload_group_file` / `upload_private_file`） | ✅ 本轮接线（≤5MB，主动上传） | 官方 `files` 上传（`file_type=4`）→ `msg_type=7`；网页附件按钮由 `capabilities.fileSend/maxUploadMb` 控制；官方仅群聊 |
 | 引用消息 | ✅ | ✅ | ✅ | 官方 `msg_elements` 递归 |
 | 合并转发接收 | ✅ | ✅ **2026-11-24 实测**（FORWARD + forwardContent 两个节点） | ✅ | OneBot `get_forward_msg`；官方扁平摘要回退 |
 | 合并转发发送 | ✅ **2026-11-25 实测** | ✅ **2026-11-25 实测** | ❌ | 多选 → 合并转发；最多 20 条，媒体转占位文本 |
@@ -27,12 +27,15 @@
 | 群成员列表 | ✅ 本地库 + OneBot | ✅ 同左 | ✅ openid 绑定 | |
 | 群信息 / 头像 | ✅ | ✅ | ✅ | 头像用 qlogo |
 | 历史消息回捞 | ❌ | ❌ | ❌ | 未暴露入口 |
-| 主动群发 | ✅ | ✅ | ✅ 受频控 | |
+| 主动群发 | ✅ | ✅ | ✅ 受官方频控 + 本地提前建模 | 默认 Bot 30/分、单群 20/分、单群 1000/日（上海自然日），环境变量可调；本地超限不发 HTTP |
+| 被动回复窗口 | ✅ | ✅ | ✅ 60 分钟 + 每条最多 5 次 | 首次接收时间记录，重复事件不续期；重启回查入库接收/发送时间，未知时间拒绝；`official.messaging.passive-window-minutes` 可调 |
 | 未读 / 已读 | ✅ | ✅ | ✅ | `group_read_state` |
 | 实时推送 | ✅ | ✅ | ✅ | 前端 WS |
 | 二维码登录 | ✅ NapCat | ❌ 改为「进程注入」 | ✅ 添加机器人 | |
 | 组件启停 | ✅ | ✅ 新增（explorer 中等完整性） | — | |
 | NapCat 专用接口 | ✅ | 🚫 不可用 | 🚫 | `/api/system/napcat/*` 只对 NapCat 有意义 |
+
+> **2026-12-16 官方渠道验收口径**：接口/适配器/网关/策略共 33 项定向测试通过（含 `OfficialImAdapterTest` 11、`OfficialMessagingPolicyTest` 7、`OfficialBotGatewayPolicyTest` 4、`ImChannelServiceTest` 11），出站服务测试 2 项通过；官方出站 HTTP 用 Mockito 替代，不代表真实 QQ 平台群已发送。前端只读 Playwright 夹具验证 `maxUploadMb=5` 展示、消息/日报/标签搜索/输入发送；真实官方媒体发送与线上频控错误码映射仍需线上凭据与 IP 白名单回归。配置项见 `backend/src/main/resources/application.yml` 顶部 `official.messaging.*`（均支持 `OFFICIAL_*` 环境变量覆盖）。
 
 ## 2. 因「配件更换」出现、已修复的差异
 

@@ -118,6 +118,10 @@ public class OutboundMediaService {
         if (file.getSize() > MAX_MEDIA_SIZE) {
             throw new BizException(400, "文件过大，最大 20MB");
         }
+        long channelLimit = imGateway.maxMediaUploadBytes();
+        if (channelLimit > 0 && file.getSize() > channelLimit) {
+            throw new BizException(400, "当前渠道单文件最大支持 " + Math.max(1, channelLimit / (1024 * 1024)) + "MB");
+        }
 
         String originalName = file.getOriginalFilename();
         if (originalName == null || originalName.isBlank()) {
@@ -315,7 +319,7 @@ public class OutboundMediaService {
         }
         ObjectNode image = objectMapper.createObjectNode();
         image.put("type", "image");
-        image.putObject("data").put("file", imageFile);
+        image.putObject("data").put("file", imageFile).put("name", fileName);
         segments.add(image);
         if (text != null && !text.isEmpty()) {
             ObjectNode textSegment = objectMapper.createObjectNode();
@@ -329,7 +333,8 @@ public class OutboundMediaService {
 
         com.qqai.capability.im.ImSendResult result = imGateway.sendGroupSegments(groupId, segments);
         if (result == null || !result.success()) {
-            throw new BizException(503, "NapCat 未登录或不可用，发送失败");
+            throw new BizException(503, result != null && result.errorMessage() != null && !result.errorMessage().isBlank()
+                    ? result.errorMessage() : "消息发送失败");
         }
 
         Map<String, Object> data = new LinkedHashMap<>();
@@ -359,7 +364,8 @@ public class OutboundMediaService {
             com.qqai.capability.im.ImSendResult textResult = imGateway.sendGroupSegments(groupId, textSegments);
             if (textResult == null || !textResult.success()) {
                 // 文字都没发出去，再传文件也没意义，且失败语义与图片分支保持一致 → 503
-                throw new BizException(503, "NapCat 未登录或不可用，发送失败");
+                throw new BizException(503, textResult != null && textResult.errorMessage() != null && !textResult.errorMessage().isBlank()
+                        ? textResult.errorMessage() : "消息发送失败");
             }
             textMessageId = textResult.messageId();
             types.addAll(segmentTypes(textSegments));
@@ -368,7 +374,8 @@ public class OutboundMediaService {
         com.qqai.capability.im.ImUploadResult upload =
                 imGateway.uploadGroupFile(groupId, file.getAbsolutePath(), fileName);
         if (upload == null || !upload.success()) {
-            throw new BizException(503, "NapCat 未登录或不可用，发送失败");
+            throw new BizException(503, upload != null && upload.errorMessage() != null && !upload.errorMessage().isBlank()
+                    ? upload.errorMessage() : "消息发送失败");
         }
         types.add("file");
 

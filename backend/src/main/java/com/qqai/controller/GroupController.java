@@ -522,7 +522,7 @@ public class GroupController {
             auditLogService.log(username, "GROUP_SEND", "group:" + groupId, "FAIL",
                     "发送失败：" + detail + buildSegmentDetail(segmentTypes, atQqs.size()));
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(ApiResponse.error(503, sendUnavailableMessage()));
+                    .body(ApiResponse.error(503, sendUnavailableMessage(detail)));
         }
 
         Map<String, Object> data = new LinkedHashMap<>();
@@ -832,7 +832,7 @@ public class GroupController {
         log.warn("网页发送媒体失败 groupId={}: {}", groupId, detail);
         auditLogService.log(username, "GROUP_SEND_MEDIA", "group:" + groupId, "FAIL", "发送失败：" + detail);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body(ApiResponse.error(503, sendUnavailableMessage()));
+                .body(ApiResponse.error(503, sendUnavailableMessage(detail)));
     }
 
     /**
@@ -840,9 +840,16 @@ public class GroupController {
      * 具体错误只进日志/审计，不回显内部异常信息。
      */
     private String sendUnavailableMessage() {
+        return sendUnavailableMessage(null);
+    }
+
+    private String sendUnavailableMessage(String detail) {
         try {
             com.qqai.service.ImChannelService.Provider provider = imChannelService.currentProvider();
             if (provider == com.qqai.service.ImChannelService.Provider.OFFICIAL) {
+                // 本地窗口/频控原因由业务层生成，可安全展示，便于用户等待后重试；
+                // 其他底层异常仍只进日志/审计，不回显内部信息
+                if (detail != null && detail.startsWith("官方")) return detail;
                 return "官方机器人发送失败（未连接、频控或消息已过期），请稍后重试";
             }
             if (provider == com.qqai.service.ImChannelService.Provider.SNOWLUMA) {

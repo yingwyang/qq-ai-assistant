@@ -26,7 +26,8 @@ import java.util.concurrent.*;
  * QQ 官方机器人最小网关：access_token + WebSocket + 群文本消息。
  *
  * <p>只在当前渠道为 official 且 AppID/AppSecret 已配置时启动。
- * 不做频道、单聊、富媒体上传；这些后续按业务需要补。</p>
+ * 覆盖群文本、群富媒体（图片/语音/文件）的上传与发送、被动回复窗口与主动消息本地频控；
+ * 不做频道、单聊、撤回与合并转发。</p>
  */
 @Service
 public class OfficialBotGateway {
@@ -41,6 +42,8 @@ public class OfficialBotGateway {
     private final OfficialBotIdentity identity;
     private final com.qqai.service.OfficialBindingService bindingService;
     private final org.springframework.beans.factory.ObjectProvider<com.qqai.service.GroupService> groupServiceProvider;
+    private final OfficialMessagingPolicy messagingPolicy;
+    private final org.springframework.beans.factory.ObjectProvider<com.qqai.service.MessageService> messageServiceProvider;
     private final ObjectMapper mapper = new ObjectMapper();
 
     private final HttpClient http = HttpClient.newBuilder()
@@ -74,13 +77,17 @@ public class OfficialBotGateway {
     public OfficialBotGateway(ImChannelService channelService, UserOfficialBotService userBots,
                               OfficialMessageIngestService ingestService, OfficialBotIdentity identity,
                               com.qqai.service.OfficialBindingService bindingService,
-                              org.springframework.beans.factory.ObjectProvider<com.qqai.service.GroupService> groupServiceProvider) {
+                              org.springframework.beans.factory.ObjectProvider<com.qqai.service.GroupService> groupServiceProvider,
+                              OfficialMessagingPolicy messagingPolicy,
+                              org.springframework.beans.factory.ObjectProvider<com.qqai.service.MessageService> messageServiceProvider) {
         this.channelService = channelService;
         this.userBots = userBots;
         this.ingestService = ingestService;
         this.identity = identity;
         this.bindingService = bindingService;
         this.groupServiceProvider = groupServiceProvider;
+        this.messagingPolicy = messagingPolicy;
+        this.messageServiceProvider = messageServiceProvider;
     }
 
     @PostConstruct
@@ -420,10 +427,12 @@ public class OfficialBotGateway {
             return;
         }
         if ("GROUP_AT_MESSAGE_CREATE".equals(type)) {
+            recordInbound(groupFrom(d), d);
             log.info("官方群事件 t={} group={} contentLen={}", type,
                     shortId(d.path("group_openid").asText("")), d.path("content").asText("").length());
             ingestService.ingest(d, true);
         } else if ("GROUP_MESSAGE_CREATE".equals(type)) {
+            recordInbound(groupFrom(d), d);
             boolean mentioned = false;
             for (JsonNode mention : d.path("mentions")) {
                 if (mention.path("is_you").asBoolean(false)) { mentioned = true; break; }
@@ -431,6 +440,56 @@ public class OfficialBotGateway {
             log.info("官方群事件 t={} group={} mentioned={}", type,
                     shortId(d.path("group_openid").asText("")), mentioned);
             ingestService.ingest(d, mentioned);
+        }
+    }
+
+    private static String groupFrom(JsonNode eventData) {
+        return eventData == null ? "" : eventData.path("group_openid").asText("");
+    }
+
+    private void recordInbound(String groupOpenid, JsonNode eventData) {
+        String messageId = eventData == null ? "" : eventData.path("id").asText("");
+        if (!groupOpenid.isBlank() && !messageId.isBlank()) {
+            messagingPolicy.recordInbound(groupOpenid, messageId);
+        }
+    }
+
+    /**
+     * 被动回复窗口预检：优先用网关实际收到事件的时间；进程重启后回退到入库消息的接收/发送时间。
+     * 返回 null 表示在窗口内，否则返回可展示给用户的拒绝原因。
+     */
+    public String passiveReplyBlockedReason(String groupOpenid, String replyMessageId) {
+        if (replyMessageId == null || replyMessageId.isBlank()) return null;
+        if (messagingPolicy.inboundAt(groupOpenid, replyMessageId) == null) {
+            Long persistedAt = lookupPersistedReceiptAt(groupOpenid, replyMessageId);
+            if (persistedAt != null) {
+                messagingPolicy.recordInboundAt(groupOpenid, replyMessageId, persistedAt);
+            }
+        }
+        return messagingPolicy.passiveReplyBlockedReason(groupOpenid, replyMessageId);
+    }
+
+    /** 主动消息本地额度只读预检；真正发送时仍会以原子占用结果为准。 */
+    public String activeMessageBlockedReason(String groupOpenid) {
+        return messagingPolicy.activeMessageBlockedReason(groupOpenid);
+    }
+
+    private Long lookupPersistedReceiptAt(String groupOpenid, String messageId) {
+        try {
+            com.qqai.service.MessageService messageService = messageServiceProvider.getIfAvailable();
+            if (messageService == null) return null;
+            com.qqai.entity.Message message = messageService
+                    .findByGroupIdAndMessageId(groupOpenid, messageId).orElse(null);
+            if (message == null) return null;
+            Long receiveMs = message.getServerRecvMs();
+            if (receiveMs != null && receiveMs > 0) return receiveMs;
+            java.time.LocalDateTime sendTime = message.getSendTime();
+            return sendTime == null ? null
+                    : sendTime.atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant().toEpochMilli();
+        } catch (Exception e) {
+            log.debug("读取官方源消息时间失败 group={} id={}: {}",
+                    shortId(groupOpenid), shortId(messageId), e.getMessage());
+            return null;
         }
     }
 
@@ -444,6 +503,7 @@ public class OfficialBotGateway {
             log.warn("官方机器人未在线，拒绝发送群消息 group={}", groupOpenid);
             return false;
         }
+        if (!admitMessage(groupOpenid, replyMessageId)) return false;
         try {
             ObjectNode body = mapper.createObjectNode();
             body.put("msg_type", 0);
@@ -512,6 +572,7 @@ public class OfficialBotGateway {
     /** 发送富媒体；fileInfo 来自 uploadGroupMedia。 */
     public boolean sendGroupMedia(String groupOpenid, String fileInfo, String replyMessageId, int msgSeq) {
         if (!online || fileInfo == null || fileInfo.isBlank()) return false;
+        if (!admitMessage(groupOpenid, replyMessageId)) return false;
         try {
             ObjectNode body = mapper.createObjectNode();
             body.put("msg_type", 7);
@@ -539,6 +600,28 @@ public class OfficialBotGateway {
             log.warn("官方群媒体发送异常: {}", e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * 所有官方文本/富媒体发送的统一准入：带 msg_id 校验被动窗口；
+     * 不带 msg_id 占用一次主动消息本地额度（Bot/单群每分钟 + 单群每日）。
+     */
+    private boolean admitMessage(String groupOpenid, String replyMessageId) {
+        if (replyMessageId != null && !replyMessageId.isBlank()) {
+            String reason = passiveReplyBlockedReason(groupOpenid, replyMessageId);
+            if (reason != null) {
+                log.warn("官方被动回复被本地窗口拦截 group={} source={}: {}",
+                        shortId(groupOpenid), shortId(replyMessageId), reason);
+                return false;
+            }
+            return true;
+        }
+        OfficialMessagingPolicy.ActiveDecision decision = messagingPolicy.tryAcquireActive(groupOpenid);
+        if (!decision.allowed()) {
+            log.warn("官方主动消息被本地频控拦截 group={}: {}", shortId(groupOpenid), decision.reason());
+            return false;
+        }
+        return true;
     }
 
     /**

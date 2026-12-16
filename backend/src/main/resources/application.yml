@@ -1,3 +1,12 @@
+# 官方机器人本地消息策略（提前判定，最终仍以官方返回码为准）
+official:
+  messaging:
+    # 群聊被动回复有效期（分钟）；官方文档当前为源消息接收后 60 分钟
+    passive-window-minutes: ${OFFICIAL_PASSIVE_WINDOW_MINUTES:60}
+    # 主动消息滑窗频控：Bot 维度（未认证保守值 30）、单群每分钟、单群每日（上海自然日）
+    active-bot-per-minute: ${OFFICIAL_ACTIVE_BOT_PER_MINUTE:30}
+    active-group-per-minute: ${OFFICIAL_ACTIVE_GROUP_PER_MINUTE:20}
+    active-group-per-day: ${OFFICIAL_ACTIVE_GROUP_PER_DAY:1000}
 spring:
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/qq_chat?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}

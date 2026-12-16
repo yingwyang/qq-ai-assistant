@@ -17,7 +17,7 @@
 
 - **撤回同步**：`notice.group_recall` → `messages.recalled/recalled_at` 软标记 → WS `message_recalled`，前端显示「该消息已被撤回」；NapCat / SnowLuma 实测，官方无此事件。
 - **私聊**：会话 id `private_<对方QQ>`，文本/图片/语音/文件全部支持；图片存 `/images/image/private_<QQ>/`，语音转 mp3；官方渠道无 QQ 号，不支持。
-- **群文件发送 / 私聊发文件**：`send-media` → `upload_group_file` / `upload_private_file`；官方不支持，附件按钮按能力位隐藏。
+- **群文件/图片发送**：`send-media` 经 `ImGateway` 按渠道分发；NapCat/SnowLuma 走 `upload_group_file` / `upload_private_file`（上限 20MB），官方群走 `POST /v2/groups/{openid}/files` 上传后发 `msg_type=7`（上限 5MB，网页附件按钮按 `capabilities.maxUploadMb` 显示）。图片段可带回复；文本与媒体在官方不通同条时顺序发送。
 - **合并转发发送**：多选 ≤20 条 → `send_group_forward_msg`；媒体转占位文本。
 - **表情回应**：`set_msg_emoji_like` 出站 + `group_msg_emoji_like` 入站；只存按 emoji 的聚合计数。
 - **戳一戳**：`send_group_poke`（SnowLuma 回退 `group_poke`）出站；入站 notify/poke 走 WS 提示。
@@ -28,7 +28,7 @@
 - 表情回应只存聚合计数，无法展示「谁贴的」（notice 不带用户身份）。
 - 私聊会话需先收到对方消息才会出现在侧边栏，没有「新建私聊」入口。
 - 私聊媒体为同步下载（群聊走 RabbitMQ 异步），私聊量大时需改造。
-- 官方渠道不支持撤回/私聊/文件/合并转发/表情/戳一戳，前端已按能力位隐藏而非报错。
+- 官方渠道已支持群文本/@/图片/语音/群文件发送（单文件 5MB）；仍不支持撤回/私聊/合并转发/表情/戳一戳，前端已按能力位隐藏而非报错。
 
 - **AppSecret 静态加密**：新增 `security/SecretCipher`（AES-GCM，密文前缀 `enc:v1:`），保存即加密、读取即解密，启动时 `OfficialSecretMigration` 把历史明文就地加密（实测加密 1 条，接口掩码仍为明文前后 4 位）。
 - **JWT 黑名单持久化**：新增 `token_blacklist` 表，登出写库，启动时载入内存；实测「登出 401 → 重启后仍 401」，日志 `JWT 黑名单已从数据库恢复 1 条`。
@@ -132,22 +132,24 @@
 
 ## 四、官方通道能力缺口（P1）
 
-### 14. 网页不能向官方群发图片/文件
-- 位置：`adapter/im/OfficialImAdapter.java` 对 `image/file` 段显式返回「暂不支持」。
-- 现状：文本、@、回复、TTS 语音已支持。
+### 14. 官方群出站图片/文件已接线，真实官方群联调待补
+- 位置：`adapter/im/OfficialImAdapter.java` 接入 `OfficialBotGateway.uploadGroupMedia/sendGroupMedia`；图片段（base64/本地路径）与 `uploadGroupFile` 均已实现，渠道上限 5MB，网页能力位 `maxUploadMb` 随 `ImChannelService` 下发（OneBot 20MB / 官方 5MB）。
+- 现状：官方出站服务、适配器、网关准入（mock HttpClient）与前端只读浏览器夹具已验证；本机没有线上官方凭据/白名单，真实群发送与线上错误码映射未做实机回归。
+- 剩余限制：官方不支持图文同条，适配器会先发媒体再另发文本，文本失败不回滚已发媒体（返回可读错误）；文件上传当前为主动发送（不携带引用）；NapCat/SnowLuma 的文件上传接口本身也不带引用。
 
 ### 15. 群名依赖「旧名替换」启发式
 - 官方接口不会因机器人改名而更新群名；当前用 `previous_bot_name` 做子串替换。
 - 风险：若群名里的旧名不是机器人名，会被误替换（概率低，仅限该机器人所在官方群）。
 
-### 16. 被动回复窗口/主动频控未建模
-- 官方要求被动回复带 `msg_id`，超过窗口或频控会失败；代码依赖官方报错，未提前判断。
-- 缓解：记录事件时间，超过窗口直接走主动消息或拒绝并提示。
+### 16. 被动回复窗口/主动频控已本地建模，仍以官方返回为准
+- 位置：`im/official/OfficialMessagingPolicy.java`、`OfficialBotGateway.java`、`OfficialImAdapter.java`。
+- 现状：默认群聊被动窗口 60 分钟（收到群事件记录首次接收时间，重复事件不续期；重启后回查 `messages.serverRecvMs`/`sendTime`，未知时间拒绝）；`OfficialReplySequencer` 仍限制同一源消息最多 5 次。主动消息（无 `msg_id`）在发送前按 Bot 30 条/分、单群 20 条/分、单群 1000 条/上海自然日做本地滑窗预留，超限不发 HTTP；可用 `official.messaging.*` 环境变量覆盖。
+- 剩余限制：本地策略是保守提前判定，多实例实例间不共享主动配额，最终仍以官方返回码为准；本地超限返回可读失败，不代表官方额度已恢复。主动消息没有自动降级为被动（窗口过期直接拒发并提示等待成员重新发言）。
 
 ## 五、工程质量（P2）
 
 ### 17. 测试结构偏「单元/切片」
-- 后端 **665 项全绿**（664 通过 + 1 项可选真实 Redis 集成测试默认跳过，2026-12-16）；官方网关仍无真实集成测试（依赖真实凭证 + IP 白名单），由 mock 官方 HTTP/WS 的契约测试覆盖。
+- 后端 **688 项全绿**（687 通过 + 1 项可选真实 Redis 集成测试默认跳过，2026-12-16）；官方网关仍无真实集成测试（依赖真实凭证 + IP 白名单），由 mock 官方 HTTP/WS 的契约测试与 `OfficialBotGatewayPolicyTest` 覆盖本地准入。
 - 前端 `npm run guard` 为静态守卫；另有 `frontend/scripts/` 下 Playwright 脚本覆盖登录/暗色体检/支付链路/安全加固/找回密码/外观设置等关键路径（需显式指定 JWT 与 CHROME_PATH 运行）。
 - 媒体下载已补测试隔离回归（`RabbitMQConfigListenerTest` 防止测试监听器抢占共享 RabbitMQ）与补偿单测（`MediaPendingRecoveryServiceTest`）。
 
@@ -156,8 +158,8 @@
 - 缓解：文档随批次更新，关键类名/接口写进文档并由 `npm run guard` 类脚本校验。
 
 ### 19. 前端大组件
-- `ChatInterface.vue` 约 3000 行，逻辑（加载/WS/发送/TTS/摘要）耦合。
-- 缓解：拆 composable（`useChatMessages`/`useComposer`/`useGroupDigest`）。
+- 原 `ChatInterface.vue` 约 3600 行（script 约 1800 行）；本轮已拆为 5 个职责 composable：`useChatMessages`（分页/WS/滚动/未读/摘要）、`useChatDigest`（日报/导出/推送）、`useChatSearch`（标签搜索/跳转）、`useChatComposer`（输入/回复/@/附件/拖放/TTS/表情/戳）、`useChatSelection`（多选/转发/删除/分析请求）。主组件 script 约 80 行，保留 template/style，并新增 `frontend/scripts/check-chat-composables.mjs` 纳入 `npm run guard` 防回退。
+- 剩余：拆分为纯 ref 参数协作，未额外引入 Vitest；通过 Playwright 只读夹具回归输入、发送、日报、标签搜索与附件上限。
 
 ### 20. 归档与保留策略存在但需按部署确认
 - `MessageArchiveService`（每天 2:00 逻辑归档 90 天前，只改可见性，标完 `archived=true` 后**当场接力**物理冷备）、`MessageColdArchiveService`（默认关闭，只搬 `archived=1` 且超保留期的行）、`MediaRetentionScheduler`（每天 4:00）、订阅过期任务（2:00）均已实现。两段是**一条链**：`archived=1` 是下架的唯一入口，冷表只做物理瘦身，不再有独立的冷备 cron，也不会删任何消息（旧的「归档 N 天后真删」任务已移除）。

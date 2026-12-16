@@ -1,0 +1,237 @@
+import { ref, computed } from 'vue';
+import { messageApi } from '../services/api';
+import { showToast } from '../components/Toast.vue';
+import logger from '../utils/logger';
+
+/**
+ * 群聊「今日速览」：最新日报、生成/重新生成、历史分页、Markdown 导出与管理员手动推送。
+ * 只依赖 groupId；没有日报或无权限时静默降级，不影响消息浏览。
+ */
+export function useChatDigest(groupId) {
+  const groupDigest = ref(null);
+  const digestGenerating = ref(false);
+  const digestExpanded = ref(false);
+  const digestHistory = ref([]);
+  const historyPanelOpen = ref(false);
+  const digestHistoryLoading = ref(false);
+  const digestHistoryLimit = ref(30);
+  const digestExporting = ref(false);
+  const pushConfirmOpen = ref(false);
+  const digestPushing = ref(false);
+
+  const DIGEST_SENTIMENT_LABELS = { positive: '积极', neutral: '中性', negative: '消极' };
+  const digestSentimentLabel = computed(() => DIGEST_SENTIMENT_LABELS[groupDigest.value?.sentiment] || '');
+  const digestTags = computed(() => {
+    const raw = groupDigest.value?.tags;
+    if (Array.isArray(raw)) return raw.filter(Boolean).map(String);
+    return (typeof raw === 'string' && raw)
+      ? raw.split(',').map(s => s.trim()).filter(Boolean)
+      : [];
+  });
+
+  const viewHistoryDigest = (item) => {
+    if (!item) return;
+    groupDigest.value = item;
+  };
+
+  /** 兼容「data 里直接是日报对象」与「data 被省略（无日报）」两种响应形态 */
+  const normalizeDigest = (res) => {
+    if (!res || typeof res !== 'object') return null;
+    if (res.summary || res.digestDate || res.tags) return res;
+    const inner = res.data;
+    if (inner && (inner.summary || inner.digestDate || inner.tags)) return inner;
+    return null;
+  };
+
+  const fetchDigestHistory = async (gid, limit) => {
+    if (!gid) return [];
+    const res = await messageApi.getGroupDigests(gid, limit);
+    const arr = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+    return arr.filter(Boolean);
+  };
+
+  const toggleHistoryPanel = async () => {
+    historyPanelOpen.value = !historyPanelOpen.value;
+    if (!historyPanelOpen.value || !groupId.value) return;
+    digestHistoryLoading.value = true;
+    try {
+      digestHistory.value = await fetchDigestHistory(groupId.value, digestHistoryLimit.value);
+    } catch (e) {
+      showToast(e?.message || '加载历史速览失败', 'error');
+    } finally {
+      digestHistoryLoading.value = false;
+    }
+  };
+
+  const loadMoreHistory = async () => {
+    if (!groupId.value) return;
+    const next = Math.min(digestHistoryLimit.value + 30, 200);
+    digestHistoryLoading.value = true;
+    try {
+      const list = await fetchDigestHistory(groupId.value, next);
+      digestHistory.value = list;
+      digestHistoryLimit.value = next;
+    } catch (e) {
+      showToast(e?.message || '加载更多失败', 'error');
+    } finally {
+      digestHistoryLoading.value = false;
+    }
+  };
+
+  /** 与后端 push 接口拼装口径保持一致，用于发送前预览 */
+  const pushPreviewText = computed(() => {
+    const d = groupDigest.value;
+    if (!d) return '';
+    const lines = [`【今日速览】${d.digestDate || ''}`, d.summary || ''];
+    if (digestTags.value.length) lines.push('标签：' + digestTags.value.join('、'));
+    lines.push('—— 由 AI 生成');
+    return lines.join('\n');
+  });
+
+  const openPushConfirm = () => {
+    if (!groupDigest.value) {
+      showToast('当前没有可推送的速览', 'warning');
+      return;
+    }
+    pushConfirmOpen.value = true;
+  };
+
+  const confirmPush = async () => {
+    if (!groupId.value || !groupDigest.value) return;
+    digestPushing.value = true;
+    try {
+      const res = await messageApi.pushGroupDigest(groupId.value, groupDigest.value.digestDate);
+      pushConfirmOpen.value = false;
+      showToast(res?.pushed ? '已推送到群' : '推送完成', 'success');
+    } catch (e) {
+      showToast(e?.message || '推送失败', 'error');
+    } finally {
+      digestPushing.value = false;
+    }
+  };
+
+  /** 拉取该群最新一期日报；没有日报时静默置空，不打扰用户 */
+  const loadGroupDigest = async (gid) => {
+    if (!gid) {
+      groupDigest.value = null;
+      digestHistory.value = [];
+      return;
+    }
+    try {
+      groupDigest.value = normalizeDigest(await messageApi.getLatestGroupDigest(gid));
+      digestExpanded.value = false;
+    } catch (error) {
+      groupDigest.value = null;
+      logger.warn('[digest] 加载今日速览失败:', error);
+    }
+    try {
+      const list = await messageApi.getGroupDigests(gid, 10);
+      const arr = Array.isArray(list) ? list : (Array.isArray(list?.data) ? list.data : []);
+      digestHistory.value = arr.filter(Boolean);
+    } catch (e) {
+      digestHistory.value = [];
+    }
+  };
+
+  /**
+   * 首次生成 force=false（后端幂等）；已有速览时按钮含义是重新生成，force=true。
+   */
+  const generateDigest = async () => {
+    if (digestGenerating.value || !groupId.value) return;
+    const hadDigest = !!groupDigest.value;
+    digestGenerating.value = true;
+    try {
+      const view = normalizeDigest(await messageApi.generateGroupDigest(groupId.value, null, hadDigest));
+      if (!view) {
+        showToast('速览返回为空，请稍后重试', 'warning');
+        return;
+      }
+      groupDigest.value = view;
+      digestExpanded.value = true;
+      showToast(hadDigest ? '今日速览已重新生成' : '今日速览生成完成', 'success');
+    } catch (error) {
+      logger.warn('[digest] 生成今日速览失败:', error);
+      showToast(error?.message || '生成今日速览失败', 'error');
+    } finally {
+      digestGenerating.value = false;
+    }
+  };
+
+  const toggleDigestExpand = () => { digestExpanded.value = !digestExpanded.value; };
+
+  const resetDigest = () => {
+    groupDigest.value = null;
+    digestExpanded.value = false;
+  };
+
+  /** 导出为 Markdown（纯前端拼装 + Blob 下载，不新增后端接口） */
+  const exportDigests = async () => {
+    if (!groupId.value || digestExporting.value) return;
+    digestExporting.value = true;
+    try {
+      const list = await fetchDigestHistory(groupId.value, 200);
+      if (!list.length) {
+        showToast('该群还没有速览可以导出', 'warning');
+        return;
+      }
+      const SENT = { positive: '积极', neutral: '中性', negative: '消极' };
+      const lines = [
+        `# 群 ${groupId.value} 群日报`,
+        '',
+        `> 导出时间：${new Date().toLocaleString('zh-CN')} · 共 ${list.length} 期`,
+        ''
+      ];
+      list.forEach(d => {
+        lines.push(`## ${d.digestDate}（${d.messageCount ?? '-'} 条消息${d.sentiment ? ' · ' + (SENT[d.sentiment] || d.sentiment) : ''}）`);
+        lines.push('');
+        lines.push(d.summary || '');
+        const tags = Array.isArray(d.tags) ? d.tags : String(d.tags || '').split(',').filter(Boolean);
+        if (tags.length) {
+          lines.push('');
+          lines.push('标签：' + tags.map(t => String(t).trim()).filter(Boolean).join('、'));
+        }
+        lines.push('');
+      });
+      const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `群日报-${groupId.value}-${new Date().toISOString().slice(0, 10)}.md`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`已导出 ${list.length} 期速览`, 'success');
+    } catch (e) {
+      showToast(e?.message || '导出失败', 'error');
+    } finally {
+      digestExporting.value = false;
+    }
+  };
+
+  return {
+    groupDigest,
+    digestGenerating,
+    digestExpanded,
+    digestHistory,
+    historyPanelOpen,
+    digestHistoryLoading,
+    digestHistoryLimit,
+    digestExporting,
+    pushConfirmOpen,
+    digestPushing,
+    digestSentimentLabel,
+    digestTags,
+    pushPreviewText,
+    viewHistoryDigest,
+    toggleHistoryPanel,
+    loadMoreHistory,
+    openPushConfirm,
+    confirmPush,
+    loadGroupDigest,
+    generateDigest,
+    toggleDigestExpand,
+    resetDigest,
+    exportDigests
+  };
+}

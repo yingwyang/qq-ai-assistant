@@ -1372,14 +1372,15 @@ A:
 
 | 类 | 职责 |
 |---|---|
-| `OfficialBotGateway` | access_token（2h 缓存）、`/gateway` 地址（10min 缓存 + 频控冷却）、WebSocket 连接/心跳/Identify/READY、群文本与富媒体发送、群信息与成员列表 |
+| `OfficialBotGateway` | access_token（2h 缓存）、`/gateway` 地址（10min 缓存 + 频控冷却）、WebSocket 连接/心跳/Identify/READY、群文本与富媒体发送/自带准入、群信息与成员列表 |
+| `OfficialMessagingPolicy` | 被动回复 60 分钟窗口（首次接收时间、重启回查入库时间）、主动消息本地滑窗频控（Bot 30/分、单群 20/分、单群 1000/上海自然日，可配置），超限在发 HTTP 前拒绝 |
 | `OfficialMessageIngestService` | 官方事件 → `messages/chat_groups`；附件下载、引用/转发落库、绑定码处理、owner 自动绑定 |
 | `OfficialMessageNormalizer` | 纯函数归一化：`content/msg_elements/mentions/attachments` → 文本、@、引用、转发；`faceType` → CQ 表情 |
 | `OfficialReplyService` | @ 消息 → `ChatProvider` → 被动回复（`msg_id` + `msg_seq`）→ 回复落库 |
 | `OfficialReplySequencer` | 同一 source message 的 `msg_seq` 递增（1..5），文本与语音共用，超限 429 |
 | `OfficialTtsService` | GPT-SoVITS 生成 → 群媒体副本 → `/v2/groups/{openid}/files` 上传 → `msg_type=7` 发送 → 落库 VOICE |
 | `OfficialBotIdentity` | READY 下发的真实昵称，供 @ 显示、回复昵称、群名旧名替换使用 |
-| `OfficialImAdapter` | `ImGateway` 实现：网页文本/@/回复段 → 官方被动消息；图片/文件段暂不支持 |
+| `OfficialImAdapter` | `ImGateway` 实现：网页文本/@/回复段 → 官方被动消息；图片段（base64/本地路径）与群文件上传/发送（`files` + `msg_type=7`，≤5MB，文本与媒体分条）；渠道上限随能力位 `maxUploadMb` 下发 |
 | `OfficialBindingService` | openid 绑定（6 位绑定码）、`hasAccess`、owner 自动可见 |
 
 ### 12.2 关键流程
@@ -1400,9 +1401,19 @@ WS 事件（GROUP_AT_MESSAGE_CREATE / GROUP_MESSAGE_CREATE）
 **出站（被动回复）**
 ```text
 ChatProvider.chat → 文本
+→ Gateway.admitMessage：带 msg_id 校验被动窗口（60 分钟；源消息接收时间优先使用事件首次观察，重启后回查入库时间）
 → Sequencer.next(group, sourceMsgId)
 → POST /v2/groups/{openid}/messages  {msg_type:0, content, msg_id, msg_seq}
 → 成功后写 messages(self_qq=official, self_message=true) + 广播
+```
+
+**出站（网页群图片/文件）**
+```text
+OutboundMediaService.sendMedia → ImGateway（按渠道 Routing）
+→ OfficialImAdapter：图片段读 base64/本地文件（≤5MB）→ Gateway.uploadGroupMedia(file_type=1) → Gateway.sendGroupMedia(msg_type=7, media.file_info)
+→ 可选附加文本另发 Gateway.sendGroupMessage(msg_type=0)；带 reply 时每次消息共用 msg_id 且通过 Sequencer 取不同 msg_seq
+→ uploadGroupFile：读取普通文件（≤5MB）→ uploadGroupMedia(file_type=4) → sendGroupMedia(..., 无 msg_id，消耗主动配额)
+→ 官方失败/窗口过期/主动超限：适配器/服务透出可读原因，网页接口 503 返回该原因
 ```
 
 **TTS（两步）**
@@ -1428,11 +1439,11 @@ GptSovitsService.generateVoice → /uploads/tts/<owner>/...
 
 ### 12.4 已知限制
 
-- 单 active 机器人、单 WebSocket；`msg_seq` 计数在进程内，多实例需换 Redis/DB。
+- 单 active 机器人、单 WebSocket；`msg_seq` 计数默认 Redis 共享（`qqai:official:seq:*`，故障回退进程内，单实例语义）。
 - session resume 已实现（op=6 + 6 秒回退 Identify，op=9 清 session）；断线期间事件仍可能丢失。
-- 网页向官方群发图片/文件未实现（`OfficialImAdapter` 显式拒绝 image/file 段）。
+- 网页向官方群发图片/文件已接线（单文件 ≤5MB；图片可被动回复，文件为主动上传）；本机仅通过单测/mock HTTP/只读前端夹具验证，真实官方群发送待线上凭据与 IP 白名单。
 - 群名不会随机器人改名自动更新，使用 `previous_bot_name` 做旧名替换（启发式）。
-- 主动消息频控/被动窗口未建模，依赖官方报错。
+- 主动消息默认 Bot 30/分、单群 20/分、单群 1000/日（上海自然日）；被动默认 60 分钟；均可用 `official.messaging.*` 覆盖。主动配额多实例不共享、最终以官方错误码为准；窗口过期或未知接收时间会拒绝并提示，不自动改发主动。
 
 详见 `doc/LIMITATIONS.md` 与 `doc/OFFICIAL-ADAPTER-PLAN.md`。
 
@@ -1450,7 +1461,7 @@ GptSovitsService.generateVoice → /uploads/tts/<owner>/...
 | activePush / groupInfo / groupMemberList | ✅ | ✅ | ✅ | |
 | recall | ✅ | ✅ | ❌ | 撤回同步 |
 | privateMessage | ✅ | ✅ | ❌ | 私聊（含媒体/文件） |
-| fileSend | ✅ | ✅ | ❌ | 群文件 + 私聊文件 |
+| fileSend | ✅ 20MB | ✅ 20MB | ✅ 群聊 5MB | 群文件 + 私聊文件；官方 `files` + `msg_type=7`，上限由 `capabilities.maxUploadMb` 下发 |
 | forwardSend | ✅ | ✅ | ❌ | 合并转发发送 |
 | reaction | ✅ | ✅ | ❌ | 表情回应 |
 | poke | ✅ | ✅ | ❌ | 戳一戳 |
@@ -1477,7 +1488,8 @@ GptSovitsService.generateVoice → /uploads/tts/<owner>/...
 - 表情只存聚合计数，不记录「谁贴的」（通知不带用户身份）。
 - 私聊会话需先收到对方消息才会出现在侧边栏，没有「新建私聊」入口。
 - 私聊媒体同步下载（群聊走 RabbitMQ 异步）。
-- 官方渠道不支持撤回/私聊/文件/合并转发/表情/戳一戳，前端按能力位隐藏。
+- 官方渠道支持群文本/@/图片/语音/群文件发送（≤5MB）；仍不支持撤回/私聊/合并转发/表情/戳一戳，前端按能力位隐藏。
+- 前端 `ChatInterface.vue` 已拆为 `useChatMessages`、`useChatDigest`、`useChatSearch`、`useChatComposer`、`useChatSelection` 五个 composable，并由 `frontend/scripts/check-chat-composables.mjs` 纳入 guard（禁止主组件 script 直接调用 `messageApi` / 超 130 行）。
 
 详见 `doc/CHANNEL-PARITY.md` 与 `doc/IM-CHANNEL.md`。
 
@@ -1494,6 +1506,6 @@ GptSovitsService.generateVoice → /uploads/tts/<owner>/...
 
 ---
 
-**文档生成时间**: 2026-08-21（2026-11-25 增补多渠道能力对齐）
-**更新内容**: 积分系统 + 月卡订阅体系、清理无用文件、统一异常处理；2026-11-24 增补官方机器人通道与限制；2026-11-25 增补多渠道能力位与撤回/私聊/文件/转发/表情/戳一戳；2026-12-05 增补性能优化与冷热分离
+**文档生成时间**: 2026-08-21（2026-12-16 增补官方出站媒体/频控与前端 composables）
+**更新内容**: 积分系统 + 月卡订阅体系、清理无用文件、统一异常处理；2026-11-24 增补官方机器人通道与限制；2026-11-25 增补多渠道能力位与撤回/私聊/文件/转发/表情/戳一戳；2026-12-05 增补性能优化与冷热分离；2026-12-16 增补官方群图片/文件出站（5MB）、被动窗口/主动频控本地策略与 ChatInterface composable 拆分
 **项目路径**: `d:\ai\Documents\qq-web`

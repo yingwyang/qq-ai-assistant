@@ -22,12 +22,13 @@
 
 保存后需要**重启后端**。官方渠道只有在存在 active 官方机器人配置后才允许切换；官方二维码不是“客户登录 QQ”，而是“添加机器人到群/消息列表”。
 
-## 2.1 官方机器人能力与限制（2026-11-24）
+## 2.1 官方机器人能力与限制（2026-12-16 更新）
 
 **已支持**
 
 - 入站：文本、@（含全量模式 `mentions.is_you`）、纯 @、图片、引用、表情、结构化/扁平合并转发、多附件
-- 出站：文本被动回复、网页回复（`reply` 段转 `msg_id+msg_seq`）、TTS 语音（`files` 上传 + `msg_type=7`）
+- 出站：文本被动回复、网页回复（`reply` 段转 `msg_id+msg_seq`）、TTS 语音（`files` 上传 + `msg_type=7`）、**网页群图片/文件**（`OfficialImAdapter` 接入 `files` 上传 + `msg_type=7`，单文件 ≤5MB；图片可带回复，媒体与附加文本按两条发送；文件为主动上传）
+- 出站本地策略：`OfficialMessagingPolicy` 记录群事件首次接收时间（重启后回查入库时间），被动回复默认 60 分钟窗口；主动消息默认 Bot 30/分、单群 20/分、单群 1000/上海自然日，发送前本地拦截并提示，最终仍以官方返回为准
 - 展示：`@昵称` 替换、引用框、转发卡片、语音消息、官方群未读红点、WebSocket 实时推送
 - 权限：openid 绑定码、owner 自动可见、`/images/<type>/<openid>/` 群 ACL
 
@@ -35,9 +36,9 @@
 
 - 单 active 机器人、单 WebSocket；`msg_seq` 计数默认 Redis 共享（`qqai:official:seq:*`，故障回退进程内）
 - 无 session resume，断线期间事件丢失
-- 网页发图片/文件到官方群未实现（`OfficialImAdapter` 拒绝 image/file 段）
+- 官方出站图片/文件已接线但本机未做真实官方群发送：验证止于单测/mock HTTP/只读浏览器夹具；需线上凭据与出口 IP 白名单做实机回归
 - 群名不随机器人改名自动更新，使用 `previous_bot_name` 旧名替换
-- 主动消息频控/被动回复窗口未建模
+- 主动配额为进程内本地建模，多实例不共享；被动窗口过期直接拒发并提示（不会自动降级为主动）；NapCat/SnowLuma 单文件上限 20MB、官方 5MB，由 `capabilities.maxUploadMb` 下发
 
 **排障要点**
 
@@ -124,7 +125,7 @@ Token 与后台「Webhook Token」一致；否则后端会按 fail-closed 直接
 | groupInfo / groupMemberList | ✅ | ✅ | ✅ | |
 | recall | ✅ | ✅ | ❌ | OneBot `notice.group_recall` → 标记 recalled + WS 广播；官方无撤回事件 |
 | privateMessage | ✅ | ✅ | ❌ | 会话 id `private_<对方QQ>`；网页可直接发文本，收到即入侧边栏 |
-| fileSend | ✅ | ✅ | ❌ | 群聊 `upload_group_file`，私聊 `upload_private_file`；附件按钮按能力位显隐 |
+| fileSend | ✅ 20MB | ✅ 20MB | ✅ 群聊 5MB | NapCat/SnowLuma 群聊 `upload_group_file`、私聊 `upload_private_file`；官方群走 `files` 上传 + `msg_type=7`；附件按钮与上限按能力位显隐/提示 |
 | forwardSend | ✅ | ✅ | ❌ | 多选消息 → `send_group_forward_msg`，最多 20 条 |
 | reaction | ✅ | ✅ | ❌ | OneBot `set_msg_emoji_like`；文字气泡 hover「表情」；只存聚合计数 |
 | poke | ✅ | ✅ | ❌ | 出站 `send_group_poke`（SnowLuma 回退 `group_poke`）；入站 notify/poke → WS 提示 |
@@ -152,7 +153,7 @@ Token 与后台「Webhook Token」一致；否则后端会按 fail-closed 直接
 - 没有 QQ 号，只有 openid/member_openid
 - 群信息接口可能白名单；群名可能拿不到
 - 主动消息有频控，群主可关闭主动发言
-- 当前支持群文本消息与 @ 被动回复：`GROUP_AT_MESSAGE_CREATE` → AstrBot → 官方发送；`GROUP_MESSAGE_CREATE` 只入库不回复
+- 当前支持群文本、@、图片、TTS 语音与网页群图片/文件出站；`GROUP_AT_MESSAGE_CREATE` → AstrBot → 官方被动回复；`GROUP_MESSAGE_CREATE` 只入库不自动回复，网页可在源消息被动窗口内回复（默认 60 分钟，超窗或未知时间拒绝并提示）
 - 图片/TTS/文件后续接入
 
 ## 6. 数据
