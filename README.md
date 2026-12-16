@@ -2,7 +2,7 @@
 
 QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
 
-> **当前状态（2026-12-16）**：后端全量测试 **665 项**（0 失败 0 错误；664 通过 + 1 项可选真实 Redis 集成测试默认跳过）；外观设置支持浅色 / 深色 / 跟随系统（默认跟随设备、跨标签页同步）；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；新增邮箱验证码找回密码（`/reset-password` + SMTP，Flyway V4）；计划任务统一无窗口启动（修复每 10 分钟闪 cmd 窗口）；媒体下载修复测试监听器抢占共享 RabbitMQ 导致永久“下载中”（测试隔离 + 4 并发×prefetch 2 + 超时补偿自愈，已清理 883 条遗留）；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；管理后台 15 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、群聊置顶、侧栏宽度可调、音视频时长、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
+> **当前状态（2026-12-16）**：后端全量测试 **665 项**（0 失败 0 错误；664 通过 + 1 项可选真实 Redis 集成测试默认跳过）；外观设置支持浅色 / 深色 / 跟随系统，以及 **暖砂（Claude 风，默认）/ 经典蓝** 两套界面风格（默认跟随设备、跨标签页同步；暖砂覆盖登录、主工作台、AstrBot、用户中心、积分订阅、管理后台与使用文档，令牌守卫校验 AA 对比度）；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；新增邮箱验证码找回密码（`/reset-password` + SMTP，Flyway V4）；计划任务统一无窗口启动（修复每 10 分钟闪 cmd 窗口）；媒体下载修复测试监听器抢占共享 RabbitMQ 导致永久“下载中”（测试隔离 + 4 并发×prefetch 2 + 超时补偿自愈，已清理 883 条遗留）；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；管理后台 15 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、群聊置顶、侧栏宽度可调、音视频时长、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
 > 已知短板与演进建议见 [doc/LIMITATIONS.md](doc/LIMITATIONS.md)；答辩/技术细节阅读路径见 [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md)。
 
 ## 技术栈
@@ -431,6 +431,7 @@ docker-compose up -d
 | 2026-12-16 | 找回密码：`/reset-password` 两步页面 + QQ SMTP 6 位验证码（10 分钟、BCrypt 哈希、最多 5 次、tokenVersion+1 全端下线、IP/邮箱限流、防账号枚举），Flyway V4；计划任务统一 `wscript + run-hidden.vbs` 隐藏启动修复每 10 分钟闪 cmd 窗口；`PasswordResetServiceTest` 8 |
 | 2026-12-16 | 外观设置：`useTheme` 拆分偏好（浅色/深色/跟随系统）与实际主题，默认跟随系统、系统切换实时响应、跨标签页 storage 同步并兼容旧 `app_theme`；用户菜单新增三选一入口，Playwright 12/12，guard/build 通过 |
 | 2026-12-16 | 文档核对：README「待办与遗留」按代码现状更新（原 5 处口径问题与 NapCat 登录态均已闭环），`doc/MEDIA_TROUBLESHOOTING.md` 补测试隔离/并发/补偿手册 |
+| 2026-12-16 | UI 暖砂皮肤（Claude Warm）：新增 `styles/tokens.css`、`base.css`、`claude.css`，外观设置增加「暖砂 / 经典蓝」风格切换（默认暖砂、跟随系统/明暗逻辑不变、跨标签页同步）；登录页去紫粉渐变改暖纸分栏，主工作台侧栏/气泡/输入区/回复引用/转发/AI 摘要统一暖中性与陶土强调色，AstrBot、用户中心、积分订阅、后台与文档同步换肤；聊天输入占位符精简防折行；新增 `check-ui-theme-tokens.mjs`（0 裸 hex/0 渐变 + AA 15 组对比度）纳入 guard；Playwright 16/16、后台 15 页暖砂暗色体检通过 |
 
 ## 第三方组件与外部依赖
 

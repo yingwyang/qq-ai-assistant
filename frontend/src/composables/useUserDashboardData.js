@@ -133,8 +133,8 @@ export function useUserDashboardData({ showSystemMsg }) {
           color: {
             type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
             colorStops: [
-              { offset: 0, color: 'rgba(52,152,219,0.3)' },
-              { offset: 1, color: 'rgba(52,152,219,0.02)' }
+              { offset: 0, color: 'rgba(217,119,87,0.24)' },
+              { offset: 1, color: 'rgba(217,119,87,0.02)' }
             ]
           }
         },

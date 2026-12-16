@@ -142,6 +142,22 @@
             <span class="menu-arrow" :class="{ expanded: activeSubmenu === 'appearance' }">›</span>
           </div>
           <div v-show="activeSubmenu === 'appearance'" class="submenu appearance-submenu" data-test="appearance-panel">
+            <div class="skin-setting">
+              <span class="skin-setting-label">界面风格</span>
+              <div class="skin-options" role="radiogroup" aria-label="界面风格">
+                <button
+                  v-for="item in skinOptions"
+                  :key="item.value"
+                  type="button"
+                  class="skin-option"
+                  :class="{ active: skin === item.value }"
+                  :data-test="'skin-option-' + item.value"
+                  role="radio"
+                  :aria-checked="skin === item.value"
+                  @click.stop="chooseSkin(item.value)"
+                >{{ item.label }}</button>
+              </div>
+            </div>
             <div class="theme-options" role="radiogroup" aria-label="外观主题">
               <button
                 v-for="opt in themeOptions"
@@ -159,7 +175,7 @@
               </button>
             </div>
             <p class="theme-hint" data-test="appearance-hint">
-              随设备自动切换 · 当前{{ theme === 'dark' ? '深色' : '浅色' }}
+              {{ themeMode === 'system' ? '随设备自动切换' : (themeMode === 'dark' ? '深色模式' : '浅色模式') }} · 当前{{ theme === 'dark' ? '深色' : '浅色' }} · {{ skin === 'claude' ? '暖砂' : '经典蓝' }}
             </p>
           </div>
           <div class="menu-item" @click="$emit('open-docs')">
@@ -206,7 +222,15 @@ export default {
 
     // 主题（弹层被 Teleport 到 body，拿不到 .theme-* 的 CSS 变量，
     // 所以把主题类挂到弹层自身上，见模板 :class）
-    const { theme, themeMode, setTheme } = useTheme();
+    const { theme, themeMode, skin, setTheme, setSkin } = useTheme();
+    const skinOptions = [
+      { value: 'claude', label: '暖砂' },
+      { value: 'classic', label: '经典蓝' }
+    ];
+    const chooseSkin = (value) => {
+      setSkin(value);
+      nextTick(() => positionPopover());
+    };
     const themeOptions = [
       { value: 'light', label: '浅色', icon: 'sun' },
       { value: 'dark', label: '深色', icon: 'moon' },
@@ -426,6 +450,9 @@ export default {
       handleSignIn,
       theme,
       themeMode,
+      skin,
+      skinOptions,
+      chooseSkin,
       setTheme,
       themeOptions,
       themeModeLabel,
@@ -630,6 +657,49 @@ export default {
 .appearance-submenu {
   padding: 10px 14px 12px;
   background: var(--bg-tertiary, #f8f9fa);
+}
+.skin-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-color, #e0e0e0);
+}
+.skin-setting-label {
+  font-size: 12px;
+  color: var(--text-secondary, #666);
+  flex-shrink: 0;
+}
+.skin-options {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-primary, #f5f5f5);
+}
+.skin-option {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary, #666);
+  font-size: 12px;
+  line-height: 1;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.skin-option:hover { color: var(--text-primary, #333); }
+.skin-option.active {
+  background: var(--card-bg, #fff);
+  color: var(--text-primary, #333);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.skin-option:focus-visible {
+  outline: 2px solid var(--accent-color, #3498db);
+  outline-offset: 1px;
 }
 .theme-options {
   display: grid;

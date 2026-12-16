@@ -1,0 +1,1849 @@
+/*
+ * 暖砂（Claude Warm）皮肤组件样式
+ * 仅作用于 html[data-skin="claude"]；全部颜色/圆角/阴影来自 tokens.css，不在此写裸色值。
+ * 通过比 SFC scoped 规则更高的选择器优先级覆盖旧样式，避免大范围改动业务组件逻辑。
+ */
+
+/* ============ 全局排版与结构 ============ */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .app,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .chat-main,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .right-panel,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .right-panel .astrbot-chat {
+  background: var(--canvas);
+  color: var(--ink-1);
+}
+
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .center-panel {
+  border-right: 1px solid var(--border-1);
+  background: var(--canvas);
+}
+
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .panel-resizer {
+  background: transparent;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .panel-resizer:hover,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .panel-resizer.resizing {
+  background: var(--accent-active);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar-resizer:hover,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar-resizer.resizing {
+  background: var(--accent);
+}
+
+/* ============ 侧栏：暖中性底色 + 陶土选中态 ============ */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar {
+  background-color: var(--sidebar-bg) !important;
+  color: var(--ink-1) !important;
+  border-right: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .sidebar-header {
+  padding: 18px 16px;
+  border-bottom: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .toggle-btn {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .toggle-btn:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .sidebar-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: 0.02em;
+  color: var(--ink-1);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  text-shadow: none;
+  background-clip: border-box;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar :where(
+  .qq-binding-name, .group-name, .user-name-footer, .footer-user-info,
+  .nav-text, .nav-link, .menu-label, .group-info, .qq-binding-info
+) {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar :where(
+  .group-id, .qq-binding-number, .profile-arrow, .expand-icon, .credits-badge-label,
+  .nav-empty, .sidebar-footer, .pin-btn, .group-time, .group-preview, .user-role
+) {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .nav-item {
+  margin: 1px 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-1);
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .nav-item:hover,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .group-item:hover {
+  background-color: var(--hover-wash) !important;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .nav-item.active,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .group-item.active {
+  background-color: var(--accent-tint) !important;
+  color: var(--accent-ink) !important;
+  border-right: none;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .group-item {
+  background-color: transparent;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .group-item.pinned {
+  background-color: transparent;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .group-item.pinned:hover {
+  background-color: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .group-item.pinned.active {
+  background-color: var(--accent-tint) !important;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .qq-binding-header {
+  background-color: transparent;
+  border-top: 1px solid var(--border-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .qq-binding-header:hover {
+  background-color: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .group-avatar,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .qq-binding-avatar {
+  background-color: var(--surface-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .pin-btn {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .pin-btn.pinned {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .pin-btn:hover {
+  background-color: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .unread-badge {
+  background-color: var(--accent-tint);
+  color: var(--accent-ink);
+  font-weight: 600;
+  height: 18px;
+  min-width: 18px;
+  border-radius: var(--radius-pill);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .nav-item.active :where(.nav-text, .group-name),
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .group-item.active :where(.nav-text, .group-name) {
+  color: var(--accent-ink) !important;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .group-item.active .group-id {
+  color: var(--accent-ink) !important;
+  opacity: 0.78;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .credits-badge {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .credits-badge:hover {
+  background: var(--surface-3);
+  border-color: var(--border-2);
+  transform: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .credits-badge-gem {
+  color: var(--accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .credits-badge-num {
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .credits-badge-label {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar :where(.qq-binding-header, .nav-section-title, .nav-group-title) {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .nav-footer,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .sidebar-footer {
+  border-top-color: var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .user-avatar {
+  background: var(--surface-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .group-avatar img,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .sidebar .qq-binding-avatar img {
+  border-radius: 50%;
+}
+
+/* ============ 中栏：聊天记录 ============ */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .chat-header {
+  background-color: var(--canvas);
+  border-bottom: 1px solid var(--border-1);
+  min-height: 56px;
+  padding: 10px 20px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .current-group {
+  color: var(--ink-1);
+  font-weight: 600;
+  font-size: 14px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .hdr-btn {
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  height: 32px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .hdr-btn:hover:not(:disabled) {
+  border-color: var(--border-2);
+  color: var(--ink-1);
+  background: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .hdr-btn-selection.active {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  background: var(--accent-tint);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .messages-area {
+  padding: 22px 24px 16px;
+  background: var(--canvas);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .messages-list {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  gap: 14px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-wrapper {
+  margin-bottom: 4px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-bubble {
+  max-width: min(78%, 680px);
+  padding: 10px 14px;
+  border-radius: var(--radius-lg);
+  gap: 10px;
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-left {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-1);
+  color: var(--ink-1);
+  border-bottom-left-radius: var(--radius-xs);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-right {
+  background-color: var(--bubble-own);
+  border: 1px solid transparent;
+  color: var(--ink-1);
+  border-bottom-right-radius: var(--radius-xs);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-avatar-img {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-header {
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-bottom: 3px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-user {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-time {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-right .message-header,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-right .message-time {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-text {
+  line-height: 1.65;
+  font-size: 14.5px;
+  color: inherit;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-image img {
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .chat-jump-btn {
+  border: 1px solid var(--border-2);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  box-shadow: var(--shadow-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .chat-jump-btn.primary {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* 今日速览 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .group-digest {
+  margin: 12px 20px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .digest-title {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .digest-date,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .digest-meta {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .digest-summary {
+  color: var(--ink-1);
+  line-height: 1.65;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .digest-btn {
+  border: 1px solid var(--border-1);
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: var(--radius-pill);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .digest-btn:hover:not(:disabled) {
+  border-color: var(--border-2);
+  color: var(--ink-1);
+  background: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .digest-btn.primary {
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+/* 消息内 AI 摘要 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .ai-summary,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .theme-dark .ai-summary {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .ai-summary-header {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .ai-summary-content {
+  color: var(--ink-1);
+  line-height: 1.65;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .ai-sentiment {
+  background: var(--surface-3);
+  color: var(--ink-2);
+  border-radius: var(--radius-pill);
+  font-weight: 500;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .ai-sentiment.st-positive {
+  background: color-mix(in srgb, var(--success-color) 14%, transparent);
+  color: var(--success-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .ai-sentiment.st-negative {
+  background: color-mix(in srgb, var(--danger-color) 14%, transparent);
+  color: var(--danger-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .ai-sentiment.st-neutral {
+  background: var(--surface-3);
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .ai-tag {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  color: var(--ink-2);
+  border-radius: var(--radius-pill);
+  font-weight: 400;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .ai-tag:hover {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* 消息悬停操作 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .msg-action-btn,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-actions button {
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  color: var(--ink-2);
+}
+
+/* 引用条 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-reply {
+  background-color: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-left .message-reply {
+  background-color: var(--surface-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-right .message-reply {
+  background-color: color-mix(in srgb, var(--canvas) 55%, transparent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-reply:hover {
+  background-color: var(--surface-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .reply-bar {
+  background-color: var(--accent);
+  width: 2px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .reply-sender {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .reply-preview {
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .reply-preview-image {
+  border-radius: var(--radius-sm);
+  max-width: 140px;
+  max-height: 96px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .reply-preview-media-tag {
+  background: var(--surface-3);
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .reply-text {
+  line-height: 1.65;
+}
+
+/* 合并转发卡片： neutralize 白色叠加 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-forward {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-forward:hover {
+  background-color: var(--surface-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .message-right .message-forward {
+  background-color: color-mix(in srgb, var(--canvas) 55%, transparent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .forward-title {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .forward-summary,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .forward-item-time,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .forward-empty {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .forward-item-sender {
+  color: var(--accent-ink);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .forward-list {
+  border-left-color: var(--border-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .forward-toggle-btn {
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .mini-app-card {
+  background: var(--surface-1);
+  border-color: var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .media-placeholder,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .media-loading {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .media-loading .loading-spinner,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .loading-spinner {
+  border-color: var(--border-1);
+  border-top-color: var(--accent);
+}
+
+/* 聊天输入区：raised composer 卡片 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .chat-composer {
+  background: var(--canvas);
+  border-top: 1px solid var(--divider);
+  padding: 10px 18px 16px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-row {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg);
+  padding: 6px 6px 6px 8px;
+  box-shadow: var(--shadow-1);
+  align-items: flex-end;
+  transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-row:focus-within {
+  border-color: var(--border-2);
+  box-shadow: var(--shadow-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-row.is-drop-target {
+  outline: 2px dashed var(--accent);
+  background: var(--accent-tint);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-chip {
+  border-radius: var(--radius-pill);
+  padding: 3px 10px;
+  font-size: 12px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .chip-reply {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .chip-at {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-icon-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-icon-btn:hover:not(:disabled) {
+  border: none;
+  color: var(--ink-1);
+  background: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-icon-btn.active {
+  border: none;
+  color: var(--accent-ink);
+  background: var(--accent-tint);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-input {
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  padding: 9px 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-input:focus {
+  outline: none;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-input::placeholder {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-send {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  font-weight: 600;
+  font-size: 13px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-send:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-send:disabled {
+  opacity: 0.45;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .composer-send .msg-action-spinner {
+  border-color: color-mix(in srgb, var(--on-accent) 40%, transparent);
+  border-top-color: var(--on-accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .at-picker {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .at-picker-item {
+  border-bottom-color: var(--border-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .at-picker-item:hover {
+  background: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .at-picker-name {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .at-picker-qq {
+  color: var(--ink-3);
+}
+
+/* ============ 右侧 AstrBot 面板 ============ */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .chat-header {
+  background: var(--canvas);
+  border-bottom: 1px solid var(--border-1);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .chat-messages {
+  background: var(--canvas);
+  padding: 22px 18px 16px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .message-bubble {
+  max-width: 84%;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .message-left {
+  background: transparent;
+  border: 1px solid var(--border-1);
+  border-bottom-left-radius: var(--radius-xs);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .message-right {
+  background: var(--surface-inset);
+  border: 1px solid var(--border-1);
+  color: var(--ink-1);
+  border-bottom-right-radius: var(--radius-xs);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .message-left .message-header,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .message-left .message-time {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .message-right .message-header,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .message-right .message-time {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .message-avatar img {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .message-actions .msg-action-btn {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .message-actions .msg-action-btn:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .empty-chat {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .empty-chat .empty-icon {
+  color: var(--ink-4);
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg);
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .empty-chat > p:first-of-type {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .empty-hint {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .kb-citation {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  color: var(--ink-2);
+  border-radius: var(--radius-pill);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .kb-citation:hover {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .chat-input-area {
+  background: var(--canvas);
+  border-top: 1px solid var(--divider);
+  padding: 12px 18px 16px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .model-selector-bar {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-bottom: 8px;
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .model-selector {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  padding: 4px 8px;
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .model-selector select {
+  background: transparent;
+  color: var(--ink-1);
+  border: none;
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .model-refresh-btn {
+  background: transparent;
+  border: none;
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .model-tip {
+  color: var(--ink-2);
+  background: transparent;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .model-provider-tag {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  color: var(--ink-2);
+  border-radius: var(--radius-pill);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .input-wrapper {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg);
+  padding: 8px 8px 8px 10px;
+  gap: 6px;
+  box-shadow: var(--shadow-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .input-wrapper:focus-within {
+  border-color: var(--border-2);
+  box-shadow: var(--shadow-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .input-wrapper.is-drop-target {
+  outline: 2px dashed var(--accent);
+  background: var(--accent-tint);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .kb-toggle {
+  color: var(--ink-2);
+  font-size: 12px;
+  margin: 0 2px 2px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .kb-toggle input {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .input-row {
+  gap: 8px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .attach-btn {
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .attach-btn:hover:not(:disabled) {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .input-wrapper .input-row input[type="text"] {
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--ink-1);
+  font-size: 14px;
+  padding: 8px 4px;
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .input-wrapper .input-row input[type="text"]:focus {
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .input-wrapper .input-row input[type="text"]::placeholder {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .send-btn {
+  padding: 9px 18px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  font-weight: 600;
+  font-size: 13px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .send-btn:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .send-btn:disabled {
+  opacity: 0.45;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .pending-image {
+  background: var(--surface-2);
+  border-color: var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .pending-image-name {
+  color: var(--ink-2);
+}
+
+/* ============ 登录页：去掉紫粉渐变，改为暖纸编辑式分栏 ============ */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page {
+  background: var(--canvas);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .background-effects {
+  display: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .auth-grid {
+  width: min(1220px, 92vw);
+  gap: 56px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-panel {
+  color: var(--ink-1);
+  gap: 28px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-logo {
+  width: 54px;
+  height: 54px;
+  border-radius: var(--radius-md);
+  background: var(--accent-tint);
+  border: 1px solid var(--border-1);
+  color: var(--accent-ink);
+  backdrop-filter: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-name {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 36px;
+  letter-spacing: 0;
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-tag {
+  color: var(--ink-2);
+  font-size: 15px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .feature-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .feature-list b {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .feature-list span {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .status-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .status-head { color: var(--ink-1); }
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .status-time,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .status-value,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .status-note { color: var(--ink-2); }
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .status-name { color: var(--ink-1); }
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .status-dot.ok { background: var(--success-color); box-shadow: none; }
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .status-dot.bad { background: var(--danger-color); box-shadow: none; }
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-foot { color: var(--ink-3); }
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-foot a { color: var(--link); text-decoration: none; }
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .login-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: none;
+  text-align: left;
+  max-width: 460px;
+  animation: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .card-glow,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-decoration,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .icon-ring {
+  display: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .login-brand {
+  padding: 34px 30px 8px;
+  text-align: left;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-icon-wrapper {
+  margin: 0 0 14px;
+  justify-content: flex-start;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-icon {
+  width: 46px; height: 46px;
+  border-radius: var(--radius-md);
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-title {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--ink-1);
+  text-shadow: none;
+  -webkit-text-fill-color: currentColor;
+  background: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-subtitle {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .login-form-wrapper {
+  padding: 18px 30px 34px;
+  background: transparent;
+  color: var(--ink-1);
+  text-align: left;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .form-title {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink-1);
+  text-align: left;
+  margin-bottom: 18px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .input-wrapper {
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .input-wrapper:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .input-wrapper input {
+  color: var(--ink-1);
+  background: transparent;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .input-wrapper input::placeholder {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .input-icon {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .login-submit-btn,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .submit-btn,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .login-btn,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .btn-submit {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .btn-submit::before {
+  display: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .btn-submit:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+  box-shadow: none;
+  transform: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .btn-submit:disabled {
+  opacity: 0.55;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .form-switch a {
+  color: var(--link);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .password-toggle {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .remember-me input {
+  accent-color: var(--accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .remember-me {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .enter-hint,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .enter-hint kbd {
+  color: var(--ink-3);
+  background: transparent;
+  border-color: var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page :where(.form-link, .switch-link, .forgot-link, .register-link) {
+  color: var(--link);
+}
+
+/* ============ 通用浮层/卡片收敛 ============ */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) :where(.modal-card, .dialog-card, .confirm-dialog, .toast-item) {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-1);
+  box-shadow: var(--shadow-3);
+  background: var(--surface-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) :where(.btn-primary, .primary-btn) {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  border-radius: var(--radius-sm);
+}
+
+/* 管理后台/文档：用令牌继承替换原海军蓝与重阴影 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-main,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-content {
+  background: var(--canvas);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-sidebar {
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-header {
+  background: var(--canvas);
+  border-bottom: 1px solid var(--border-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view :where(.admin-card, .stat-card, .panel) {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .chart-btn.active,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .btn-action.primary {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  border-color: var(--accent-strong);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .stat-icon {
+  background: var(--surface-2) !important;
+  color: var(--ink-2) !important;
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .stat-value {
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .stat-today {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .disk-bar-fill {
+  background: var(--accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page {
+  background: var(--canvas);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-topbar {
+  background: color-mix(in srgb, var(--canvas) 94%, transparent);
+  border-bottom: 1px solid var(--border-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-sidebar {
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-content h1,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-content h2,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-content h3 {
+  font-family: var(--font-display);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-content {
+  color: var(--ink-1);
+  line-height: 1.78;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-content :where(pre, code) {
+  background: var(--surface-2);
+  border-color: var(--border-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-content blockquote {
+  border-left-color: var(--accent);
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+/* ============ 用户中心：与主工作台共用暖中性外壳 ============ */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center {
+  background: var(--canvas);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .user-center-header {
+  background: var(--canvas);
+  border-bottom: 1px solid var(--border-1);
+  box-shadow: none;
+  padding: 14px 24px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .header-brand {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .header-brand h1 {
+  color: var(--ink-1);
+  font-weight: 600;
+  font-size: 17px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .btn-home {
+  background: transparent;
+  color: var(--ink-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  padding: 7px 12px;
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .btn-home:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+  border-color: var(--border-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .header-credits-summary {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .hcs-tier {
+  background: var(--surface-3);
+  color: var(--ink-2);
+  border-radius: var(--radius-pill);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .hcs-tier.paid {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center :where(.hcs-expire, .hcs-divider) {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .hcs-balance {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .hcs-num {
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .user-center-sidebar {
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border-1);
+  padding: 16px 8px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .user-center-nav {
+  gap: 2px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .user-center-nav .nav-item {
+  color: var(--ink-2);
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  margin: 0 4px;
+  font-size: 14px;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .user-center-nav .nav-item:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .user-center-nav .nav-item.active {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  border-right: none;
+  box-shadow: inset 2px 0 0 var(--accent);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .user-center-main {
+  background: var(--canvas);
+  padding: 28px 32px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .panel-title {
+  color: var(--ink-1);
+  margin-bottom: 16px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .panel-title h2 {
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 600;
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center :where(.stat-card, .chart-card, .dashboard-card, .overview-card) {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center :where(.stat-card .stat-icon, .stat-icon, .chart-icon) {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center :where(.stat-value, .stat-number) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============ 使用文档：衬线大标题 + 暖纸阅读面 ============ */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-topbar {
+  background: color-mix(in srgb, var(--canvas) 94%, transparent);
+  border-bottom: 1px solid var(--border-1);
+  color: var(--ink-1);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .icon-btn,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .text-btn {
+  background: transparent;
+  border-color: var(--border-1);
+  color: var(--ink-2);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .icon-btn:hover,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .text-btn:hover {
+  background: var(--hover-wash);
+  border-color: var(--border-2);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-brand {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-crumb {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-crumb a {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-crumb a:hover {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-crumb em {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-search {
+  background: var(--surface-2);
+  border-color: var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-search input {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .search-panel {
+  background: var(--surface-1);
+  border-color: var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .search-item:hover {
+  background: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .search-item-head b {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .search-item-head span {
+  background: var(--surface-3);
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .search-item p,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .search-empty {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .index-hero {
+  border-bottom-color: var(--border-1);
+  padding: 22px 0 30px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .index-hero h1 {
+  font-family: var(--font-display);
+  font-size: 38px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink-1);
+  margin-bottom: 12px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .index-hero p {
+  color: var(--ink-2);
+  line-height: 1.75;
+  max-width: 680px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .hero-stats {
+  color: var(--ink-3);
+  gap: 22px;
+  margin-top: 18px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .hero-stats b {
+  color: var(--ink-1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .index-cat {
+  margin-bottom: 36px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .cat-icon {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  color: var(--ink-2);
+  border-radius: var(--radius-sm);
+  width: 34px;
+  height: 34px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .cat-head h2 {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 600;
+  color: var(--ink-1);
+  letter-spacing: 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .cat-head p {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-card {
+  background: var(--surface-1);
+  border-color: var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  transition: border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-card:hover {
+  border-color: var(--accent);
+  background: var(--surface-2);
+  box-shadow: none;
+  transform: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .card-main b {
+  color: var(--ink-1);
+  font-weight: 600;
+  font-size: 15.5px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .card-main p {
+  color: var(--ink-2);
+  line-height: 1.65;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .card-foot {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-sidebar {
+  background: transparent;
+  border-right: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .nav-group-title {
+  color: var(--ink-2);
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .nav-group-title:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .nav-caret {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .nav-list .nav-item {
+  color: var(--ink-2);
+  border-radius: var(--radius-sm);
+  border-left: 2px solid transparent;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .nav-list .nav-item:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .nav-list .nav-item.active {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  border-left-color: var(--accent);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-article {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+  padding: 34px 40px 40px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .article-head {
+  border-bottom-color: var(--border-1);
+  padding-bottom: 20px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .article-head h1 {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
+  color: var(--ink-1);
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .article-meta,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .meta-updated {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content {
+  color: var(--ink-1);
+  font-size: 15px;
+  line-height: 1.8;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content h2 {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink-1);
+  border-bottom-color: var(--border-1);
+  padding-bottom: 10px;
+  margin-top: 36px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content h3 {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content h4 {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content strong {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content a {
+  color: var(--md-link);
+  border-bottom-color: color-mix(in srgb, var(--md-link) 45%, transparent);
+  text-decoration: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content a:hover {
+  border-bottom-color: var(--md-link);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content hr {
+  border-top-color: var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content code {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  color: var(--ink-1);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content pre {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content pre code {
+  background: transparent;
+  border: none;
+  color: var(--ink-1);
+  padding: 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content blockquote {
+  background: var(--surface-2);
+  border-left: 2px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content table {
+  border-color: var(--border-1);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content thead {
+  background: var(--surface-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content th,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content td {
+  border-bottom-color: var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content th {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-content img {
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .doc-pager {
+  border-top-color: var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .pager-link {
+  background: var(--surface-1);
+  border-color: var(--border-1);
+  border-radius: var(--radius-md);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .pager-link:hover {
+  background: var(--surface-2);
+  border-color: var(--border-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .pager-label,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .pager-title {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .toc-title,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .toc-item.active {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .toc-list {
+  border-left-color: var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .toc-item {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .toc-item:hover {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .doc-page .toc-item.active {
+  background: var(--accent-tint);
+  border-left-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* ============ 积分 / 订阅：从彩色营销卡收敛为暖中性卡 + 单一陶土 CTA ============ */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) :is(.credits-dashboard, .subscription-dashboard) .section-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .credits-banner {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .credits-banner.highlight {
+  background: var(--surface-1);
+  box-shadow: none;
+  border-color: var(--accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .banner-icon {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .banner-title {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .banner-subtitle {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .banner-card-bonus {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  color: var(--warning-color);
+  border-radius: var(--radius-pill);
+  font-weight: 500;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) :is(.credits-dashboard, .subscription-dashboard) .btn-sign-in,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) :is(.credits-dashboard, .subscription-dashboard) .btn-upgrade,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) :is(.credits-dashboard, .subscription-dashboard) .btn-upgrade-sm {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  border: none;
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) :is(.credits-dashboard, .subscription-dashboard) .btn-sign-in:hover:not(:disabled),
+html[data-skin="claude"] :is(.theme-light, .theme-dark) :is(.credits-dashboard, .subscription-dashboard) .btn-upgrade:hover,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) :is(.credits-dashboard, .subscription-dashboard) .btn-upgrade-sm:hover {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+  box-shadow: none;
+  transform: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) :is(.credits-dashboard, .subscription-dashboard) .btn-sign-in.signed {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border: 1px solid var(--border-1);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .credits-main-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .main-icon-wrap {
+  background: var(--accent-tint);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  color: var(--accent-ink);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .main-label {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .main-balance {
+  color: var(--ink-1);
+  background: none;
+  -webkit-text-fill-color: var(--ink-1);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .main-card-stats {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .detail-tabs {
+  border-bottom-color: var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .detail-tab {
+  color: var(--ink-2);
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .detail-tab:hover {
+  color: var(--ink-1);
+  background: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .detail-tab.active {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .btn-filter {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .btn-filter:hover {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .btn-filter.reset {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border: 1px solid var(--border-1);
+  font-weight: 500;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .btn-filter.reset:hover {
+  background: var(--surface-3);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard :is(.filter-select, .filter-date, .filter-input) {
+  background: var(--surface-1);
+  border: 1px solid var(--border-2);
+  color: var(--ink-1);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard :is(.filter-select, .filter-date, .filter-input):focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .tx-table {
+  background: var(--surface-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .tx-table th {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .tx-table td {
+  border-bottom-color: var(--border-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .tx-table tbody tr:hover {
+  background: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .tx-related-id {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  color: var(--ink-2);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .tx-related-id:hover {
+  background: var(--surface-3);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .tx-type-tag {
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .tx-type-tag.earned {
+  background: color-mix(in srgb, var(--success-color) 14%, transparent);
+  color: var(--success-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .tx-type-tag.spent {
+  background: color-mix(in srgb, var(--danger-color) 12%, transparent);
+  color: var(--danger-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .progress-fill {
+  background: var(--accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .progress-bar {
+  background: var(--surface-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .credits-dashboard .reward-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard :where(.current-plan-card, .section-card) {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .plan-badge {
+  background: var(--accent-tint) !important;
+  color: var(--accent-ink) !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .plan-name-hl {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard :where(.plan-benefits, .plan-expiry, .plan-mini-info) {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .order-no-cell {
+  color: var(--md-link);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .amount-cell {
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .credits-cell {
+  color: var(--success-color);
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .orders-table th {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .orders-table td {
+  border-bottom-color: var(--border-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .orders-table tbody tr:hover {
+  background: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .btn-link {
+  color: var(--link);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .btn-link:hover {
+  background: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .btn-link.btn-warn,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .btn-warn {
+  background: var(--surface-2);
+  color: var(--warning-color);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+  font-weight: 500;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .btn-link.btn-warn:hover,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .btn-warn:hover {
+  background: var(--surface-3);
+  color: var(--warning-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .btn-save {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  border-radius: var(--radius-pill);
+  border: none;
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .btn-save.btn-warn {
+  background: var(--surface-2);
+  color: var(--warning-color);
+  border: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard :where(.plan-card, .plan-item, .plan-option) {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .plan-card.selected,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .plan-option.selected {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .plan-card-price {
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .plan-card-btn {
+  background: var(--surface-1);
+  color: var(--link);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .subscription-dashboard .plan-card-btn:hover:not(:disabled) {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  border-color: var(--accent-strong);
+}
+
+/* 用户中心控件与文案：去除旧蓝色，统一陶土选中态 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center :where(.chart-btn, .btn-refresh, .btn-edit-profile) {
+  background: transparent;
+  color: var(--ink-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .chart-btn.active {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center :where(.chart-btn, .btn-refresh, .btn-edit-profile):hover:not(:disabled) {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .stat-sub {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .stat-value {
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .stat-label {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .chart-card,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .section-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .chart-card h4,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .section-card h4 {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .modal-content {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+  color: var(--ink-1);
+}

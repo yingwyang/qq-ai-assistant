@@ -1,0 +1,64 @@
+/* 暖砂皮肤的基础排版、滚动条、选区与键盘焦点（经典蓝皮肤完全不受影响） */
+html[data-skin="claude"],
+html[data-skin="claude"] body {
+  font-family: var(--font-ui, Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+  color: var(--ink-1);
+  background-color: var(--canvas);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+html[data-skin="claude"] ::selection {
+  background: var(--accent-active);
+  color: var(--ink-1);
+}
+
+html[data-skin="claude"] * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+html[data-skin="claude"] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html[data-skin="claude"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html[data-skin="claude"] ::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+html[data-skin="claude"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-hover);
+  background-clip: padding-box;
+}
+
+html[data-skin="claude"] :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+html[data-skin="claude"] :where(code, kbd, samp, pre) {
+  font-family: var(--font-mono);
+}
+
+html[data-skin="claude"] :where(.num, .message-time, .credits-num, .credits-badge-num) {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-skin="claude"] *,
+  html[data-skin="claude"] *::before,
+  html[data-skin="claude"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

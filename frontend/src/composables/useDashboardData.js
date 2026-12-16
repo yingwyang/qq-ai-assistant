@@ -174,8 +174,8 @@ export function useDashboardData() {
           color: {
             type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
             colorStops: [
-              { offset: 0, color: 'rgba(52,152,219,0.3)' },
-              { offset: 1, color: 'rgba(52,152,219,0.02)' }
+              { offset: 0, color: 'rgba(217,119,87,0.24)' },
+              { offset: 1, color: 'rgba(217,119,87,0.02)' }
             ]
           }
         },
@@ -287,13 +287,13 @@ export function useDashboardData() {
           color: {
             type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
             colorStops: [
-              { offset: 0, color: '#667eea' },
-              { offset: 1, color: '#764ba2' }
+              { offset: 0, color: '#d97757' },
+              { offset: 1, color: '#b9522d' }
             ]
           }
         },
         emphasis: {
-          itemStyle: { shadowBlur: 10, shadowColor: 'rgba(102,126,234,0.3)' }
+          itemStyle: { shadowBlur: 0, shadowColor: 'rgba(217,119,87,0.24)' }
         },
         animationDuration: 600,
         animationEasing: 'cubicOut'
@@ -417,7 +417,7 @@ export function useDashboardData() {
           scale: true,
           scaleSize: 8,
           itemStyle: {
-            shadowBlur: 10,
+            shadowBlur: 0,
             shadowOffsetX: 0,
             shadowColor: 'rgba(0,0,0,0.2)'
           }

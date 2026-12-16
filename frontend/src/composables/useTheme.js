@@ -1,7 +1,9 @@
 import { ref, onMounted } from 'vue';
 
 const THEME_KEY = 'app_theme';
+const SKIN_KEY = 'app_skin';
 const VALID_MODES = ['light', 'dark', 'system'];
+const VALID_SKINS = ['claude', 'classic'];
 
 /**
  * 主题偏好状态是**模块级单例**：
@@ -14,6 +16,7 @@ const VALID_MODES = ['light', 'dark', 'system'];
  */
 const themeMode = ref('system');
 const theme = ref('light');
+const skin = ref('claude');
 let initialized = false;
 let systemWatcherBound = false;
 let storageWatcherBound = false;
@@ -26,6 +29,10 @@ function systemPrefersDark() {
 
 function normalizeMode(mode) {
   return VALID_MODES.includes(mode) ? mode : 'system';
+}
+
+function normalizeSkin(value) {
+  return VALID_SKINS.includes(value) ? value : 'claude';
 }
 
 function resolveTheme(mode) {
@@ -47,11 +54,21 @@ function applyTheme(mode) {
   themeMode.value = normalized;
   theme.value = effective;
   applyDomTheme(effective);
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-skin', normalizeSkin(skin.value));
+  }
 }
 
 export function useTheme() {
   const initTheme = () => {
     const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(THEME_KEY) : null;
+    let savedSkin = null;
+    try {
+      savedSkin = localStorage.getItem(SKIN_KEY);
+    } catch (e) {
+      savedSkin = null;
+    }
+    skin.value = normalizeSkin(savedSkin);
     applyTheme(saved && VALID_MODES.includes(saved) ? saved : 'system');
   };
 
@@ -68,6 +85,18 @@ export function useTheme() {
   // 兼容旧入口（管理后台 / 文档页的切换按钮）：基于当前实际外观切到明确的反色
   const toggleTheme = () => {
     setTheme(theme.value === 'dark' ? 'light' : 'dark');
+  };
+
+  // 外观风格：claude=暖砂（默认），classic=原经典蓝皮肤（保留对照/回退）
+  const setSkin = mode => {
+    const normalized = normalizeSkin(mode);
+    skin.value = normalized;
+    try {
+      localStorage.setItem(SKIN_KEY, normalized);
+    } catch (e) {
+      // 存储不可用时仅本次会话生效
+    }
+    applyTheme(themeMode.value);
   };
 
   const watchSystemTheme = () => {
@@ -90,6 +119,11 @@ export function useTheme() {
     if (storageWatcherBound || typeof window === 'undefined') return;
     storageWatcherBound = true;
     window.addEventListener('storage', event => {
+      if (event.key === SKIN_KEY) {
+        skin.value = normalizeSkin(event.newValue);
+        applyTheme(themeMode.value);
+        return;
+      }
       if (event.key !== THEME_KEY) return;
       applyTheme(event.newValue && VALID_MODES.includes(event.newValue) ? event.newValue : 'system');
     });
@@ -110,7 +144,9 @@ export function useTheme() {
   return {
     theme,
     themeMode,
+    skin,
     setTheme,
+    setSkin,
     toggleTheme,
     initTheme
   };

@@ -511,6 +511,7 @@
           class="composer-input"
           rows="1"
           :placeholder="composerPlaceholder"
+          title="以机器人身份发送到群聊（Enter 发送，Shift+Enter 换行）"
           :disabled="composerSending || attachUploading"
           @keydown.enter.exact.prevent="sendComposerText"
           @input="autoGrowComposer"
@@ -824,11 +825,12 @@ export default {
     const attachUploading = ref(false);
     const fileInputRef = ref(null);
 
-    const composerPlaceholder = computed(() => {
-      const name = currentGroupName.value || groupId.value;
-      const prefix = replyTarget.value ? `回复 ${replyTarget.value.userNickname || replyTarget.value.userQq}：` : '';
-      return `${prefix}以机器人身份发送到「${name}」…（Enter 发送 / Shift+Enter 换行）`;
-    });
+  const composerPlaceholder = computed(() => {
+    const name = currentGroupName.value || groupId.value;
+    const prefix = replyTarget.value ? `回复 ${replyTarget.value.userNickname || replyTarget.value.userQq}：` : '';
+    // 占位符只保留发送身份与目标群；发送/换行快捷键放在输入框 title 里，避免窄中栏时折行被裁切。
+    return `${prefix}发送到「${name}」… Enter 发送`;
+  });
 
     /** 被回复消息的文本摘要（去掉 CQ 码，截断） */
     const replyPreview = computed(() => {
