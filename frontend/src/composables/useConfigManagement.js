@@ -56,14 +56,18 @@ export function useConfigManagement({ showSystemMsg } = {}) {
   const startEditConfig = (groupName) => {
     configEditing.value = { ...configEditing.value, [groupName]: true };
     const editValues = { ...configEditValues.value };
+    const shownSecrets = { ...configShowSecret.value };
     const group = configGroups.value.find(g => g.name === groupName);
     if (group) {
       for (const item of group.items) {
         // secret 留空表示不修改；非 secret 预填当前值
         editValues[item.key] = item.secret ? '' : item.value;
+        // 「显示密钥」是全局偏好：进入编辑时同步到本组的密钥输入框
+        if (item.secret) shownSecrets[item.key] = showAllSecrets.value;
       }
     }
     configEditValues.value = editValues;
+    configShowSecret.value = shownSecrets;
     // 进入编辑时清掉上一轮的重启提示
     restartRequired.value = [];
   };
@@ -152,9 +156,9 @@ export function useConfigManagement({ showSystemMsg } = {}) {
     const updates = {};
     for (const item of group.items) {
       const val = configEditValues.value[item.key];
-      if (val !== undefined && val !== '') {
-        updates[item.key] = val;
-      }
+      // 留空表示不修改（密钥尤其如此）；非密钥字段只提交真正改动过的值，避免把整组原值重复写回。
+      if (val === undefined || val === '') continue;
+      if (item.secret || val !== item.value) updates[item.key] = val;
     }
 
     if (Object.keys(updates).length === 0) {
