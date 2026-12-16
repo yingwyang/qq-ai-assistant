@@ -8,6 +8,7 @@
 > - 企业级化批次 **0、A–G 全部完成**；后续批次 H 已交付：Embedding sidecar 组件控制、配置管理工作台/暖砂界面完善、**官方群出站图片/文件**、**官方被动窗口 60 分钟 + 主动消息本地频控**、**ChatInterface 拆分 5 个职责 composables**、**官方 TTS 合成前预检与超大文件渠道上限提示**。
 > - 当前后端硬基线：`mvn -B -ntp test` **691 项**（690 通过 + 1 项可选真实 Redis 测试跳过，0 失败 0 错误）；前端 `npm run guard`、`npm run build`、`npm run budget` 通过（入口 **55.63KB / 60KB**）。最近提交：`ee8ef6a`（+1/+2/+3）、`82e3107`（TTS/提示加固）。
 > - 仍待真实环境或后续迭代：官方群真实发送/线上错误码映射（缺线上凭据与 IP 白名单，当前仅单测 + mock HttpClient + 只读浏览器夹具）；官方撤回/私聊/合并转发发送/表情/戳一戳未实现；主动消息本地配额仅进程内、多实例不共享；`npm run e2e` 的 13 个浏览器用例按需全跑，本轮未声称已全量执行。完整能力/限制以 [README](../README.md) 与 [LIMITATIONS.md](LIMITATIONS.md) 为准。
+> - 下一轮待执行：系统页面与站内文档存在旧规则/旧组件/旧页面数漂移，评估与分阶段计划见 [CONTENT_UI_UPDATE_PLAN.md](CONTENT_UI_UPDATE_PLAN.md)；该计划尚未实施，不改变本快照测试与交付状态。
 
 ## 一、支付链路约定（唯一功能改动）
 

@@ -277,6 +277,7 @@ docker-compose up -d
 | [doc/MEDIA_TROUBLESHOOTING.md](doc/MEDIA_TROUBLESHOOTING.md) | **媒体入库排查手册**（图片/语音/视频，含故障复盘与速查表） |
 | [doc/AI_SUMMARY_TROUBLESHOOTING.md](doc/AI_SUMMARY_TROUBLESHOOTING.md) | **AI 摘要链路排查手册**（含故障复盘与批量补摘要方法） |
 | [doc/user-manual.md](doc/user-manual.md) | 用户操作手册 |
+| [doc/CONTENT_UI_UPDATE_PLAN.md](doc/CONTENT_UI_UPDATE_PLAN.md) | **系统页面与文案更新计划（评估完成，待实施）**：事实漂移清单、统一用词、分阶段改法与验收 |
 | [frontend/src/docs/](frontend/src/docs/) | **站内使用文档**（26 篇，四大分类：快速入门 / 使用指南 / 常见问题 / 开发文档）。访问 `/docs` 免登录可读，支持分类侧栏、页内索引、站内搜索与暗色主题；页面结构定义见 `frontend/src/docs/tree.js` |
 | [frontend/src/docs/development/ai-summary-design.md](frontend/src/docs/development/ai-summary-design.md) | **AI 摘要实现与演进说明（阶段 0–3 已实装）**：结构化数据模型、单条/批量/群日报接口、前端交互、风控配额与后续演进 |
 
