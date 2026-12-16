@@ -20,7 +20,10 @@
     <!-- 运行指标：进程启动以来累计（重启归零），要看趋势请抓 /actuator/prometheus -->
     <div class="metrics-card">
       <div class="metrics-head">
-        <h4>运行指标（进程启动以来）</h4>
+        <div class="metrics-title-group">
+          <h4>运行指标（进程启动以来）</h4>
+          <span v-if="uptimeText" class="metrics-caption">后端已运行 {{ uptimeText }}</span>
+        </div>
         <button class="btn-link" :disabled="metricsLoading" @click="loadMetrics">
           {{ metricsLoading ? '刷新中...' : '刷新' }}
         </button>
@@ -49,30 +52,79 @@
       </div>
     </div>
 
-    <!-- 知识库（RAG）：只读状态；按群补索引用 POST /api/kb/reindex -->
-    <div class="metrics-card">
+    <!-- 知识库（RAG）：实时状态 + 按群补索引 -->
+    <div class="metrics-card kb-card">
       <div class="metrics-head">
-        <h4>知识库（RAG）</h4>
+        <div class="metrics-title-group">
+          <h4>知识库（RAG）</h4>
+          <span class="metrics-caption">让群聊历史成为回答依据</span>
+        </div>
         <button class="btn-link" :disabled="kbLoading" @click="loadKbStatus">
           {{ kbLoading ? '刷新中...' : '刷新' }}
         </button>
       </div>
-      <div class="metrics-grid">
+      <div v-if="kbError" class="kb-notice" role="alert">
+        <span>{{ kbError }}</span>
+        <button class="kb-retry" type="button" @click="loadKbStatus">重试</button>
+      </div>
+      <div class="metrics-grid kb-metrics-grid">
         <div class="metric">
-          <span class="metric-label">向量检索</span>
-          <span class="metric-value">{{ kb.enabled ? '已启用' : '已关闭' }}</span>
-          <span class="metric-sub">模式 {{ kb.mode || '—' }} · {{ kb.vector ? '含向量' : '仅关键词' }}</span>
+          <span class="metric-label">检索状态</span>
+          <span class="metric-value kb-state-value" :class="{ 'is-on': kb.enabled === true, 'is-off': kb.enabled === false, 'is-unknown': kb.enabled === undefined || kb.enabled === null }">
+            <span class="kb-state-dot"></span>{{ kbEnabledText }}
+          </span>
+          <span class="metric-sub">{{ kbModeSummary }}</span>
         </div>
         <div class="metric">
           <span class="metric-label">Embedding 模型</span>
-          <span class="metric-value">{{ kb.model || '—' }}</span>
-          <span class="metric-sub">维度 {{ kb.dim || '—' }}</span>
+          <span class="metric-value metric-value-model">{{ kb.model || '—' }}</span>
+          <span class="metric-sub">向量维度 {{ kb.dim ?? '—' }}</span>
         </div>
         <div class="metric">
           <span class="metric-label">已索引切片</span>
-          <span class="metric-value">{{ kb.chunks ?? 0 }} 片</span>
-          <span class="metric-sub">按群补索引：POST /api/kb/reindex</span>
+          <span class="metric-value">{{ kbChunksText }}</span>
+          <span class="metric-sub">新消息自动入队 · 删除同步清理</span>
         </div>
+        <div class="metric">
+          <span class="metric-label">每轮证据上限</span>
+          <span class="metric-value">{{ kb.finalK !== undefined && kb.finalK !== null ? kb.finalK + ' 条' : '—' }}</span>
+          <span class="metric-sub">仅当前群召回 · 回答附带来源</span>
+        </div>
+      </div>
+      <div class="kb-reindex">
+        <div class="kb-reindex-copy">
+          <span class="kb-reindex-title">按群补索引</span>
+          <span class="kb-reindex-hint">新消息会自动索引；较早的历史消息按群号补建向量。向量服务异常时会自动降级为关键词检索。</span>
+        </div>
+        <form class="kb-reindex-form" novalidate @submit.prevent="submitKbReindex">
+          <input
+            v-model.trim="reindexGroupId"
+            class="kb-input kb-input-group"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            maxlength="64"
+            placeholder="输入群号"
+            aria-label="要补索引的群号"
+          />
+          <label class="kb-limit-label">
+            <span>最多</span>
+            <input
+              v-model.number="reindexLimit"
+              class="kb-input kb-input-limit"
+              type="number"
+              min="1"
+              max="5000"
+              step="1"
+              aria-label="单次最多投递条数"
+            />
+            <span>条</span>
+          </label>
+          <button class="kb-reindex-btn" type="submit" :disabled="reindexing || kb.enabled === false">
+            {{ reindexing ? '投递中...' : '开始补索引' }}
+          </button>
+        </form>
+        <p v-if="reindexFeedback" class="kb-reindex-feedback" :class="{ 'is-error': reindexError }" role="status">{{ reindexFeedback }}</p>
       </div>
     </div>
 
@@ -285,20 +337,91 @@ export default {
       }
     };
     const pct = (v) => (v === null || v === undefined ? '—' : Number(v).toFixed(1) + '%');
+    const uptimeText = computed(() => {
+      const seconds = Number(metrics.value.uptimeSeconds);
+      if (!Number.isFinite(seconds) || seconds < 0) return '';
+      if (seconds < 60) return `${Math.floor(seconds)} 秒`;
+      const hours = Math.floor(seconds / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+      return hours > 0 ? `${hours} 小时 ${minutes} 分钟` : `${minutes} 分钟`;
+    });
     let metricsTimer = null;
 
-    // RAG 知识库状态：只读总览，详细按群统计走 /api/kb/status?groupId=
+    // RAG 知识库：状态直接返回 ApiResponse.data（request 已拆包）；按群补索引交给管理员显式触发
     const kb = ref({});
     const kbLoading = ref(false);
+    const kbError = ref('');
     const loadKbStatus = async () => {
       kbLoading.value = true;
       try {
         const res = await adminApi.getKbStatus();
-        kb.value = (res && res.data) || {};
+        kb.value = res || {};
+        kbError.value = '';
       } catch (e) {
-        // 知识库未启用或接口异常不影响组件控制
+        // 读取失败保留旧值，但明确提示，避免误显示为“已关闭 / 0 片”
+        kbError.value = '读取知识库状态失败：' + (e.message || '请稍后重试');
       } finally {
         kbLoading.value = false;
+      }
+    };
+    const kbEnabledText = computed(() => {
+      if (kb.value.enabled === true) return '已启用';
+      if (kb.value.enabled === false) return '已关闭';
+      return '—';
+    });
+    const kbModeSummary = computed(() => {
+      if (kb.value.mode === 'hybrid') {
+        return kb.value.vector === false ? '关键词兜底 · 向量未就绪' : '混合召回 · 向量 + 关键词';
+      }
+      if (kb.value.mode) return '检索模式 · ' + kb.value.mode;
+      if (kb.value.enabled === false) return '未开启检索增强';
+      return '读取中…';
+    });
+    const kbChunksText = computed(() => {
+      if (kb.value.chunks === undefined || kb.value.chunks === null) return '—';
+      const count = Number(kb.value.chunks);
+      return Number.isFinite(count) ? count.toLocaleString('zh-CN') + ' 片' : '—';
+    });
+
+    // 按群补索引：只投递任务到 kb.index.queue，不直接等待 embedding 完成
+    const reindexGroupId = ref('');
+    const reindexLimit = ref(1000);
+    const reindexing = ref(false);
+    const reindexFeedback = ref('');
+    const reindexError = ref(false);
+    const submitKbReindex = async () => {
+      if (reindexing.value) return;
+      const groupId = String(reindexGroupId.value ?? '').trim();
+      reindexFeedback.value = '';
+      reindexError.value = true;
+      if (!groupId) {
+        reindexFeedback.value = '请先输入要补索引的群号。';
+        return;
+      }
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(groupId)) {
+        reindexFeedback.value = '群号只能包含字母、数字、短横线或下划线。';
+        return;
+      }
+      const limit = Number(reindexLimit.value);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 5000) {
+        reindexFeedback.value = '单次投递条数需为 1～5000 的整数。';
+        return;
+      }
+      if (kb.value.enabled === false) {
+        reindexFeedback.value = '知识库当前已关闭，请先在配置中启用后再补索引。';
+        return;
+      }
+      reindexing.value = true;
+      try {
+        const res = await adminApi.reindexKb(groupId, limit);
+        const queued = Number(res && res.queued);
+        reindexError.value = false;
+        reindexFeedback.value = `已为群 ${groupId} 投递 ${Number.isFinite(queued) ? queued : 0} 条消息到索引队列。`;
+        loadKbStatus();
+      } catch (e) {
+        reindexFeedback.value = '补索引失败：' + (e.message || '请稍后重试');
+      } finally {
+        reindexing.value = false;
       }
     };
 
@@ -345,9 +468,20 @@ export default {
       metrics,
       metricsLoading,
       loadMetrics,
+      uptimeText,
       kb,
       kbLoading,
       loadKbStatus,
+      kbError,
+      kbEnabledText,
+      kbModeSummary,
+      kbChunksText,
+      reindexGroupId,
+      reindexLimit,
+      reindexing,
+      reindexFeedback,
+      reindexError,
+      submitKbReindex,
       pct,
       personas,
       personaLoading,
@@ -423,4 +557,34 @@ button:disabled { background: #ddd; color: var(--text-muted, #999); cursor: not-
 .channel-qr { display: block; width: 180px; height: 180px; margin: 8px auto 12px; border-radius: 8px; background: #fff; }
 .login-area .btn-refresh { display: inline-block; text-decoration: none; text-align: center; }
 @media (max-width: 1100px) { .component-grid, .component-grid.two-col { grid-template-columns: 1fr; } }
+
+/* 运行指标标题旁的附加值，以及知识库状态/补索引工具 */
+.metrics-title-group { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.metrics-caption { font-size: 11.5px; color: var(--text-muted, #888); line-height: 1.5; }
+.metric-value-model { font-size: 13px; line-height: 1.65; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-weight: 600; overflow-wrap: anywhere; }
+.kb-metrics-grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1fr); }
+.kb-state-value { display: inline-flex; align-items: center; gap: 7px; }
+.kb-state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted, #999); flex: 0 0 auto; }
+.kb-state-value.is-on .kb-state-dot { background: var(--success-color, #27ae60); }
+.kb-state-value.is-off .kb-state-dot { background: var(--danger-color, #e74c3c); }
+.kb-state-value.is-unknown .kb-state-dot { background: var(--text-muted, #bbb); }
+.kb-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 9px 12px; border: 1px solid rgba(231, 76, 60, .28); border-radius: 6px; background: rgba(231, 76, 60, .08); color: var(--danger-color, #c0392b); font-size: 12px; line-height: 1.5; }
+.kb-retry { flex: 0 0 auto; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.kb-reindex { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-color, #e8e8e8); }
+.kb-reindex-copy { display: flex; flex: 1 1 300px; flex-direction: column; gap: 3px; min-width: 0; }
+.kb-reindex-title { color: var(--text-primary, #333); font-size: 12.5px; font-weight: 600; }
+.kb-reindex-hint { color: var(--text-muted, #888); font-size: 11.5px; line-height: 1.6; }
+.kb-reindex-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kb-input { height: 32px; padding: 0 10px; border: 1px solid var(--border-color, #d9d9d9); border-radius: 4px; background: var(--card-bg, #fff); color: var(--text-primary, #333); font-family: inherit; font-size: 12.5px; outline: none; transition: border-color .16s, box-shadow .16s; }
+.kb-input:focus { border-color: var(--accent-color, #3498db); box-shadow: 0 0 0 3px rgba(52, 152, 219, .12); }
+.kb-input-group { width: 168px; }
+.kb-limit-label { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary, #666); font-size: 12px; white-space: nowrap; }
+.kb-input-limit { width: 72px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.kb-reindex-btn { height: 32px; padding: 0 14px; border: 1px solid var(--accent-color, #3498db); border-radius: 4px; background: var(--accent-color, #3498db); color: #fff; font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: opacity .16s, background .16s; }
+.kb-reindex-btn:hover:not(:disabled) { opacity: .9; }
+.kb-reindex-btn:disabled { opacity: .5; cursor: not-allowed; }
+.kb-reindex-feedback { flex-basis: 100%; margin: -2px 0 0; color: var(--text-secondary, #666); font-size: 12px; line-height: 1.6; }
+.kb-reindex-feedback.is-error { color: var(--danger-color, #c0392b); }
+@media (max-width: 960px) { .kb-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .kb-metrics-grid { grid-template-columns: 1fr; } }
 </style>

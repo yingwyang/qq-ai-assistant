@@ -758,7 +758,11 @@ export const adminApi = {
   revokeInviteCode: (id) => request(`/admin/invite-codes/${id}/revoke`, { method: 'POST' }),
   // 业务指标摘要（进程启动以来的 AI/入站/回复 成功率与耗时）
   getMetricsSummary: () => request('/admin/metrics/summary'),
-  getKbStatus: () => request('/kb/status'),
+  getKbStatus: (groupId) => request('/kb/status' + (groupId ? `?groupId=${encodeURIComponent(groupId)}` : '')),
+  reindexKb: (groupId, limit = 1000) => request(
+    `/kb/reindex?groupId=${encodeURIComponent(groupId)}&limit=${encodeURIComponent(limit)}`,
+    { method: 'POST' },
+  ),
 
   getUsers: (params = {}) => {
     const queryParams = new URLSearchParams();

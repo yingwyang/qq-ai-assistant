@@ -2738,3 +2738,491 @@ html[data-skin="claude"] :is(.theme-light, .theme-dark) .selection-toolbar .tool
   border-color: var(--danger-color);
   color: var(--danger-color);
 }
+
+/* ============ 管理后台 · 组件控制：按钮、组件卡、指标与知识库工具 ============ */
+/* 页头批量操作：启动为陶土主操作，停止为克制的危险描边，刷新为中性次操作 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .page-header-actions .btn-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-pill);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  box-shadow: none;
+  transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .page-header-actions .btn-action:hover:not(:disabled) {
+  background: var(--hover-wash);
+  border-color: var(--border-2);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .page-header-actions .btn-action.promote {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .page-header-actions .btn-action.promote:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--on-accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .page-header-actions .btn-action.delete {
+  background: var(--surface-1);
+  border-color: var(--border-1);
+  color: var(--danger-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .page-header-actions .btn-action.delete:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger-color) 9%, transparent);
+  border-color: color-mix(in srgb, var(--danger-color) 32%, var(--border-1));
+  color: var(--danger-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .page-header-actions .btn-action:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .auto-refresh-note {
+  margin: 0 0 14px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* 运行指标 / 知识库两张横向卡片 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metrics-card,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .section-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  color: var(--ink-1);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metrics-card {
+  padding: 17px 19px;
+  margin-bottom: 14px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metrics-head {
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 13px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metrics-head h4 {
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metrics-caption {
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metrics-head .btn-link {
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--link);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metrics-head .btn-link:hover:not(:disabled) {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metrics-head .btn-link:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metrics-grid {
+  gap: 14px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metric {
+  gap: 4px;
+  min-width: 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metric-label {
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metric-value {
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metric-value.metric-value-model {
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.85;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metric-sub {
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+/* 知识库状态、错误提示与补索引表单 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .metric-value.kb-state-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-1);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 2.1;
+  letter-spacing: 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-state-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-state-value.is-on .kb-state-dot {
+  background: var(--success-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success-color) 18%, transparent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-state-value.is-off .kb-state-dot {
+  background: var(--danger-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger-color) 18%, transparent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-state-value.is-unknown .kb-state-dot {
+  background: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-notice {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger-color) 30%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--danger-color) 9%, transparent);
+  color: var(--danger-color);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.55;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-retry {
+  color: inherit;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-reindex {
+  gap: 10px 18px;
+  margin-top: 15px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-reindex-title {
+  color: var(--ink-1);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-reindex-hint {
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-input {
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  color: var(--ink-1);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  box-shadow: none;
+  transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-input::placeholder {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-active);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-input-group {
+  width: 168px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-input-limit {
+  width: 72px;
+  padding: 0 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-limit-label {
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-reindex-btn {
+  height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--accent-strong);
+  border-radius: var(--radius-pill);
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: none;
+  transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), opacity var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-reindex-btn:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--on-accent);
+  opacity: 1;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-reindex-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-reindex-feedback {
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.6;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .kb-reindex-feedback.is-error {
+  color: var(--danger-color);
+}
+
+/* 组件卡片：停止态圆点保持中性，启动/降级/失败才用语义色 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-grid {
+  gap: 14px;
+  margin-bottom: 16px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-card {
+  padding: 18px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  color: var(--ink-1);
+  box-shadow: none;
+  transition: border-color var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-card:hover {
+  border-color: var(--border-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-header {
+  gap: 9px;
+  margin-bottom: 16px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-status-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--ink-3);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-status-dot.active {
+  background: var(--success-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success-color) 18%, transparent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-status-dot.degraded {
+  background: var(--warning-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning-color) 18%, transparent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-status-dot.failed {
+  background: var(--danger-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger-color) 18%, transparent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-title {
+  color: var(--ink-1);
+  font-family: var(--font-ui);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-status-text {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: nowrap;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-actions {
+  gap: 8px;
+  margin-bottom: 10px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-actions button {
+  min-height: 34px;
+  padding: 7px 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  box-shadow: none;
+  transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-actions button:disabled {
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--ink-3);
+  opacity: 0.66;
+  cursor: not-allowed;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-actions .btn-start:not(:disabled) {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-actions .btn-start:not(:disabled):hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--on-accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-actions .btn-stop:not(:disabled) {
+  background: var(--surface-1);
+  border-color: var(--border-1);
+  color: var(--danger-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-actions .btn-stop:not(:disabled):hover {
+  background: color-mix(in srgb, var(--danger-color) 9%, transparent);
+  border-color: color-mix(in srgb, var(--danger-color) 32%, var(--border-1));
+  color: var(--danger-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-actions .btn-restart:not(:disabled) {
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-actions .btn-restart:not(:disabled):hover {
+  background: var(--surface-3);
+  border-color: var(--border-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-error {
+  margin: 0 0 10px;
+  color: var(--danger-color);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.55;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .webui-link {
+  padding: 8px 10px;
+  background: transparent;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .webui-link:hover {
+  background: var(--hover-wash);
+  border-color: var(--border-2);
+  color: var(--ink-1);
+}
+
+/* 下方只读配置、登录引导与按钮 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .section-card-header h4 {
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .section-card-header .btn-link {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--link);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  background: transparent;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .section-card-header .btn-link:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .component-readonly,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .persona-list {
+  color: var(--ink-1);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .readonly-row > span:first-child,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .persona-note {
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .text-ok {
+  color: var(--success-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .text-danger {
+  color: var(--danger-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .restart-badge {
+  padding: 1px 7px;
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  border-radius: var(--radius-pill);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components :where(.channel-hint, .loading-box, .qrcode-box p, .auto-login-label) {
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .qrcode-box img {
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .btn-refresh {
+  padding: 7px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .btn-refresh:hover {
+  background: var(--surface-3);
+  border-color: var(--border-2);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-components .auto-login-label input[type="checkbox"] {
+  accent-color: var(--accent);
+}
