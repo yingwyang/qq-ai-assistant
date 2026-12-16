@@ -1378,7 +1378,7 @@ A:
 | `OfficialMessageNormalizer` | 纯函数归一化：`content/msg_elements/mentions/attachments` → 文本、@、引用、转发；`faceType` → CQ 表情 |
 | `OfficialReplyService` | @ 消息 → `ChatProvider` → 被动回复（`msg_id` + `msg_seq`）→ 回复落库 |
 | `OfficialReplySequencer` | 同一 source message 的 `msg_seq` 递增（1..5），文本与语音共用，超限 429 |
-| `OfficialTtsService` | GPT-SoVITS 生成 → 群媒体副本 → `/v2/groups/{openid}/files` 上传 → `msg_type=7` 发送 → 落库 VOICE |
+| `OfficialTtsService` | 合成前校验源消息归属/被动窗口/主动配额 → GPT-SoVITS 生成 → 群媒体副本 → `/v2/groups/{openid}/files` 上传 → `msg_type=7` 发送 → 落库 VOICE |
 | `OfficialBotIdentity` | READY 下发的真实昵称，供 @ 显示、回复昵称、群名旧名替换使用 |
 | `OfficialImAdapter` | `ImGateway` 实现：网页文本/@/回复段 → 官方被动消息；图片段（base64/本地路径）与群文件上传/发送（`files` + `msg_type=7`，≤5MB，文本与媒体分条）；渠道上限随能力位 `maxUploadMb` 下发 |
 | `OfficialBindingService` | openid 绑定（6 位绑定码）、`hasAccess`、owner 自动可见 |

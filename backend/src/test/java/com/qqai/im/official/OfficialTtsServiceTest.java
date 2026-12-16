@@ -75,6 +75,41 @@ class OfficialTtsServiceTest {
     }
 
     @Test
+    void expiredPassiveWindowRejectsBeforeSynthesisCopyOrUpload() throws Exception {
+        Message source = new Message();
+        source.setId(5L);
+        source.setGroupId("GROUP_A");
+        source.setMessageId("src-5");
+        when(messageService.getMessageById(5L)).thenReturn(Optional.of(source));
+        when(gateway.passiveReplyBlockedReason("GROUP_A", "src-5"))
+                .thenReturn("官方被动回复窗口已过（源消息接收超过 60 分钟），请等待群成员重新发言");
+
+        BizException ex = assertThrows(BizException.class,
+                () -> service.send("GROUP_A", "你好", null, 5L));
+
+        assertEquals(503, ex.getCode());
+        assertTrue(ex.getMessage().contains("被动回复窗口已过"));
+        verify(gptSovits, never()).generateVoice(anyString(), any(), any());
+        verify(gateway, never()).uploadGroupMedia(anyString(), anyInt(), anyString(), any(byte[].class));
+        verify(gateway, never()).sendGroupMedia(anyString(), anyString(), any(), anyInt());
+    }
+
+    @Test
+    void exhaustedActiveQuotaRejectsBeforeSynthesisOrUpload() throws Exception {
+        when(gateway.activeMessageBlockedReason("GROUP_A"))
+                .thenReturn("官方主动消息已达本群每分钟本地上限（20 条），请稍后重试或等待成员发言");
+
+        BizException ex = assertThrows(BizException.class,
+                () -> service.send("GROUP_A", "你好", null, null));
+
+        assertEquals(503, ex.getCode());
+        assertTrue(ex.getMessage().contains("每分钟本地上限"));
+        verify(gptSovits, never()).generateVoice(anyString(), any(), any());
+        verify(gateway, never()).uploadGroupMedia(anyString(), anyInt(), anyString(), any(byte[].class));
+        verify(gateway, never()).sendGroupMedia(anyString(), anyString(), any(), anyInt());
+    }
+
+    @Test
     void rejectsPathOutsideUploadRoot() throws Exception {
         when(gptSovits.generateVoice(anyString(), any(), any())).thenReturn("/uploads/../secret.wav");
         assertFalse(service.send("GROUP_A", "你好", null, null));

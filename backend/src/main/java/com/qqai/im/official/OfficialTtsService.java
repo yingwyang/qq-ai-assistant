@@ -55,6 +55,30 @@ public class OfficialTtsService {
      * @return 是否发送成功
      */
     public boolean send(String groupOpenid, String text, String character, Long replyToDbId) throws Exception {
+        // 先校验归属与本地窗口/主动配额，再合成语音、复制群媒体与上传；
+        // 避免明知会被网关拒绝仍消耗 TTS 算力与上传请求。真正发送时网关仍会原子复核。
+        String sourceMessageId = null;
+        if (replyToDbId != null) {
+            Message source = messageServiceProvider.getObject().getMessageById(replyToDbId).orElse(null);
+            if (source == null) {
+                throw new BizException(400, "被回复的消息不存在");
+            }
+            if (!groupOpenid.equals(source.getGroupId())) {
+                // 跨群引用会把 msg_id 指到别的群，官方会返回 40034024，且属于越权引用
+                throw new BizException(400, "被回复的消息不属于该群");
+            }
+            sourceMessageId = source.getMessageId();
+            String blocked = gateway.passiveReplyBlockedReason(groupOpenid, sourceMessageId);
+            if (blocked != null) {
+                throw new BizException(503, blocked);
+            }
+        } else {
+            String blocked = gateway.activeMessageBlockedReason(groupOpenid);
+            if (blocked != null) {
+                throw new BizException(503, blocked);
+            }
+        }
+
         Long owner = userBots.active().map(b -> b.getUserId()).orElse(null);
         String voiceUrl = gptSovitsService.generateVoice(text, owner, character);
         Path wav = resolveUploadFile(voiceUrl);
@@ -69,19 +93,6 @@ public class OfficialTtsService {
         String groupMediaUrl = copyToGroupMedia(wav, groupOpenid);
         String fileInfo = gateway.uploadGroupMedia(groupOpenid, 3, wav.getFileName().toString(), bytes);
         if (fileInfo == null || fileInfo.isBlank()) return false;
-
-        String sourceMessageId = null;
-        if (replyToDbId != null) {
-            Message source = messageServiceProvider.getObject().getMessageById(replyToDbId).orElse(null);
-            if (source == null) {
-                throw new BizException(400, "被回复的消息不存在");
-            }
-            if (!groupOpenid.equals(source.getGroupId())) {
-                // 跨群引用会把 msg_id 指到别的群，官方会返回 40034024，且属于越权引用
-                throw new BizException(400, "被回复的消息不属于该群");
-            }
-            sourceMessageId = source.getMessageId();
-        }
 
         int seq = sequencer.next(groupOpenid, sourceMessageId);
         boolean sent = gateway.sendGroupMedia(groupOpenid, fileInfo, sourceMessageId, seq);

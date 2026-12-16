@@ -44,7 +44,7 @@ app:
 - key：`qqai:official:seq:<groupOpenid>:<sourceMessageId>`；Lua 原子 `INCR` + `EXPIRE 3600`（每次取号刷新 1 小时过期，对齐旧实现“1 小时未使用可清理”）。
 - 同一 source message 从 1 递增，最多 5 次，第 6 次抛 `BizException(429)`；`sourceMessageId` 为空时返回 1 且不访问 Redis（主动消息不参与去重）。
 - Redis 不可用/关闭时回退进程内计数（单实例语义与旧实现一致）；指标 `qqai.redis.command{component="official-seq",op="incr"}`、`qqai.redis.fallback{component="official-seq"}`。
-- 测试：`OfficialReplySequencerTest` 8 个（原 4 个本地语义 + Redis 递增/超限/故障回退/空 source 跳过 Redis）；相关 `OfficialImAdapterTest` 11（2026-12-16 增补官方图片/文件媒体与窗口拒绝不消耗 seq）、`OfficialMessagingPolicyTest` 7、`OfficialBotGatewayPolicyTest` 4、`OfficialTtsServiceTest` 4 均通过。
+- 测试：`OfficialReplySequencerTest` 8 个（原 4 个本地语义 + Redis 递增/超限/故障回退/空 source 跳过 Redis）；相关 `OfficialImAdapterTest` 11（2026-12-16 增补官方图片/文件媒体与窗口拒绝不消耗 seq）、`OfficialMessagingPolicyTest` 7、`OfficialBotGatewayPolicyTest` 4、`OfficialTtsServiceTest` 6、`OutboundMediaServiceTest` 3 均通过。
 - 补充（2026-12-16）：`OfficialMessagingPolicy` 的被动窗口接收时间与主动滑窗配额是**进程内本地建模**（非 Redis 共享）；多实例部署时各实例分别计数，只作为提前拒绝的保守护栏，最终仍由官方频控/错误码裁决。
 - 真实 Redis 集成测试（默认不跑）：`mvn "-Dqqai.redis.live=true" "-Dtest=OfficialReplySequencerRedisTest" test`（Windows PowerShell 需加引号；连 127.0.0.1:6379，测试键前后清理）。2026-12-15 实测 1/1 通过：Lua 递增后键值=2、TTL 约 3600s、第 6 次 429、超限后键值=6、结束后测试键已删除。
 

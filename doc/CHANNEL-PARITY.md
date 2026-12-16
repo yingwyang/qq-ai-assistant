@@ -35,7 +35,7 @@
 | 组件启停 | ✅ | ✅ 新增（explorer 中等完整性） | — | |
 | NapCat 专用接口 | ✅ | 🚫 不可用 | 🚫 | `/api/system/napcat/*` 只对 NapCat 有意义 |
 
-> **2026-12-16 官方渠道验收口径**：接口/适配器/网关/策略共 33 项定向测试通过（含 `OfficialImAdapterTest` 11、`OfficialMessagingPolicyTest` 7、`OfficialBotGatewayPolicyTest` 4、`ImChannelServiceTest` 11），出站服务测试 2 项通过；官方出站 HTTP 用 Mockito 替代，不代表真实 QQ 平台群已发送。前端只读 Playwright 夹具验证 `maxUploadMb=5` 展示、消息/日报/标签搜索/输入发送；真实官方媒体发送与线上频控错误码映射仍需线上凭据与 IP 白名单回归。配置项见 `backend/src/main/resources/application.yml` 顶部 `official.messaging.*`（均支持 `OFFICIAL_*` 环境变量覆盖）。
+> **2026-12-16 官方渠道验收口径**：接口/适配器/网关/策略共 33 项定向测试通过（含 `OfficialImAdapterTest` 11、`OfficialMessagingPolicyTest` 7、`OfficialBotGatewayPolicyTest` 4、`ImChannelServiceTest` 11），出站服务测试 3 项与 TTS 测试 6 项通过（含合成前窗口/配额拒绝）；官方出站 HTTP 用 Mockito 替代，不代表真实 QQ 平台群已发送。前端只读 Playwright 夹具验证 `maxUploadMb=5` 展示、消息/日报/标签搜索/输入发送；真实官方媒体发送与线上频控错误码映射仍需线上凭据与 IP 白名单回归。配置项见 `backend/src/main/resources/application.yml` 顶部 `official.messaging.*`（均支持 `OFFICIAL_*` 环境变量覆盖）。
 
 ## 2. 因「配件更换」出现、已修复的差异
 

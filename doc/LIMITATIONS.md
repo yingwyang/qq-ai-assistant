@@ -143,13 +143,13 @@
 
 ### 16. 被动回复窗口/主动频控已本地建模，仍以官方返回为准
 - 位置：`im/official/OfficialMessagingPolicy.java`、`OfficialBotGateway.java`、`OfficialImAdapter.java`。
-- 现状：默认群聊被动窗口 60 分钟（收到群事件记录首次接收时间，重复事件不续期；重启后回查 `messages.serverRecvMs`/`sendTime`，未知时间拒绝）；`OfficialReplySequencer` 仍限制同一源消息最多 5 次。主动消息（无 `msg_id`）在发送前按 Bot 30 条/分、单群 20 条/分、单群 1000 条/上海自然日做本地滑窗预留，超限不发 HTTP；可用 `official.messaging.*` 环境变量覆盖。
+- 现状：默认群聊被动窗口 60 分钟（收到群事件记录首次接收时间，重复事件不续期；重启后回查 `messages.serverRecvMs`/`sendTime`，未知时间拒绝）；`OfficialReplySequencer` 仍限制同一源消息最多 5 次。主动消息（无 `msg_id`）在发送前按 Bot 30 条/分、单群 20 条/分、单群 1000 条/上海自然日做本地滑窗预留，超限不发 HTTP；可用 `official.messaging.*` 环境变量覆盖。`OfficialTtsService` 会在 GPT-SoVITS 合成、群媒体复制与上传前先校验回复归属、被动窗口或主动配额，命中直接抛可读业务错误（控制器退还预扣积分），避免无谓合成/上传；真正发送时网关仍原子复核。
 - 剩余限制：本地策略是保守提前判定，多实例实例间不共享主动配额，最终仍以官方返回码为准；本地超限返回可读失败，不代表官方额度已恢复。主动消息没有自动降级为被动（窗口过期直接拒发并提示等待成员重新发言）。
 
 ## 五、工程质量（P2）
 
 ### 17. 测试结构偏「单元/切片」
-- 后端 **688 项全绿**（687 通过 + 1 项可选真实 Redis 集成测试默认跳过，2026-12-16）；官方网关仍无真实集成测试（依赖真实凭证 + IP 白名单），由 mock 官方 HTTP/WS 的契约测试与 `OfficialBotGatewayPolicyTest` 覆盖本地准入。
+- 后端 **691 项全绿**（690 通过 + 1 项可选真实 Redis 集成测试默认跳过，2026-12-16）；官方网关仍无真实集成测试（依赖真实凭证 + IP 白名单），由 mock 官方 HTTP/WS 的契约测试与 `OfficialBotGatewayPolicyTest` 覆盖本地准入。
 - 前端 `npm run guard` 为静态守卫；另有 `frontend/scripts/` 下 Playwright 脚本覆盖登录/暗色体检/支付链路/安全加固/找回密码/外观设置等关键路径（需显式指定 JWT 与 CHROME_PATH 运行）。
 - 媒体下载已补测试隔离回归（`RabbitMQConfigListenerTest` 防止测试监听器抢占共享 RabbitMQ）与补偿单测（`MediaPendingRecoveryServiceTest`）。
 

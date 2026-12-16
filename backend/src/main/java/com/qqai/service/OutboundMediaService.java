@@ -115,12 +115,12 @@ public class OutboundMediaService {
         if (file == null || file.isEmpty()) {
             throw new BizException(400, "请选择要发送的文件");
         }
-        if (file.getSize() > MAX_MEDIA_SIZE) {
-            throw new BizException(400, "文件过大，最大 20MB");
-        }
         long channelLimit = imGateway.maxMediaUploadBytes();
         if (channelLimit > 0 && file.getSize() > channelLimit) {
             throw new BizException(400, "当前渠道单文件最大支持 " + Math.max(1, channelLimit / (1024 * 1024)) + "MB");
+        }
+        if (file.getSize() > MAX_MEDIA_SIZE) {
+            throw new BizException(400, "文件过大，最大 20MB");
         }
 
         String originalName = file.getOriginalFilename();

@@ -53,6 +53,22 @@ class OutboundMediaServiceTest {
     }
 
     @Test
+    void officialVeryLargeFileReportsChannelLimitInsteadOfGenericTwentyMegabyteMessage() {
+        when(imGateway.maxMediaUploadBytes()).thenReturn(5L * 1024 * 1024);
+        MockMultipartFile file = new MockMultipartFile("file", "huge.png", "image/png", new byte[16]);
+        var spyFile = spy(file);
+        doReturn(20L * 1024 * 1024 + 1).when(spyFile).getSize();
+
+        BizException error = assertThrows(BizException.class,
+                () -> service.sendMedia("G1", spyFile, "", null, java.util.List.of()));
+
+        assertEquals(400, error.getCode());
+        assertTrue(error.getMessage().contains("最大支持 5MB"));
+        verify(imGateway, never()).sendGroupSegments(anyString(), any());
+        verify(imGateway, never()).uploadGroupFile(anyString(), anyString(), anyString());
+    }
+
+    @Test
     void adapterFailureReasonIsPreservedForOfficialImage() {
         when(imGateway.maxMediaUploadBytes()).thenReturn(5L * 1024 * 1024);
         when(imGateway.sendGroupSegments(anyString(), any(ArrayNode.class)))
