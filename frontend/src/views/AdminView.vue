@@ -13,7 +13,7 @@
         <button
           class="health-pill"
           :class="'health-' + healthLevel"
-          :title="`AstrBot ${health.astrbot ? '在线' : '离线'} · IM 渠道 ${health.napcat ? '在线' : '离线'} · GPT-SoVITS ${health.gptsovits ? '在线' : '离线'}`"
+      :title="healthTitle"
           @click="setActiveTab('components')"
         >
           <span class="health-dot"></span>
@@ -869,29 +869,55 @@ export default {
     };
 
     // ===== 顶部健康指示 + 待办角标轮询 =====
-    const health = reactive({ astrbot: false, napcat: false, gptsovits: false, known: false });
+    // 以组件控制同一份动态清单为准：包含全部已注册组件（如 SnowLuma、后续新增组件），不再固定 3 个。
+    const health = reactive({ components: [], known: false });
+    const healthLabel = (component) => {
+      if (component.running) return '在线';
+      if (component.state === 'DEGRADED') return '降级';
+      if (component.state === 'FAILED') return '失败';
+      if (component.state === 'STARTING') return '启动中';
+      if (component.state === 'STOPPING') return '停止中';
+      return '离线';
+    };
+    const applyHealthComponents = (list) => {
+      health.components = (Array.isArray(list) ? list : []).map((c) => ({
+        id: c.id,
+        title: c.displayName || c.id,
+        running: !!c.running,
+        state: c.state || '',
+      }));
+      health.known = true;
+    };
+    const healthRunning = computed(() => health.components.filter((c) => c.running).length);
+    const healthTotal = computed(() => health.components.length);
     const healthText = computed(() => {
       if (!health.known) return '状态未知';
-      const running = [health.astrbot, health.napcat, health.gptsovits].filter(Boolean).length;
-      return `组件 ${running}/3 在线`;
+      if (healthTotal.value === 0) return '暂无组件';
+      return `组件 ${healthRunning.value}/${healthTotal.value} 在线`;
     });
     const healthLevel = computed(() => {
-      if (!health.known) return 'unknown';
-      const running = [health.astrbot, health.napcat, health.gptsovits].filter(Boolean).length;
-      if (running === 3) return 'ok';
-      return running === 0 ? 'down' : 'partial';
+      if (!health.known || healthTotal.value === 0) return 'unknown';
+      if (healthRunning.value === healthTotal.value) return 'ok';
+      return healthRunning.value === 0 ? 'down' : 'partial';
+    });
+    const healthTitle = computed(() => {
+      if (!health.known) return '组件状态未知';
+      if (healthTotal.value === 0) return '暂无组件数据';
+      return health.components.map((c) => `${c.title} ${healthLabel(c)}`).join(' · ');
     });
     const loadHealth = async () => {
       try {
-        const res = await systemApi.getComponentStatus();
-        health.astrbot = !!res?.astrbot?.running;
-        health.napcat = !!res?.napcat?.running;
-        health.gptsovits = !!res?.gptsovits?.running;
-        health.known = true;
+        const res = await systemApi.getComponents();
+        applyHealthComponents(res && res.components);
       } catch (e) {
+        health.components = [];
         health.known = false;
       }
     };
+    // 组件控制页每 5 秒拿到最新状态时，立即同步顶栏，无需等 60 秒轮询或刷新页面。
+    watch(() => componentCtrl.components.value, (list) => {
+      if (Array.isArray(list) && list.length) applyHealthComponents(list);
+    });
 
     let healthTimer = null;
     let pendingTimer = null;
@@ -987,7 +1013,7 @@ export default {
     return {
       currentTheme, activeTab, sidebarOpen, currentComponent, navItems, systemMessage, systemMessageType,
       formatDate, formatFileSize, goHome, logout, setActiveTab,
-      toggleTheme, health, healthText, healthLevel, loadHealth,
+    toggleTheme, health, healthText, healthLevel, healthTitle, loadHealth,
       // Shared dialogs (exposed to template)
       adjustModal: adminUserCredits.adjustModal,
       closeAdjustModal: adminUserCredits.closeAdjustModal,
