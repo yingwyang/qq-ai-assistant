@@ -2,7 +2,7 @@
 
 QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
 
-> **当前状态（2026-12-16）**：后端全量测试 **665 项**（0 失败 0 错误；664 通过 + 1 项可选真实 Redis 集成测试默认跳过）；外观设置支持浅色 / 深色 / 跟随系统，以及 **暖砂（Claude 风，默认）/ 经典蓝** 两套界面风格（默认跟随设备、跨标签页同步；暖砂覆盖登录、主工作台、AstrBot、用户中心、积分订阅、管理后台与使用文档，令牌守卫校验 AA 对比度）；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；新增邮箱验证码找回密码（`/reset-password` + SMTP，Flyway V4）；计划任务统一无窗口启动（修复每 10 分钟闪 cmd 窗口）；媒体下载修复测试监听器抢占共享 RabbitMQ 导致永久“下载中”（测试隔离 + 4 并发×prefetch 2 + 超时补偿自愈，已清理 883 条遗留）；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；管理后台 15 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、群聊置顶、侧栏宽度可调、音视频时长、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
+> **当前状态（2026-12-16）**：后端全量测试 **667 项**（0 失败 0 错误；666 通过 + 1 项可选真实 Redis 集成测试默认跳过）；外观设置支持浅色 / 深色 / 跟随系统，以及 **暖砂（Claude 风，默认）/ 经典蓝** 两套界面风格（默认跟随设备、跨标签页同步；暖砂覆盖登录、主工作台、AstrBot、用户中心、积分订阅、管理后台与使用文档，令牌守卫校验 AA 对比度）；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；新增邮箱验证码找回密码（`/reset-password` + SMTP，Flyway V4）；计划任务统一无窗口启动（修复每 10 分钟闪 cmd 窗口）；媒体下载修复测试监听器抢占共享 RabbitMQ 导致永久“下载中”（测试隔离 + 4 并发×prefetch 2 + 超时补偿自愈，已清理 883 条遗留）；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；组件控制统一托管 5 个组件（NapCat、SnowLuma、AstrBot、GPT-SoVITS、RAG Embedding sidecar），支持独立启停/重启、自动启动开关与知识库卡片按 sidecar 实际运行态提示混合召回或关键词兜底；管理后台 15 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力已对齐——群消息、@、图片、语音、文件、引用、撤回同步、私聊（文本/媒体/文件）、群文件发送、合并转发（收/发）、表情回应、戳一戳、实时 WS、未读红点、群聊置顶、侧栏宽度可调、音视频时长、TTS 均可按渠道能力位降级；渠道差异与实测证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)。
 > 已知短板与演进建议见 [doc/LIMITATIONS.md](doc/LIMITATIONS.md)；答辩/技术细节阅读路径见 [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md)。
 
 ## 技术栈
@@ -278,7 +278,7 @@ docker-compose up -d
 | [doc/AI_SUMMARY_TROUBLESHOOTING.md](doc/AI_SUMMARY_TROUBLESHOOTING.md) | **AI 摘要链路排查手册**（含故障复盘与批量补摘要方法） |
 | [doc/user-manual.md](doc/user-manual.md) | 用户操作手册 |
 | [frontend/src/docs/](frontend/src/docs/) | **站内使用文档**（26 篇，四大分类：快速入门 / 使用指南 / 常见问题 / 开发文档）。访问 `/docs` 免登录可读，支持分类侧栏、页内索引、站内搜索与暗色主题；页面结构定义见 `frontend/src/docs/tree.js` |
-| [frontend/src/docs/development/ai-summary-design.md](frontend/src/docs/development/ai-summary-design.md) | **AI 摘要实装方案（设计稿，未实装）**：现状缺口、结构化数据模型、单条/批量/群日报接口、前端交互、风控配额与分阶段落地计划 |
+| [frontend/src/docs/development/ai-summary-design.md](frontend/src/docs/development/ai-summary-design.md) | **AI 摘要实现与演进说明（阶段 0–3 已实装）**：结构化数据模型、单条/批量/群日报接口、前端交互、风控配额与后续演进 |
 
 ## 常见故障排查（五分钟定位）
 
@@ -432,6 +432,7 @@ docker-compose up -d
 | 2026-12-16 | 外观设置：`useTheme` 拆分偏好（浅色/深色/跟随系统）与实际主题，默认跟随系统、系统切换实时响应、跨标签页 storage 同步并兼容旧 `app_theme`；用户菜单新增三选一入口，Playwright 12/12，guard/build 通过 |
 | 2026-12-16 | 文档核对：README「待办与遗留」按代码现状更新（原 5 处口径问题与 NapCat 登录态均已闭环），`doc/MEDIA_TROUBLESHOOTING.md` 补测试隔离/并发/补偿手册 |
 | 2026-12-16 | UI 暖砂皮肤（Claude Warm）：新增 `styles/tokens.css`、`base.css`、`claude.css`，外观设置增加「暖砂 / 经典蓝」风格切换（默认暖砂、跟随系统/明暗逻辑不变、跨标签页同步）；登录页去紫粉渐变改暖纸分栏，主工作台侧栏/气泡/输入区/回复引用/转发/AI 摘要统一暖中性与陶土强调色，AstrBot、用户中心、积分订阅、后台与文档同步换肤；聊天输入占位符精简防折行；新增 `check-ui-theme-tokens.mjs`（0 裸 hex/0 渐变 + AA 15 组对比度）纳入 guard；Playwright 16/16、后台 15 页暖砂暗色体检通过 |
+| 2026-12-16 | 后台暖砂完善 + 组件收口：配置管理页重构（双栏目录、搜索/筛选、按组编辑、未保存脏态与校验、只提交改动字段、密钥留空不改）；顶栏组件健康改为按 `/api/system/components` 动态统计；组件控制页修复知识库状态拆包并增加按群补索引；Embedding sidecar 注册为第 5 个组件（`auto-start` 可通过环境变量覆盖、无 WebUI 隐藏入口、知识库按 sidecar 实际运行性显示混合召回/关键词兜底），watchdog 默认不再抢启停权；新增组件描述符与 `autoStart` 透传回归，后端全量 667 项（666 通过 + 1 跳过）0 失败，前端 guard/build/budget 与 15 页深色回归通过 |
 
 ## 第三方组件与外部依赖
 

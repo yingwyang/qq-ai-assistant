@@ -157,6 +157,8 @@ public final class ComponentModel {
         public String legacyKey;
         public String displayName;
         public String capability;
+        /** 是否允许登录后自动启动；前端自动启动序列与后端 startAllIfNotRunning 共用此标志 */
+        public boolean autoStart = true;
         public String state;
         public boolean running;
         public boolean healthy;

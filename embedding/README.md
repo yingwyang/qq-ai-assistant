@@ -60,3 +60,19 @@ kb:
 ```
 
 仅监听回环地址；不要把 8099 暴露到公网。
+
+## 5. 由组件控制托管（推荐）
+
+后端 `application.yml` 的 `component.components` 已注册 `id: embedding` 的 sidecar 组件，
+管理员可在 **管理后台 → 组件控制**（`/admin?tab=components`）启动、停止、重启；
+其 `auto-start` 默认开启，登录/自动启动时会检查并拉起未运行的 sidecar。
+
+- 运行入口：`${EMBEDDING_PYTHON:python} server.py`，工作目录 `${EMBEDDING_HOME:../embedding}`；
+  需要覆盖解释器或目录时设置 `EMBEDDING_PYTHON` / `EMBEDDING_HOME`。
+- 只允许手动启停：设置 `EMBEDDING_AUTO_START=false`（自动启动序列会跳过，但组件页仍可手动启动）。
+- 探活：`GET http://127.0.0.1:8099/health`（HTTP 2xx），启动超时 120 秒，日志在
+  `backend/logs/components/embedding.log`。
+- `/health` 在模型首次加载前会返回 `not_loaded`；组件显示“运行中”表示 Python 进程与 HTTP 端口已就绪，
+  首次向量请求才会加载模型。sidecar 不可用时知识库自动降级为关键词检索，不阻塞主链路。
+- 自动拉起/进程托管已由组件控制负责；watchdog 默认只报告 8099 状态，不再自动拉起
+  （需要旧行为可在手工运行时加 `-HealEmbedding`）。

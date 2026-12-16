@@ -481,6 +481,24 @@ component:
       adopt-external: true
       order: 30
       web-ui: http://localhost:9874
+    - id: embedding
+      legacy-key: embedding
+      display-name: Embedding（RAG）
+      capability: rag
+      launch-mode: SUPERVISED
+      # 本地向量化 sidecar（FastAPI）；可使用项目虚拟环境或系统 Python，通过 EMBEDDING_PYTHON 覆盖
+      command: ["${EMBEDDING_PYTHON:python}", server.py]
+      # 后端工作目录是 backend/，相对路径 ../embedding 指向仓库下的 embedding/；可用 EMBEDDING_HOME 覆盖
+      workdir: ${EMBEDDING_HOME:../embedding}
+      ports: [8099]
+      # /health 只表示进程与 HTTP 已就绪；模型在首次向量请求时懒加载，/health 的 status 会从 not_loaded 变为 ok
+      probe: { type: http, port: 8099, path: /health, timeout-ms: 2000 }
+      startup-timeout-ms: 120000
+      stop-strategy: PROCESS_TREE
+      adopt-external: true
+      # 登录/自动启动时随组件拉起；设为 false 后只允许在组件控制页手动启停
+      auto-start: ${EMBEDDING_AUTO_START:true}
+      order: 40
 
 ---
 # Dev profile: 开发环境覆盖
@@ -521,4 +539,3 @@ napcat:
 minio:
   access-key: ${MINIO_ACCESS_KEY:}
   secret-key: ${MINIO_SECRET_KEY:}
-

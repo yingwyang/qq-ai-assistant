@@ -72,6 +72,18 @@ class ComponentOrchestratorTest {
     }
 
     @Test
+    @DisplayName("组件视图暴露 autoStart，前端自动启动序列才能尊重描述符")
+    void viewExposesAutoStart() {
+        assertTrue(orchestrator.list().get(0).autoStart);
+
+        properties.getComponents().get(0).setAutoStart(false);
+        ComponentOrchestrator local = new ComponentOrchestrator(
+                new ComponentRegistry(properties), store, new FakeFactory(runtime));
+
+        assertFalse(local.list().get(0).autoStart);
+    }
+
+    @Test
     @DisplayName("已运行再启动：幂等返回，不重复拉起")
     void startIsIdempotent() {
         runtime.reachable = true;

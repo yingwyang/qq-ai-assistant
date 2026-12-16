@@ -1,6 +1,6 @@
 <template>
   <div class="tab-panel admin-components">
-    <AdminPageHeader title="组件控制" subtitle="AstrBot / QQ 渠道（NapCat / SnowLuma）/ GPT-SoVITS 的启停与状态">
+    <AdminPageHeader title="组件控制" subtitle="QQ 渠道、AI 对话、语音合成与 RAG Embedding 等组件的启停与状态">
       <template #meta>
         <span class="page-header-meta">状态更新于 {{ lastStatusAt || '—' }}</span>
       </template>
@@ -135,6 +135,7 @@
           <span class="component-title">{{ item.title }}</span>
           <span class="component-status-text">{{ item.statusText }}</span>
         </div>
+        <p v-if="item.hint" class="component-hint">{{ item.hint }}</p>
         <div class="component-actions">
           <button class="btn-start" :disabled="item.starting || item.running" @click="item.start()">
             {{ item.starting ? '启动中...' : '启动' }}
@@ -149,7 +150,7 @@
         <p v-if="componentErrors[item.key]" class="component-error">
           最近一次操作失败：{{ componentErrors[item.key] }}
         </p>
-        <a :href="item.webui" target="_blank" class="webui-link" @click="onOpenWebUi(item, $event)">
+        <a v-if="item.hasWebui" :href="item.webui" target="_blank" class="webui-link" @click="onOpenWebUi(item, $event)">
           <Icon name="globe" :size="14" /> 打开 {{ item.title }} WebUI
         </a>
       </div>
@@ -263,6 +264,13 @@ export default {
       if (c.state === 'STOPPING') return '停止中';
       return c.running ? '运行中' : '已停止';
     };
+    const componentHints = {
+      napcat: 'QQ 渠道 · OneBot 接入',
+      snowluma: 'QQ 渠道 · Gateway 接入',
+      astrbot: 'AI 对话 · 模型网关',
+      'gpt-sovits': 'TTS · 语音合成推理',
+      embedding: 'RAG 向量化 · 知识库检索',
+    };
 
     const components = computed(() => (ctrl.components.value || []).map((c) => ({
       key: c.id,
@@ -277,9 +285,12 @@ export default {
       start: () => ctrl.startComponent(c.id),
       stop: () => ctrl.stopComponent(c.id),
       restart: () => ctrl.restartComponent(c.id),
-      webui: c.webUi || '#',
+      hasWebui: !!(c.webUi && c.webUi !== '#'),
+      webui: c.webUi || '',
+      hint: componentHints[c.id] || c.capability || '',
       onOpen: c.legacyKey === 'napcat' ? ctrl.openNapCatWebUI : null,
     })));
+    const embeddingComponent = computed(() => components.value.find((c) => c.id === 'embedding'));
     // AI 摘要当前配置（只读概览，设置页可改）
     const summaryConfig = ref({});
     const summaryLoading = ref(true);
@@ -371,6 +382,9 @@ export default {
     });
     const kbModeSummary = computed(() => {
       if (kb.value.mode === 'hybrid') {
+        if (embeddingComponent.value && !embeddingComponent.value.running) {
+          return embeddingComponent.value.starting ? '关键词兜底 · 向量服务启动中' : '关键词兜底 · 向量服务未运行';
+        }
         return kb.value.vector === false ? '关键词兜底 · 向量未就绪' : '混合召回 · 向量 + 关键词';
       }
       if (kb.value.mode) return '检索模式 · ' + kb.value.mode;
@@ -522,6 +536,7 @@ export default {
 .component-status-dot.failed { background: #e74c3c; }
 .component-title { flex: 1; font-weight: 600; font-size: 14px; color: var(--text-primary, #333); }
 .component-status-text { font-size: 12px; color: var(--text-muted, #888); }
+.component-hint { margin: -8px 0 14px; font-size: 11.5px; line-height: 1.55; color: var(--ink-2, var(--text-secondary, #666)); }
 .component-actions { display: flex; gap: 8px; margin-bottom: 12px; }
 .component-actions button { flex: 1; padding: 8px 0; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.2s; }
 .btn-start:not(:disabled) { background: #3498db; color: #fff; }

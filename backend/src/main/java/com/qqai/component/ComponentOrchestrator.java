@@ -328,6 +328,7 @@ public class ComponentOrchestrator {
         v.legacyKey = d.getLegacyKey();
         v.displayName = d.getDisplayName();
         v.capability = d.getCapability();
+        v.autoStart = d.isAutoStart();
         boolean reachable = probe != null && probe.reachable();
         boolean tracked = ComponentModel.ComponentState.RUNNING.name().equals(rec.state)
                 || ComponentModel.ComponentState.DEGRADED.name().equals(rec.state)

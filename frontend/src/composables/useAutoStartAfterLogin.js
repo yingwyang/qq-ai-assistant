@@ -30,7 +30,8 @@ export function useAutoStartAfterLogin() {
       return;
     }
 
-    const pending = components.filter((c) => c.enabled !== false && !c.running);
+    // autoStart=false 的组件（例如显式关闭自动启动的 sidecar/渠道组件）只允许从组件控制页手动启动
+    const pending = components.filter((c) => c.enabled !== false && c.autoStart !== false && !c.running);
     if (pending.length === 0) {
       showMsg('组件已全部在运行', 'info');
       return;
