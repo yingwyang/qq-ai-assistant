@@ -1847,3 +1847,894 @@ html[data-skin="claude"] :is(.theme-light, .theme-dark) .user-center .modal-cont
   box-shadow: var(--shadow-3);
   color: var(--ink-1);
 }
+
+/* ============ 补漏 1：管理后台顶栏操作区（浅色下不再白字白底） ============ */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .admin-header {
+  background: var(--canvas);
+  color: var(--ink-1);
+  border-bottom: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .header-brand,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .header-brand h1 {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .header-actions {
+  align-items: center;
+  gap: 8px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .header-actions :is(.health-pill, .btn-home, .btn-logout) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 12px;
+  background: var(--surface-1);
+  color: var(--ink-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  box-shadow: none;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .header-actions :is(.health-pill, .btn-home, .btn-logout):hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+  border-color: var(--border-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .header-actions .health-pill {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .health-dot {
+  background: var(--ink-3);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink-3) 22%, transparent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .health-ok .health-dot {
+  background: var(--success-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success-color) 22%, transparent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .health-partial .health-dot {
+  background: var(--warning-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning-color) 22%, transparent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .health-down .health-dot {
+  background: var(--danger-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger-color) 22%, transparent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .admin-view .health-unknown .health-dot {
+  background: var(--ink-3);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink-3) 22%, transparent);
+}
+
+/* ============ 补漏 2：AstrBot 设置弹窗（供应商 + 人格与状态两页） ============ */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog-overlay {
+  background: var(--modal-overlay);
+  backdrop-filter: blur(3px);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog {
+  background: var(--surface-1);
+  color: var(--ink-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(button, input, select, textarea) {
+  font-family: var(--font-ui);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-dialog-header {
+  padding: 16px 20px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-icon {
+  display: inline-flex;
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-dialog-header h3 {
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  background: transparent;
+  color: var(--ink-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .close-btn:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-sidebar {
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .sidebar-header {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .sidebar-title {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .btn-add-provider {
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .btn-add-provider:hover {
+  border-color: var(--accent);
+  background: var(--hover-wash);
+  color: var(--accent-ink);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-tabs {
+  gap: 4px;
+  padding: 10px 10px 8px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-tab {
+  padding: 8px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-tab:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-tab.active {
+  background: var(--accent-tint);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-add-form {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.form-input, .provider-add-form input, .provider-preset-select, .search-input) {
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  color: var(--ink-1);
+  box-shadow: none;
+  transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.form-input, .provider-add-form input, .search-input)::placeholder {
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.form-input, .provider-add-form input, .provider-preset-select, .search-input):focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-active);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-list {
+  padding: 8px 10px 12px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-item {
+  margin-bottom: 2px;
+  padding: 10px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-1);
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-item:hover {
+  background: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-item.active {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-icon {
+  background: var(--surface-3);
+  color: var(--ink-2);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-item.active .provider-icon {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--accent-ink);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-name,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-item.active .provider-name {
+  color: inherit;
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-url,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-item.active .provider-url {
+  color: var(--ink-3);
+  opacity: 1;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-item.active .provider-url {
+  color: var(--accent-ink);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-delete {
+  background: transparent;
+  color: var(--ink-3);
+  border-radius: var(--radius-xs);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-delete:hover {
+  background: var(--surface-3);
+  color: var(--danger-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-content {
+  background: var(--canvas);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-header {
+  padding: 18px 20px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-icon-large {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-display-name {
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .provider-url-text {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .btn-save-config {
+  padding: 8px 16px;
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  box-shadow: none;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .btn-save-config:hover {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .btn-save-config:disabled {
+  opacity: 0.55;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.form-section, .model-section) {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.form-label, .section-title, .model-name) {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.form-hint, .model-source-note, .model-source-hint, .model-id, .empty-models) {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-id {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .toggle-key-btn {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .toggle-key-btn:hover {
+  background: var(--surface-3);
+  border-color: var(--border-2);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.btn-get-models, .btn-custom-model) {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.btn-get-models, .btn-custom-model):hover {
+  background: var(--surface-3);
+  border-color: var(--border-2);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .custom-model-form {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-provider-tabs {
+  border-bottom-color: var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-provider-tab {
+  background: transparent;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-pill);
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-provider-tab:hover {
+  border-color: var(--border-2);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-provider-tab.active {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-provider-tab .tab-count {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-provider-tab.active .tab-count {
+  background: var(--surface-1);
+  color: var(--accent-ink);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-config-item {
+  background: var(--surface-1);
+  border-color: var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-config-item:hover {
+  background: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-config-item.is-current {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-tint) 55%, var(--surface-1));
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-current-tag {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-vision-tag {
+  background: var(--surface-3);
+  color: var(--ink-2);
+  border-radius: var(--radius-pill);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .switch-track {
+  background-color: var(--border-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .switch-track:before {
+  background-color: var(--surface-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .switch-input:checked + .switch-track {
+  background-color: var(--accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-action-btn {
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-action-btn:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-action-btn.delete-btn:hover {
+  background: color-mix(in srgb, var(--danger-color) 12%, transparent);
+  color: var(--danger-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.btn-provider-confirm, .btn-model-confirm) {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.btn-provider-cancel, .btn-model-cancel) {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+}
+/* 人格与状态页 */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-config,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-status-panel {
+  background: transparent;
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-pick-item {
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-pick-item:hover {
+  background: var(--hover-wash);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-pick-item.active {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent-tint);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.persona-pick-name, .status-text) {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.persona-pick-preview, .status-sub, .persona-detail-hint, .persona-help, .persona-busy) {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-tag {
+  background: color-mix(in srgb, var(--success-color) 14%, transparent);
+  color: var(--success-color);
+  border-radius: var(--radius-pill);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-tag.warn {
+  background: color-mix(in srgb, var(--warning-color) 14%, transparent);
+  color: var(--warning-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.btn-mini, .persona-view-btn) {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.btn-mini, .persona-view-btn):hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .btn-mini.primary {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--on-accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .status-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .status-card.ok {
+  border-left: 2px solid var(--success-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .status-card.bad {
+  border-left: 2px solid var(--danger-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .status-card.neutral {
+  border-left: 2px solid var(--border-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .status-dot.online,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .astrbot-status-dot.online {
+  background: var(--success-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .status-dot.offline,
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .astrbot-status-dot.offline {
+  background: var(--danger-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-message {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-message.warn {
+  background: color-mix(in srgb, var(--warning-color) 14%, transparent);
+  color: var(--warning-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-contract summary {
+  color: var(--md-link);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog :where(.persona-contract pre, .persona-detail-body) {
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-detail {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-detail-head {
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .persona-help {
+  border-top-color: var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-dialog-footer {
+  background: var(--surface-1);
+  border-top: 1px solid var(--border-1);
+  padding: 14px 20px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-dialog-footer .btn-cancel {
+  padding: 9px 20px;
+  background: transparent;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-pill);
+  color: var(--ink-2);
+  font-weight: 500;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-dialog-footer .btn-cancel:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-dialog-footer .btn-confirm {
+  padding: 9px 20px;
+  background: var(--accent-strong) !important;
+  color: var(--on-accent) !important;
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .settings-dialog-footer .btn-confirm:hover {
+  background: var(--accent-hover) !important;
+  color: var(--on-accent) !important;
+}
+
+/* ============ 补漏 3：新手指南（Teleport 到 body，使用 html 上的令牌） ============ */
+html[data-skin="claude"] .guide-overlay {
+  background: var(--modal-overlay);
+  backdrop-filter: blur(3px);
+}
+html[data-skin="claude"] .guide-overlay .guide-modal {
+  background: var(--surface-1);
+  color: var(--ink-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+  padding: 20px 24px;
+}
+html[data-skin="claude"] .guide-overlay .guide-head {
+  margin-bottom: 12px;
+}
+html[data-skin="claude"] .guide-overlay .guide-head h2 {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink-1);
+  letter-spacing: 0;
+}
+html[data-skin="claude"] .guide-overlay .guide-head p {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+html[data-skin="claude"] .guide-overlay .guide-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 22px;
+  line-height: 1;
+}
+html[data-skin="claude"] .guide-overlay .guide-close:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] .guide-overlay .guide-steps {
+  gap: 8px;
+}
+html[data-skin="claude"] .guide-overlay .guide-step {
+  gap: 12px;
+  padding: 11px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+}
+html[data-skin="claude"] .guide-overlay .guide-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 12.5px;
+  margin-top: 1px;
+}
+html[data-skin="claude"] .guide-overlay .guide-step h3 {
+  margin: 0 0 3px;
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+}
+html[data-skin="claude"] .guide-overlay .guide-step p {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.8;
+}
+html[data-skin="claude"] .guide-overlay .guide-step b {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+html[data-skin="claude"] .guide-overlay .guide-link-btn {
+  margin-top: 9px;
+  padding: 6px 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  color: var(--link);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+html[data-skin="claude"] .guide-overlay .guide-link-btn:hover {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+html[data-skin="claude"] .guide-overlay .guide-faq {
+  margin-top: 12px;
+  padding: 11px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+}
+html[data-skin="claude"] .guide-overlay .guide-faq-title {
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+html[data-skin="claude"] .guide-overlay .guide-faq ul {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.85;
+}
+html[data-skin="claude"] .guide-overlay .guide-faq li b {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+html[data-skin="claude"] .guide-overlay .guide-foot {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-1);
+}
+html[data-skin="claude"] .guide-overlay .guide-primary {
+  padding: 9px 22px;
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: none;
+}
+html[data-skin="claude"] .guide-overlay .guide-primary:hover {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+
+/* ============ 补漏 4：AI 分析维度选择弹窗 + 相邻的多选工具栏 ============ */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-mask {
+  background: var(--modal-overlay);
+  backdrop-filter: blur(3px);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker {
+  background: var(--surface-1);
+  color: var(--ink-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-header {
+  padding: 20px 22px 15px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-title {
+  margin-bottom: 6px;
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-sub {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.65;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-gt {
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-close {
+  top: 18px;
+  right: 16px;
+  width: 30px;
+  height: 30px;
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: var(--radius-sm);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-close:hover {
+  background: var(--hover-wash);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-grid {
+  gap: 10px;
+  padding: 18px 18px 20px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-item {
+  padding: 14px 15px;
+  gap: 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-md);
+  color: var(--ink-1);
+  box-shadow: none;
+  transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-item:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  box-shadow: none;
+  transform: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-item.recommended {
+  background: color-mix(in srgb, var(--accent-tint) 42%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-1));
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-item.recommended:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-tint) 66%, var(--surface-1));
+  border-color: var(--accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  margin-top: 0;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border-radius: var(--radius-sm);
+  font-size: 20px;
+  line-height: 1;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-item.recommended .analysis-picker-icon {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-name {
+  color: var(--ink-1);
+  font-size: 14.5px;
+  font-weight: 600;
+  gap: 6px;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-name > svg {
+  color: var(--accent) !important;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-desc {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .recommended-tag {
+  padding: 2px 8px;
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-input-area {
+  margin: 0 18px 18px;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--border-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-input {
+  padding: 10px 12px;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  color: var(--ink-1);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-active);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .analysis-picker-input::placeholder {
+  color: var(--ink-3);
+}
+
+/* 多选模式操作栏（分析弹窗的触发上下文，一并收口） */
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .selection-toolbar {
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border-1);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .selected-count {
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .selection-mode-label {
+  color: var(--ink-2);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) :is(.selection-mode-label input[type="checkbox"], .message-checkbox input[type="checkbox"]) {
+  accent-color: var(--accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .quick-select {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-3);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .quick-select-input {
+  background: transparent;
+  color: var(--ink-1);
+  font-family: var(--font-ui);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .selection-toolbar .toolbar-btn {
+  background: var(--surface-1);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-weight: 500;
+  box-shadow: none;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .selection-toolbar .quick-select .toolbar-btn {
+  border: 0;
+  border-left: 1px solid var(--border-1);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .selection-toolbar .toolbar-btn:hover:not(:disabled) {
+  background: var(--hover-wash);
+  border-color: var(--border-2);
+  color: var(--ink-1);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .selection-toolbar .toolbar-btn-primary {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .selection-toolbar .toolbar-btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--on-accent);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .selection-toolbar .toolbar-btn-danger {
+  color: var(--danger-color);
+}
+html[data-skin="claude"] :is(.theme-light, .theme-dark) .selection-toolbar .toolbar-btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger-color) 12%, transparent);
+  border-color: var(--danger-color);
+  color: var(--danger-color);
+}
