@@ -435,6 +435,7 @@ docker-compose up -d
 | 2026-12-16 | 后台暖砂完善 + 组件收口：配置管理页重构（双栏目录、搜索/筛选、按组编辑、未保存脏态与校验、只提交改动字段、密钥留空不改）；顶栏组件健康改为按 `/api/system/components` 动态统计；组件控制页修复知识库状态拆包并增加按群补索引；Embedding sidecar 注册为第 5 个组件（`auto-start` 可通过环境变量覆盖、无 WebUI 隐藏入口、知识库按 sidecar 实际运行性显示混合召回/关键词兜底），watchdog 默认不再抢启停权；新增组件描述符与 `autoStart` 透传回归，后端全量 667 项（666 通过 + 1 跳过）0 失败，前端 guard/build/budget 与 15 页深色回归通过 |
 | 2026-12-16 | push +1+2+3：官方群出站图片/文件接通（5MB 渠道上限、能力位 `fileSend/maxUploadMb` 动态下发、失败原因透出）；官方被动 60 分钟窗口 + 主动频控本地策略与网关准入（`OfficialMessagingPolicy`，环境变量可调）；`ChatInterface.vue` 拆为 `useChatMessages/useChatDigest/useChatSearch/useChatComposer/useChatSelection`，新增组合守卫与只读浏览器回归；官方通道定向/策略/出站媒体单测补齐，文档同步 |
 | 2026-12-16 | 官方 TTS / 出站提示加固：TTS 在调用 GPT-SoVITS 合成、复制群媒体与上传前校验被回复消息归属、被动窗口与主动配额，命中直接返回可读原因（不消耗合成/上传，控制器按失败退还积分）；出站媒体先判断渠道上限再判断通用 20MB，官方超大文件提示 5MB；新增 `OfficialTtsServiceTest` 2 项与 `OutboundMediaServiceTest` 1 项，后端全量 691 项（690 通过 + 1 跳过） |
+| 2026-12-17 | AstrBot 模型下拉 UI 优化：用 `ModelPicker.vue` 替换原生 select，改为按提供商分组 + 搜索过滤 + ↑↓/Home/End/Enter/Esc 键盘操作 + 选中/缺失模型提示；暖砂浅/深色令牌 AA 对比度与 390px 移动端边界自适配；Playwright 24/24（含只读/mock `/api/astrbot/set-model`），guard/build/budget 通过（入口 55.63KB） |
 
 ## 第三方组件与外部依赖
 

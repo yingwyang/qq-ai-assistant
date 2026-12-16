@@ -693,19 +693,15 @@
       <div class="model-selector-bar">
         <div class="model-selector">
           <Icon name="bot" :size="14" />
-          <select v-model="currentModel" @change="onCurrentModelChange" :disabled="isLoading || modelLoading">
-            <option value="">默认模型</option>
-            <!-- 选中的模型不在当前列表里（典型：旧版存的是裸模型名，注入来源后 AstrBot 的 id
-                 变成 opencodego/xxx）时，补一条占位 option，否则 select 会显示成空白小方块 -->
-            <option v-if="modelSelectionMissing" :value="currentModel">
-              {{ currentModelLabel }}（不在当前列表）
-            </option>
-            <!-- 按提供商分组：列表里混着 siliconflow / deepseek / opencode 的模型时，
-                 不分组根本看不出用的是哪家，选错就是钱包和质量的差别 -->
-            <optgroup v-for="group in modelGroups" :key="group.key" :label="group.label">
-              <option v-for="m in group.models" :key="m.id" :value="m.id">{{ m.label }}</option>
-            </optgroup>
-          </select>
+          <ModelPicker
+            :model-value="currentModel"
+            :groups="modelGroups"
+            :loading="modelLoading"
+            :disabled="isLoading"
+            :missing="modelSelectionMissing"
+            :missing-label="currentModelLabel"
+            @update:model-value="onModelPicked"
+          />
           <span v-if="modelLoading" class="model-loading">加载中...</span>
           <Icon v-else-if="modelError" name="warning" :size="14" class="model-error" :title="modelError" />
           <button v-if="!modelLoading" class="model-refresh-btn" @click="refreshAvailableModels" title="刷新模型列表">
@@ -778,13 +774,14 @@ import { filterToolJson, processAstrBotResponse } from '../utils/messageFilter';
 import { showToast } from './Toast.vue';
 import PersonaManager from './PersonaManager.vue';
 import ForwardToGroupDialog from './ForwardToGroupDialog.vue';
+import ModelPicker from './ModelPicker.vue';
 import { formatMessageTime } from '../utils/formatTime';
 import { toSpeechText } from '../utils/ttsText';
 import { markdownToPlain } from '../utils/markdownText';
 import logger from '../utils/logger';
 export default {
   name: 'AstrBotChat',
-  components: { Icon, RichTextRenderer, PersonaManager, ForwardToGroupDialog },
+  components: { Icon, RichTextRenderer, PersonaManager, ForwardToGroupDialog, ModelPicker },
   props: {
     groupId: { type: String, default: null },
     groupName: { type: String, default: null },
@@ -1448,6 +1445,13 @@ export default {
       } catch (e) {
         logger.warn('保存模型选择失败:', e);
       }
+    };
+
+    /** 自定义模型选择器只在实际切换时触发保存（与原原生 select 的 change 语义一致）。 */
+    const onModelPicked = async (modelId) => {
+      if (modelId === currentModel.value) return;
+      currentModel.value = modelId;
+      await onCurrentModelChange();
     };
 
     // 从提供商拉取模型列表：必须走服务端。
@@ -2637,7 +2641,8 @@ export default {
       modelError,
       loadAvailableModels,
       refreshAvailableModels,
-      onCurrentModelChange
+      onCurrentModelChange,
+      onModelPicked
     };
   }
 };
@@ -4542,38 +4547,31 @@ export default {
 .model-selector {
   display: flex;
   align-items: center;
+  flex: 1 1 65%;
+  min-width: 220px;
+  max-width: 340px;
   gap: 8px;
   color: #4a5568;
   font-size: 13px;
 }
 
-.model-selector select {
-  /* 没有 option 时原生 select 会缩成一个箭头小方块（截图里那个）——给个下限宽度 */
-  min-width: 170px;
-  padding: 5px 10px 5px 28px;
-  border: 1px solid #cbd5e0;
-  border-radius: 6px;
-  background-color: var(--card-bg, white);
-  font-size: 13px;
-  color: #2d3748;
-  cursor: pointer;
-  outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
-  max-width: 220px;
-}
+@media (max-width: 760px) {
+  .model-selector-bar {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 6px 8px;
+  }
 
-.model-selector select:hover:not(:disabled) {
-  border-color: #3498db;
-}
+  .model-selector-bar .model-selector {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: none;
+  }
 
-.model-selector select:focus {
-  border-color: #3498db;
-  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.15);
-}
-
-.model-selector select:disabled {
-  background-color: var(--bg-tertiary, #f5f5f5);
-  cursor: not-allowed;
+  .model-selector-bar .model-tip {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
 }
 
 .model-selector svg {
@@ -4605,6 +4603,7 @@ export default {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
   width: 26px;
   height: 26px;
   border: 1px solid #cbd5e0;
@@ -4628,7 +4627,9 @@ export default {
   padding: 3px 10px;
   border-radius: 10px;
   white-space: nowrap;
-  max-width: 50%;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 35%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -4917,7 +4918,6 @@ export default {
   border-color: #24304a;
 }
 .theme-dark .model-selector { color: #cbd5e1; }
-.theme-dark .model-selector select { color: #e5e7eb; border-color: #334155; }
 .theme-dark .model-refresh-btn {
   color: #94a3b8;
   border-color: #334155;

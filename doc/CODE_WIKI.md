@@ -615,6 +615,7 @@ Groovy 插件目录：`backend/plugins/`
 | `ChatInterface.vue` | 聊天主界面 |
 | `MessageContent.vue` | 消息内容渲染 |
 | `AstrBotChat.vue` | AstrBot AI 聊天组件 |
+| `ModelPicker.vue` | AstrBot 聊天的自定义模型选择器：按提供商分组、搜索/过滤、键盘导航、缺省模型提示与可读性主题令牌 |
 | `PersonaManager.vue` | 人设管理组件 |
 | `AdminDashboard.vue` | 管理后台仪表盘 |
 | `LoginModal.vue` | 登录弹窗 |

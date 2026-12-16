@@ -673,17 +673,11 @@ html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .model-sel
   box-shadow: none;
 }
 html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .model-selector {
-  background: var(--surface-2);
-  border: 1px solid var(--border-1);
-  border-radius: var(--radius-sm);
-  color: var(--ink-2);
-  padding: 4px 8px;
-  box-shadow: none;
-}
-html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .model-selector select {
   background: transparent;
-  color: var(--ink-1);
   border: none;
+  border-radius: 0;
+  color: var(--ink-2);
+  padding: 0;
   box-shadow: none;
 }
 html[data-skin="claude"] :is(.theme-light, .theme-dark) .astrbot-chat .model-refresh-btn {
