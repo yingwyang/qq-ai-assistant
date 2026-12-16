@@ -4,6 +4,11 @@
 > 需求背景：**支付链路只做一处功能改动——把"支付用的二维码"换成按钮；其余内容全部对齐企业项目水准。**
 > 详细 spec / tasks / checklist（更细的场景与行号证据）另存于 `.trae/specs/enterprise-grade/`（该目录不入库，仅本地参考）。
 
+> **当前进度快照（2026-12-16，优先于下方历史基线）**
+> - 企业级化批次 **0、A–G 全部完成**；后续批次 H 已交付：Embedding sidecar 组件控制、配置管理工作台/暖砂界面完善、**官方群出站图片/文件**、**官方被动窗口 60 分钟 + 主动消息本地频控**、**ChatInterface 拆分 5 个职责 composables**、**官方 TTS 合成前预检与超大文件渠道上限提示**。
+> - 当前后端硬基线：`mvn -B -ntp test` **691 项**（690 通过 + 1 项可选真实 Redis 测试跳过，0 失败 0 错误）；前端 `npm run guard`、`npm run build`、`npm run budget` 通过（入口 **55.63KB / 60KB**）。最近提交：`ee8ef6a`（+1/+2/+3）、`82e3107`（TTS/提示加固）。
+> - 仍待真实环境或后续迭代：官方群真实发送/线上错误码映射（缺线上凭据与 IP 白名单，当前仅单测 + mock HttpClient + 只读浏览器夹具）；官方撤回/私聊/合并转发发送/表情/戳一戳未实现；主动消息本地配额仅进程内、多实例不共享；`npm run e2e` 的 13 个浏览器用例按需全跑，本轮未声称已全量执行。完整能力/限制以 [README](../README.md) 与 [LIMITATIONS.md](LIMITATIONS.md) 为准。
+
 ## 一、支付链路约定（唯一功能改动）
 
 排查结论：本项目**不存在任何支付二维码**（前端源码、`dist`、后端静态资源、`public/` 资源、git 历史全量检索，仅有 NapCat 登录二维码）。原支付链路为：
@@ -60,14 +65,14 @@
 
 | 命令 | 基线 |
 |------|------|
-| `cd frontend && npx vite build && npm run budget` | exit 0；入口 `index` 包 **≤ 60KB**（实测 54.32 kB；2026-10-17 图片预览加缩放后从 51.81 涨到 54.32，阈值同步由 56 重标到 60，留约 10% 余量）。由 `scripts/check-bundle-budget.mjs` 硬断言并已接入 CI——此前「≤51KB」只是本文档里的一行字，没有断言，所以 echarts 被静态 import 进 1141KB 那次无人发现 |
+| `cd frontend && npx vite build && npm run budget` | exit 0；入口 `index` 包 **≤ 60KB**（2026-12-16 实测 **55.63 kB**，余量 4.38 kB；历史：2026-10-17 为 54.32 kB，阈值由 56 重标到 60）。由 `scripts/check-bundle-budget.mjs` 硬断言并已接入 CI——此前「≤51KB」只是本文档里的一行字，没有断言，所以 echarts 被静态 import 进 1141KB 那次无人发现 |
 | `cd frontend && npm run guard` | exit 0（禁止原生弹窗 / 列表三态必须用 StatePanel；两个脚本均为纯源码扫描，已接入 CI） |
-| `cd backend && mvn -B -ntp test` | **299** 项 |
+| `cd backend && mvn -B -ntp test` | **691** 项（690 通过 + 1 项可选 Redis 跳过；2026-12-16 实测） |
 | `cd frontend && npm run e2e` | **13/13**（自动签 JWT → 预检服务 → 串行跑全部浏览器脚本 → 汇总；实测约 150s。前置：后端 8081 与前端 5173 已启动） |
 | `node scripts/check-security-hardening.mjs <ADMIN_JWT> <baseUrl> <USER_JWT>` | **13/13**。⚠️ 断言随机器人登录状态分支：未登录 → 普通用户可拉二维码（200）；已登录 → 403 换号守卫（两种状态都实测过） |
 | `node scripts/check-payment-flow.mjs <JWT>` | 18/18 |
 | `node scripts/check-admin-shell.mjs <JWT>` | 18/18（首屏请求数 4） |
-| `node scripts/check-admin-dark-theme.mjs <JWT>` | 14 页无问题 |
+| `node scripts/check-admin-dark-theme.mjs <JWT>` | 15 页无问题（2026-12-16 脚本 TABS 核对） |
 | `node scripts/e2e-admin-export.mjs <JWT>` | 26/26 |
 | `node scripts/check-admin-last-admin.mjs <JWT>` | 14/14 |
 | `node scripts/check-dashboard-charts.mjs <JWT>` | 6/6（用户中心 4 / 后台概览 3 / 资金流水 3 个 canvas） |
@@ -211,7 +216,7 @@
 
 > F.2 范围说明：统一的是**列表页**状态（管理端列表 + 用户端订单列表）。聊天区（`ChatInterface`）的空/加载是占满整屏的占位布局、并带自定义图标，语义与列表行不同，保留原实现并在本文件记录，避免为"一致"而牺牲该处布局。
 
-## 四、验收基线（每轮必须全绿）
+## 附录、历史验收基线（企业级化收尾阶段记录，当前口径以顶部快照与第四节为准）
 
 | 命令 | 基线 |
 |------|------|
