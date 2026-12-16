@@ -526,7 +526,7 @@
     <div class="chat-messages" ref="messagesContainer">
       <div v-if="messages.length === 0" class="empty-chat">
         <div class="empty-icon"><Icon name="chat" :size="48" /></div>
-        <p>开始与 AstrBot 对话</p>
+        <p>开始对话</p>
         <p class="empty-hint">对话将自动保存，您可以随时查看历史记录</p>
       </div>
 
