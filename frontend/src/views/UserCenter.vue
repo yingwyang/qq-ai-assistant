@@ -265,6 +265,7 @@
                   <span>{{ formatDate(userInfo?.lastLoginTime) }}</span>
                 </div>
               </div>
+              <p class="account-email-note">邮箱用于接收找回密码验证码；请填写常用且可收信的邮箱，修改资料后可在这里核对。</p>
             </div>
 
             <div class="section-card profile-card-new">
@@ -275,6 +276,7 @@
                   添加绑定
                 </button>
               </div>
+              <p class="qq-bindings-note">绑定验证码由当前 OneBot 渠道（NapCat / SnowLuma）的机器人私信发送。</p>
               <div v-if="qqBindingsLoading" class="qq-loading">
                 <div class="loading-spinner"></div>
                 <span>加载中...</span>
@@ -359,7 +361,8 @@
                 </div>
                 <div class="form-group">
                   <label>新密码</label>
-                  <input v-model="passwordForm.newPassword" type="password" placeholder="请输入新密码（至少6位）" />
+                  <input v-model="passwordForm.newPassword" type="password" :placeholder="PASSWORD_PLACEHOLDER" maxlength="64" autocomplete="new-password" />
+                  <p class="password-rule-hint">{{ PASSWORD_RULE_HINT }}</p>
                 </div>
                 <div class="form-group">
                   <label>确认新密码</label>
@@ -618,6 +621,7 @@ import { useUserDashboardData } from '../composables/useUserDashboardData';
 import { useUserCreditsStore } from '../composables/useUserCreditsStore';
 import { useImagePreview } from '../composables/useImagePreview';
 import { showConfirm } from '../components/ConfirmDialog.vue';
+import { PASSWORD_PLACEHOLDER, PASSWORD_RULE_HINT, isValidPassword } from '../utils/passwordPolicy';
 // 图表组件改为局部注册（入口不再全局注册 VChart），echarts 只随本页分包加载
 import { VChart } from '../config/echarts';
 import logger from '../utils/logger';
@@ -846,7 +850,7 @@ export default {
     const isPasswordFormValid = computed(() => {
       const { oldPassword, newPassword, confirmPassword } = passwordForm.value;
       if (!oldPassword || !newPassword || !confirmPassword) return false;
-      if (newPassword.length < 6) return false;
+      if (!isValidPassword(newPassword)) return false;
       if (newPassword !== confirmPassword) return false;
       return true;
     });
@@ -1174,6 +1178,8 @@ export default {
       isPasswordFormValid,
       openPasswordModal,
       changePassword,
+      PASSWORD_PLACEHOLDER,
+      PASSWORD_RULE_HINT,
       qqBindings,
       qqBindingsLoading,
       loadQqBindings,
@@ -1705,6 +1711,14 @@ export default {
   color: var(--text-primary, #333);
 }
 
+.account-email-note,
+.qq-bindings-note {
+  margin: 10px 0 0;
+  color: var(--text-secondary, #666);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .btn-edit-profile {
   margin-left: auto;
   padding: 6px 14px;
@@ -1799,6 +1813,13 @@ export default {
 .form-group input:focus {
   outline: none;
   border-color: #3498db;
+}
+
+.password-rule-hint {
+  margin: 6px 0 0;
+  color: var(--ink-2, var(--text-secondary, #666));
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .error-message {
@@ -2408,6 +2429,10 @@ export default {
   margin: 0;
   font-size: 15px;
   color: var(--text-primary, #2c3e50);
+}
+
+.qq-bindings-note {
+  margin: 4px 0 10px;
 }
 
 .qq-add-btn {

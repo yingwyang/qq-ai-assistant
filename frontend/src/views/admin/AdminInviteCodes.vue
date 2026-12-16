@@ -1,10 +1,15 @@
 <template>
   <div class="tab-panel admin-invite-codes">
-    <AdminPageHeader title="邀请码管理" subtitle="生成、查看与停用注册邀请码（注册开关开启后生效）">
+    <AdminPageHeader title="邀请码管理" subtitle="生成、查看与停用注册邀请码；仅当管理员开启注册门禁时参与校验">
       <button class="btn-action" :disabled="loading" @click="load">
         {{ loading ? '刷新中...' : '刷新' }}
       </button>
     </AdminPageHeader>
+
+    <section class="invite-guidance" aria-label="邀请码与注册开关说明">
+      <p><b>两个开关分开看：</b><code>APP_REGISTRATION_ENABLED</code> 决定是否开放自助注册；<code>REGISTRATION_REQUIRE_INVITE=true</code> 决定注册时是否必须填写有效邀请码。邀请码只在门禁开启时校验。</p>
+      <p>邀请码固定 8 位、不区分大小写；已停用、已过期或用尽后不可再使用，已消耗次数不退回。门禁开关由后端环境配置控制，本页只管理邀请码。</p>
+    </section>
 
     <form class="invite-form" @submit.prevent="handleCreate">
       <div class="filter-field">
@@ -258,6 +263,35 @@ export default {
   background: var(--card-bg, #fff);
   border: 1px solid var(--border-color, #e8e8e8);
   border-radius: 8px;
+}
+
+.admin-invite-codes .invite-guidance {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--border-color, #e8e8e8);
+  border-radius: 8px;
+  background: var(--bg-tertiary, #f8f9fa);
+  color: var(--text-secondary, #666);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.admin-invite-codes .invite-guidance p {
+  margin: 0;
+}
+
+.admin-invite-codes .invite-guidance p + p {
+  margin-top: 4px;
+}
+
+.admin-invite-codes .invite-guidance b {
+  color: var(--text-primary, #333);
+}
+
+.admin-invite-codes .invite-guidance code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  color: var(--text-primary, #333);
 }
 
 .admin-invite-codes .invite-form .filter-field input {

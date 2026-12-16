@@ -119,9 +119,10 @@
               <div class="plan-group-title">
                 <span class="plan-group-dot month"></span>
                 <h4>会员月卡</h4>
-                <span class="plan-group-sub">30 天权益，超值更省</span>
+                <span class="plan-group-sub">{{ monthlyCardDurationLabel }}</span>
               </div>
             </div>
+            <p class="monthly-bonus-note">月卡每日额外积分随每日签到发放，具体加成以套餐权益为准；同种月卡不可重复购买。</p>
             <div class="plans-grid">
               <div v-for="plan in monthlyCardPlans" :key="plan.planCode"
                    class="plan-card">
@@ -565,6 +566,14 @@ export default {
 
     const monthlyCardPlans = computed(() => plans.value.filter(p => (p.category || 'DIRECT') === 'MONTHLY_CARD'));
     const directPurchasePlans = computed(() => plans.value.filter(p => (p.category || 'DIRECT') === 'DIRECT'));
+    const monthlyCardDurationLabel = computed(() => {
+      const durations = [...new Set(monthlyCardPlans.value
+        .map(p => Number(p.durationDays))
+        .filter(days => Number.isFinite(days) && days > 0))];
+      return durations.length === 1
+        ? `${durations[0]} 天权益，超值更省`
+        : monthlyCardPlans.value.length ? '权益时长以各套餐说明为准' : '超值更省';
+    });
 
     // 通过 creditsApi.getBalance 获取当前 tier 信息（替代废弃的 getCurrentPlan）
     async function loadBalanceAndTier() {
@@ -1045,7 +1054,7 @@ export default {
     return {
       userInfo, userAvatarUrl, creditsBalance, currentPlan, recentSpent, remainingDays,
       planBadgeClass, planBenefitsText, expiryText,
-      showUpgradeDialog, plans, monthlyCardPlans, directPurchasePlans, purchasingPlan, isCurrentPlan, openUpgradeDialog, goToCredits,
+      showUpgradeDialog, plans, monthlyCardPlans, directPurchasePlans, monthlyCardDurationLabel, purchasingPlan, isCurrentPlan, openUpgradeDialog, goToCredits,
       showPaymentDialog, paymentPlan, paymentResult, openPayment, submitPayment, viewPaymentOrder, finishPayment, onPaymentDialogClose,
       orderStatusOptions,
       orders, ordersLoading, orderPage, totalOrderPages, orderStatusFilter,
@@ -1152,6 +1161,7 @@ export default {
 .plan-group-title { display: flex; align-items: center; gap: 8px; }
 .plan-group-title h4 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-primary, #333); }
 .plan-group-sub { font-size: 12px; color: var(--text-muted, #888); margin-left: 4px; }
+.monthly-bonus-note { margin: -6px 0 12px; font-size: 12px; line-height: 1.6; color: var(--text-secondary, #666); }
 .plan-group-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .plan-group-dot.month { background: #ff9800; }
 .plan-group-dot.direct { background: #1976d2; }
@@ -1255,4 +1265,3 @@ export default {
 .drawer-enter-from .drawer-container, .drawer-leave-to .drawer-container { transform: translateX(100%); }
 .drawer-enter-from, .drawer-leave-to { opacity: 0; }
 </style>
-

@@ -2,8 +2,8 @@
   <div class="official-bot-panel">
     <div class="panel-header">
       <div>
-        <h3>我的官方机器人（进阶设置，可跳过）</h3>
-        <p>如果你在 QQ 开放平台创建过机器人，可以在这里填 AppID 和 AppSecret。没创建过就跳过，普通聊天和 AI 自动回复都不受影响。同一时间只能启用一个官方机器人。</p>
+        <h3>我的 QQ 官方机器人（进阶设置，可跳过）</h3>
+        <p>只有把 QQ 官方机器人作为 IM 渠道时才需要配置。请先在 QQ 开放平台完成认证并取得 AppID 与 AppSecret；未配置时可跳过，不影响其他渠道。同一时间全站只启用一个官方机器人。</p>
       </div>
       <a href="https://q.qq.com/" target="_blank" rel="noopener" class="platform-link">QQ 开放平台</a>
     </div>
@@ -46,7 +46,7 @@
       <button class="btn-secondary" :disabled="activating || !status.configured || status.active" @click="activate">
         {{ activating ? '切换中...' : '使用这个机器人' }}
       </button>
-      <span class="hint">切换后需要重启一次后台才会生效（在组件控制里点「重启」即可）。</span>
+      <span class="hint">切换后需要管理员重启一次后端服务才会生效，并在「IM 接入」中确认当前运行渠道。</span>
     </div>
 
     <div class="bind-box">
@@ -68,14 +68,23 @@
       <p v-else class="hint">暂无官方群绑定</p>
     </div>
 
+    <div class="capability-box">
+      <h4>官方群能力与本地限制</h4>
+      <ul>
+        <li>支持群聊文本、@、图片、TTS 语音与群图片/文件出站；单文件不得超过 5MB。图片附带文字回复时分成两条发送，文件按主动消息上传。</li>
+        <li>被动回复默认窗口 60 分钟，过期后需等群成员重新发言。主动消息本地默认 Bot 30 条/分钟、单群 20 条/分钟、单群 1000 条/天；最终以 QQ 开放平台返回为准。</li>
+        <li>撤回、私聊、合并转发、表情回应和戳一戳尚未接入官方渠道，界面会按当前渠道能力隐藏。</li>
+      </ul>
+    </div>
+
     <div class="help-box">
       <h4>配置步骤</h4>
       <ol>
         <li>在 QQ 开放平台完成主体认证，创建机器人，拿 AppID / AppSecret</li>
-        <li>在「使用范围和人员」下载“添加到群和消息列表”二维码，上传到可访问的 URL</li>
+        <li>在「使用范围和人员」获取“添加到群和消息列表”的二维码图片 URL 或官方分享链接，粘贴到上方对应字段</li>
         <li>保存配置并设为当前机器人</li>
-        <li>重启后端，在「IM 接入」选择官方渠道</li>
-        <li>群主把机器人拉进群，并开启“接收所有消息”和“主动发言”</li>
+        <li>管理员重启后端后，在「IM 接入」确认当前运行渠道为 QQ 官方机器人</li>
+        <li>群主把机器人拉进群，并按开放平台要求开启群消息权限与“主动发言”</li>
       </ol>
     </div>
   </div>
@@ -217,6 +226,10 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .binding-list { margin-top: 10px; border-top: 1px solid var(--border-color, #eee); }
 .binding-row { display: flex; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--border-color, #eee); font-size: 12px; }
 .help-box { margin-top: 20px; padding: 14px 16px; border-radius: 6px; background: var(--bg-tertiary, #f8f9fa); }
+.capability-box { margin-top: 20px; padding: 14px 16px; border: 1px solid var(--border-color, #e8e8e8); border-radius: 6px; background: var(--bg-tertiary, #f8f9fa); }
+.capability-box h4 { margin: 0 0 8px; font-size: 13px; }
+.capability-box ul { margin: 0; padding-left: 20px; color: var(--text-secondary, #666); font-size: 12px; line-height: 1.75; }
+.capability-box li + li { margin-top: 3px; }
 .help-box h4 { margin: 0 0 8px; font-size: 13px; }
 .help-box ol { margin: 0; padding-left: 20px; font-size: 12px; line-height: 1.8; color: var(--text-secondary, #666); }
 @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } .panel-header { flex-direction: column; } }

@@ -15,7 +15,7 @@
       </button>
     </AdminPageHeader>
 
-    <p class="auto-refresh-note">面板打开时每 5 秒自动刷新一次状态；离开本页后停止轮询。</p>
+    <p class="auto-refresh-note">面板打开时每 5 秒自动刷新一次状态；离开本页后停止轮询。卡片标注组件是否会在管理员登录后自动启动；「仅手动启动」的组件仍可在这里手动启停。</p>
 
     <!-- 运行指标：进程启动以来累计（重启归零），要看趋势请抓 /actuator/prometheus -->
     <div class="metrics-card">
@@ -133,14 +133,15 @@
         <div class="component-header">
           <div class="component-status-dot" :class="{ active: item.running, degraded: item.state === 'DEGRADED', failed: item.state === 'FAILED' }"></div>
           <span class="component-title">{{ item.title }}</span>
+          <span class="component-mode-tag" :class="{ auto: item.autoStart }">{{ item.autoStart ? '登录后自动启动' : '仅手动启动' }}</span>
           <span class="component-status-text">{{ item.statusText }}</span>
         </div>
         <p v-if="item.hint" class="component-hint">{{ item.hint }}</p>
         <div class="component-actions">
-          <button class="btn-start" :disabled="item.starting || item.running" @click="item.start()">
+          <button class="btn-start" :disabled="item.starting || item.running || !item.canStart" :title="item.canStart ? '' : (item.running ? '组件已在运行' : '后端当前不允许启动该组件')" @click="item.start()">
             {{ item.starting ? '启动中...' : '启动' }}
           </button>
-          <button class="btn-stop" :disabled="item.stopping || !item.running" @click="item.stop()">
+          <button class="btn-stop" :disabled="item.stopping || !item.running || !item.canStop" :title="item.canStop ? '' : (!item.running ? '组件未运行' : '后端当前不允许停止该组件')" @click="item.stop()">
             {{ item.stopping ? '停止中...' : '停止' }}
           </button>
           <button class="btn-restart" :disabled="item.restarting || item.starting || item.stopping" @click="item.restart()">
@@ -180,20 +181,20 @@
 
       <div class="section-card">
         <div class="section-card-header">
-          <h4>AstrBot 人设</h4>
+          <h4>AstrBot 人格</h4>
           <button class="btn-link" @click="setActiveTab('config')">前往配置</button>
         </div>
         <div v-if="personaLoading" class="component-readonly">读取中...</div>
         <div v-else-if="personaError" class="component-readonly text-danger">{{ personaError }}</div>
         <div v-else class="component-readonly">
-          <div class="readonly-row"><span>可用人设</span><span>{{ personas.length }} 个</span></div>
+          <div class="readonly-row"><span>可用人格</span><span>{{ personas.length }} 个</span></div>
           <ul class="persona-list">
             <li v-for="p in personas.slice(0, 6)" :key="p.id || p.name">
               {{ p.name || p.id }}
               <span v-if="p.isDefault" class="restart-badge">默认</span>
             </li>
           </ul>
-          <p class="persona-note">人设即「两层提示词」中的人格层，管理员可让用户在前端自助切换。</p>
+          <p class="persona-note">人格即「两层提示词」中的人格层，管理员可让用户在前端自助切换。</p>
         </div>
       </div>
     </div>
@@ -279,6 +280,9 @@ export default {
       running: !!c.running,
       state: c.state,
       statusText: statusText(c),
+      autoStart: c.autoStart !== false,
+      canStart: c.actions?.start !== false,
+      canStop: c.actions?.stop !== false,
       starting: ctrl.pending.value[c.id] === 'starting',
       stopping: ctrl.pending.value[c.id] === 'stopping',
       restarting: ctrl.pending.value[c.id] === 'restarting',
@@ -306,7 +310,7 @@ export default {
       }
     };
 
-    // AstrBot 人设列表（只读）
+    // AstrBot 人格列表（只读）
     const personas = ref([]);
     const personaLoading = ref(true);
     const personaError = ref('');
@@ -317,7 +321,7 @@ export default {
         const res = await astrBotApi.getPersonas();
         personas.value = Array.isArray(res) ? res : (res && res.personas) || [];
       } catch (e) {
-        personaError.value = '读取人设失败：' + e.message;
+        personaError.value = '读取人格失败：' + e.message;
       } finally {
         personaLoading.value = false;
       }
@@ -535,6 +539,8 @@ export default {
 .component-status-dot.degraded { background: #f39c12; }
 .component-status-dot.failed { background: #e74c3c; }
 .component-title { flex: 1; font-weight: 600; font-size: 14px; color: var(--text-primary, #333); }
+.component-mode-tag { flex-shrink: 0; padding: 1px 6px; border-radius: 3px; font-size: 10.5px; line-height: 1.55; color: var(--text-secondary, #666); background: var(--bg-tertiary, #f0f0f0); white-space: nowrap; }
+.component-mode-tag.auto { color: var(--accent-color, #2471a3); background: color-mix(in srgb, var(--accent-color, #3498db) 12%, transparent); }
 .component-status-text { font-size: 12px; color: var(--text-muted, #888); }
 .component-hint { margin: -8px 0 14px; font-size: 11.5px; line-height: 1.55; color: var(--ink-2, var(--text-secondary, #666)); }
 .component-actions { display: flex; gap: 8px; margin-bottom: 12px; }

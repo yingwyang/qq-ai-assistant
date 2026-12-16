@@ -5,7 +5,7 @@
         <Icon v-if="isCollapsed" name="menu" :size="16" />
         <Icon v-else name="close" :size="16" />
       </button>
-      <h3 v-if="!isCollapsed" class="sidebar-title">铃音QQ对话</h3>
+      <h3 v-if="!isCollapsed" class="sidebar-title">铃音 QQ 对话</h3>
     </div>
     
     
@@ -15,7 +15,7 @@
         <ul class="nav-list">
           <li class="nav-item" :class="{ active: activeTab === 'recent' }" @click="toggleRecentGroups">
             <span class="nav-icon"><Icon name="chat" :size="16" /></span>
-            <span v-if="!isCollapsed" class="nav-text">对话</span>
+            <span v-if="!isCollapsed" class="nav-text">群聊</span>
             <span v-if="!isCollapsed" class="expand-icon"><Icon :name="isRecentExpanded ? 'expand' : 'collapse'" :size="12" /></span>
           </li>
           
@@ -455,10 +455,6 @@ export default {
       }
     };
 
-    const openHelpPage = () => {
-      window.open('https://www.touchgal.ink/doc/notice/feedback', '_blank');
-    };
-
     const handleOpenUserCenter = () => {
       showMenu.value = false;
       const targetPath = '/user-center';
@@ -848,7 +844,6 @@ export default {
       openSystemModal,
       openUserProfile,
       openAdminDashboard,
-      openHelpPage,
       showMenu,
       handleOpenUserCenter,
       handleOpenAdmin,

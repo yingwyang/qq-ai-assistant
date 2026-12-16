@@ -59,7 +59,7 @@
               <Icon name="diamond" :size="36" class="main-icon" />
             </div>
             <div class="main-info">
-              <div class="main-label">现在可用的积分</div>
+              <div class="main-label">积分余额</div>
               <div class="main-balance">{{ formatNumber(balance) }}</div>
             </div>
           </div>
@@ -70,17 +70,17 @@
         </div>
         <div class="main-card-stats">
           <div class="stat-item">
-            <span class="stat-label">一共领到</span>
+            <span class="stat-label">累计获得</span>
             <span class="stat-value earned">+{{ formatNumber(totalEarned) }}</span>
           </div>
           <div class="stat-divider"></div>
           <div class="stat-item">
-            <span class="stat-label">一共用掉</span>
+            <span class="stat-label">累计消耗</span>
             <span class="stat-value spent">-{{ formatNumber(totalSpent) }}</span>
           </div>
           <div class="stat-divider"></div>
           <div class="stat-item">
-            <span class="stat-label">我的会员</span>
+            <span class="stat-label">当前会员</span>
             <span class="stat-value tier">
               {{ tierLabel }}
               <small v-if="tierExpireAt">· {{ formatShortDate(tierExpireAt) }}到期</small>
@@ -91,16 +91,16 @@
 
       <div class="section-card">
         <div class="section-card-header">
-          <h4>积分明细（每笔加分、扣分都记在这里）</h4>
+          <h4>积分明细（每笔获得与消耗都记在这里）</h4>
           <div class="detail-summary">
             <span class="summary-item">
-              一共领到 <b class="earned">+{{ formatNumber(txIncomeTotal) }}</b>
+              累计获得 <b class="earned">+{{ formatNumber(txIncomeTotal) }}</b>
             </span>
             <span class="summary-item">
-              一共用掉 <b class="spent">-{{ formatNumber(txSpendTotal) }}</b>
+              累计消耗 <b class="spent">-{{ formatNumber(txSpendTotal) }}</b>
             </span>
             <span class="summary-item">
-              两者相差 <b :class="txNet >= 0 ? 'earned' : 'spent'">{{ formatNumber(txNet) }}</b>
+              净变动 <b :class="txNet >= 0 ? 'earned' : 'spent'">{{ formatNumber(txNet) }}</b>
             </span>
           </div>
         </div>
@@ -140,7 +140,7 @@
             v-model="filters.relatedId"
             type="text"
             class="filter-input"
-            placeholder="按订单号或对话号查找（不知道就不填）"
+            placeholder="按订单号或对话号查找（可选）"
           />
           <button class="btn-filter" @click="searchTransactions(0)">
             <Icon name="search" :size="14" /> 查询
@@ -156,7 +156,7 @@
 
         <div v-else-if="transactions.length === 0" class="tx-empty">
           <Icon name="file-text" :size="32" />
-          <p>暂无明细，去 AI 对话或签到吧</p>
+          <p>暂无积分明细，完成签到或使用 AI 服务后会记录在这里</p>
           <div class="tx-empty-actions">
             <button class="btn-filter" @click="doSignIn" v-if="!signInStatus.signedIn">
               <Icon name="sparkles" :size="14" /> 立即签到

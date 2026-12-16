@@ -90,7 +90,7 @@
                       在线支付（微信 / 支付宝）
                       <span class="pay-method-tag is-muted">未开通</span>
                     </span>
-                    <span class="pay-method-desc">当前部署未接入在线支付通道，无需扫码；如已接入可由管理员开启</span>
+                    <span class="pay-method-desc">当前部署仅支持人工确认收款，在线支付未开通；提交订单后按管理员指引完成付款</span>
                   </span>
                 </button>
               </div>

@@ -32,7 +32,7 @@ export const ADMIN_NAV_GROUPS = [
 
 /**
  * 全部 admin 页面。loader 供 defineAsyncComponent 懒加载；
- * title/subtitle 供页头与 document.title 使用。
+ * title 供 document.title 使用；页面副标题由各页 AdminPageHeader 呈现，避免双份文案漂移。
  */
 export const ADMIN_TABS = [
   {
@@ -41,7 +41,6 @@ export const ADMIN_TABS = [
     icon: 'dashboard',
     group: 'overview',
     title: '数据概览',
-    subtitle: '系统运行状态、消息趋势与收支概况',
     loader: () => import('../views/admin/AdminDashboard.vue'),
   },
   {
@@ -50,7 +49,6 @@ export const ADMIN_TABS = [
     icon: 'group',
     group: 'user',
     title: '用户管理',
-    subtitle: '账号、角色、启用状态与积分总览',
     loader: () => import('../views/admin/AdminUsers.vue'),
   },
   {
@@ -59,7 +57,6 @@ export const ADMIN_TABS = [
     icon: 'settings',
     group: 'system',
     title: '组件控制',
-    subtitle: 'AstrBot / NapCat / GPT-SoVITS 的启停与状态',
     loader: () => import('../views/admin/AdminComponents.vue'),
   },
   {
@@ -68,7 +65,6 @@ export const ADMIN_TABS = [
     icon: 'message-circle',
     group: 'system',
     title: 'IM 接入',
-    subtitle: 'NapCat / SnowLuma / QQ 官方机器人的渠道配置',
     loader: () => import('../views/admin/AdminImChannel.vue'),
   },
   {
@@ -77,7 +73,6 @@ export const ADMIN_TABS = [
     icon: 'config',
     group: 'system',
     title: '配置管理',
-    subtitle: '运行时配置项（保存后按标记决定是否需重启）',
     loader: () => import('../views/admin/AdminConfig.vue'),
   },
   {
@@ -86,7 +81,6 @@ export const ADMIN_TABS = [
     icon: 'robot',
     group: 'system',
     title: 'AstrBot 配置',
-    subtitle: '提供商、模型、配置档案与摘要模型（写操作实时生效）',
     loader: () => import('../views/admin/AdminAstrBotConfig.vue'),
   },
   {
@@ -95,7 +89,6 @@ export const ADMIN_TABS = [
     icon: 'key',
     group: 'system',
     title: '邀请码管理',
-    subtitle: '生成、查看与停用注册邀请码（注册开关开启后生效）',
     loader: () => import('../views/admin/AdminInviteCodes.vue'),
   },
   {
@@ -104,7 +97,6 @@ export const ADMIN_TABS = [
     icon: 'file',
     group: 'system',
     title: '系统日志',
-    subtitle: '应用运行日志与管理员操作审计',
     loader: () => import('../views/admin/AdminLogs.vue'),
   },
   {
@@ -113,7 +105,6 @@ export const ADMIN_TABS = [
     icon: 'image',
     group: 'system',
     title: '媒体管理',
-    subtitle: '上传目录中的图片 / 视频 / 音频 / 文件',
     loader: () => import('../views/admin/AdminMedia.vue'),
   },
   {
@@ -122,7 +113,6 @@ export const ADMIN_TABS = [
     icon: 'backup',
     group: 'system',
     title: '数据维护',
-    subtitle: '数据库备份、下载与历史消息归档',
     loader: () => import('../views/admin/AdminBackup.vue'),
   },
   {
@@ -131,7 +121,6 @@ export const ADMIN_TABS = [
     icon: 'robot',
     group: 'system',
     title: 'AI 摘要',
-    subtitle: '摘要开关、生成参数与历史消息补摘要',
     loader: () => import('../views/admin/AdminAiSummary.vue'),
   },
   {
@@ -140,7 +129,6 @@ export const ADMIN_TABS = [
     icon: 'speed',
     group: 'credits',
     title: '积分规则配置',
-    subtitle: '计费参数、直购积分与会员月卡定价',
     loader: () => import('../views/admin/AdminCreditsRule.vue'),
   },
   {
@@ -149,7 +137,6 @@ export const ADMIN_TABS = [
     icon: 'user',
     group: 'credits',
     title: '用户积分',
-    subtitle: '余额、累计消耗与人工调账',
     loader: () => import('../views/admin/AdminCreditsUsers.vue'),
   },
   {
@@ -158,7 +145,6 @@ export const ADMIN_TABS = [
     icon: 'list',
     group: 'credits',
     title: '资金流水',
-    subtitle: '积分变动与现金收支明细',
     loader: () => import('../views/admin/AdminTransactions.vue'),
   },
   {
@@ -167,7 +153,6 @@ export const ADMIN_TABS = [
     icon: 'file-text',
     group: 'credits',
     title: '订单管理',
-    subtitle: '订阅订单查询、补单、退款与作废',
     loader: () => import('../views/admin/AdminOrders.vue'),
   },
   {
@@ -176,7 +161,6 @@ export const ADMIN_TABS = [
     icon: 'coin',
     group: 'credits',
     title: '退款审批',
-    subtitle: '待审批的退款申请',
     badgeKey: 'pendingRefund',
     loader: () => import('../views/admin/AdminRefundApprove.vue'),
   },
@@ -186,7 +170,6 @@ export const ADMIN_TABS = [
     icon: 'warning',
     group: 'credits',
     title: '纠纷处理',
-    subtitle: '用户发起的纠纷申请',
     badgeKey: 'pendingDispute',
     loader: () => import('../views/admin/AdminDispute.vue'),
   },
@@ -205,7 +188,7 @@ export function resolveAdminTab(raw) {
   return isAdminTabKey(key) ? key : DEFAULT_ADMIN_TAB;
 }
 
-/** 取 tab 元信息（title/subtitle/loader 等） */
+/** 取 tab 元信息（title/loader 等） */
 export function adminTabMeta(raw) {
   return ADMIN_TAB_MAP.get(resolveAdminTab(raw));
 }

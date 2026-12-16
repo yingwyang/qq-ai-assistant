@@ -14,7 +14,7 @@
 <script>
 /**
  * 管理后台统一页头：标题 + 一句说明 + 右侧操作区。
- * 样式定义在 admin-shared.css（非 scoped，全局共享），保证 16 个页面外观一致。
+ * 样式定义在 admin-shared.css（非 scoped，全局共享），保证所有后台页面外观一致。
  */
 export default {
   name: 'AdminPageHeader',

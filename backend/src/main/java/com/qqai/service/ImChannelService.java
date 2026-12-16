@@ -219,9 +219,9 @@ public class ImChannelService {
 
     public List<Map<String, Object>> providerOptions() {
         return List.of(
-                option(Provider.NAPCAT, true, "本机 NapCat，二维码登录"),
-                option(Provider.SNOWLUMA, true, "外部 SnowLuma，noVNC 扫码登录"),
-                option(Provider.OFFICIAL, officialGatewayReady(), "QQ 官方机器人，客户自行认证")
+                option(Provider.NAPCAT, true, "本机 NapCat · QQ 扫码登录"),
+                option(Provider.SNOWLUMA, true, "外部 SnowLuma · noVNC/进程注入"),
+                option(Provider.OFFICIAL, officialGatewayReady(), "QQ 官方机器人 · 用户自助认证")
         );
     }
 

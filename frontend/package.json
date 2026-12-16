@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "guard": "node scripts/check-no-native-dialogs.mjs && node scripts/check-shared-states.mjs && node scripts/check-markdown-text.mjs && node scripts/check-ui-theme-tokens.mjs && node scripts/check-chat-composables.mjs",
+    "guard": "node scripts/check-no-native-dialogs.mjs && node scripts/check-shared-states.mjs && node scripts/check-markdown-text.mjs && node scripts/check-ui-theme-tokens.mjs && node scripts/check-chat-composables.mjs && node scripts/check-copy-drift.mjs",
     "budget": "node scripts/check-bundle-budget.mjs",
     "e2e": "node scripts/e2e-all.mjs",
     "preview": "vite preview"

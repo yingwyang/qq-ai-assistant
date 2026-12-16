@@ -180,7 +180,7 @@
           </div>
           <div class="menu-item" @click="$emit('open-docs')">
             <Icon name="book" :size="18" />
-            <span class="menu-label">帮助与反馈</span>
+            <span class="menu-label">帮助与文档</span>
             <span class="menu-arrow">›</span>
           </div>
 

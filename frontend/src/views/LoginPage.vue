@@ -22,8 +22,8 @@
         <div class="brand-head">
           <div class="brand-logo"><Icon name="robot" :size="34" /></div>
           <div>
-            <h1 class="brand-name">QQ AI 助手</h1>
-            <p class="brand-tag">智能群聊管理与 AI 对话平台</p>
+            <h1 class="brand-name">铃音 QQ 对话</h1>
+            <p class="brand-tag">QQ AI 助手 · 智能群聊管理与对话平台</p>
           </div>
         </div>
 
@@ -43,13 +43,13 @@
             <span class="status-time">{{ statusCheckedAt || '检测中…' }}</span>
           </div>
           <ul class="status-list">
-            <li v-for="s in statusItems" :key="s.name">
-              <span class="status-dot" :class="s.ok ? 'ok' : 'bad'"></span>
+            <li v-for="s in statusItems" :key="s.key">
+              <span class="status-dot" :class="s.tone"></span>
               <span class="status-name">{{ s.name }}</span>
-              <span class="status-value">{{ s.ok ? '运行中' : '未运行' }}</span>
+              <span class="status-value">{{ s.state }}</span>
             </li>
           </ul>
-          <p class="status-note">这些小灯只表示后台服务有没有在运行，不代表 QQ 已经登录成功；登录后可在首页左侧查看机器人是否在线。</p>
+          <p class="status-note">状态来自后端组件探测，只表示服务进程或端口是否可达，不代表 QQ 已登录、模型可用或索引已就绪。管理员可前往「系统管理中心 → 组件控制」查看详情。</p>
         </div>
 
         <div class="brand-foot">
@@ -208,7 +208,7 @@
               <input
                 v-model="registerForm.password"
                 :type="showRegisterPassword ? 'text' : 'password'"
-                placeholder="请输入密码"
+                :placeholder="PASSWORD_PLACEHOLDER"
                 required
                 :disabled="isProcessing"
                 maxlength="64"
@@ -225,6 +225,7 @@
                 </svg>
               </button>
             </div>
+            <p class="password-rule-hint">{{ PASSWORD_RULE_HINT }}</p>
           </div>
 
           <div class="form-group">
@@ -254,7 +255,7 @@
               <input
                 v-model.trim="registerForm.inviteCode"
                 type="text"
-                placeholder="邀请码（开启注册门禁时必填，可留空）"
+                :placeholder="INVITE_CODE_PLACEHOLDER"
                 autocomplete="off"
                 maxlength="32"
                 :disabled="isProcessing"
@@ -262,6 +263,7 @@
                 @input="registerForm.inviteCode = registerForm.inviteCode.toUpperCase()"
               />
             </div>
+            <p class="invite-code-hint">{{ INVITE_CODE_HINT }}</p>
           </div>
 
           <div v-if="errorMessage" class="error-message">
@@ -287,22 +289,6 @@
     </div>
     </div>
 
-    <!-- 忘记密码说明弹窗 -->
-    <div v-if="showForgotDialog" class="forgot-mask" @click.self="showForgotDialog = false">
-      <div class="forgot-dialog">
-        <h3>忘记密码怎么办？</h3>
-        <p>本站未绑定邮箱/手机，暂不支持自助找回，请按下面方式处理：</p>
-        <ol>
-          <li>联系系统管理员，请其在 <b>管理后台 → 用户管理</b> 点击「重置密码」；</li>
-          <li>重置后你的登录状态会立即失效，用新密码重新登录即可；</li>
-          <li>若你本人是管理员：请用另一个管理员账号操作，管理员自己的密码可在登录后于「个人中心 → 修改密码」修改。</li>
-        </ol>
-        <div class="forgot-actions">
-          <a class="forgot-doc" href="/docs" target="_blank" rel="noopener">查看使用文档</a>
-          <button class="btn-submit" @click="showForgotDialog = false">知道了</button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -311,6 +297,15 @@ import { ref, reactive, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import { authApi } from '../services/api';
+import {
+  PASSWORD_PLACEHOLDER,
+  PASSWORD_RULE_HINT,
+  PASSWORD_INVALID_MESSAGE,
+  INVITE_CODE_PLACEHOLDER,
+  INVITE_CODE_HINT,
+  isValidPassword
+} from '../utils/passwordPolicy';
+import { buildComponentStatusItems } from '../utils/componentStatus';
 
 // 表单持久化 key（sessionStorage：刷新不丢失，关闭标签页清除）
 const LOGIN_FORM_KEY = 'login_form_draft';
@@ -330,9 +325,6 @@ export default {
     // 记住我：勾选后后端签发 30 天有效期 Cookie；选择记忆在 localStorage
     const REMEMBER_KEY = 'login_remember_me';
     const rememberMe = ref(localStorage.getItem(REMEMBER_KEY) === '1');
-    // 忘记密码说明弹窗
-    const showForgotDialog = ref(false);
-
     // 从 sessionStorage 恢复表单草稿
     const loadDraft = (key, fallback) => {
       try {
@@ -464,8 +456,8 @@ export default {
         return;
       }
 
-      if (registerForm.password.length < 6) {
-        errorMessage.value = '密码长度至少为6位';
+      if (!isValidPassword(registerForm.password)) {
+        errorMessage.value = PASSWORD_INVALID_MESSAGE;
         return;
       }
 
@@ -544,32 +536,29 @@ export default {
 
     // ===== 左侧信息区：能力清单 =====
     const featureList = [
-      { icon: 'message-square', title: '实时群消息接入', desc: 'OneBot 协议转发（NapCat / SnowLuma），图片 / 视频 / 语音 / CQ 码全量入库' },
-      { icon: 'sparkles', title: 'AI 结构化摘要', desc: '按群类型定制提示词，输出标签、摘要与情感倾向' },
-      { icon: 'image', title: '媒体自动归档', desc: '图片视频落盘、SILK 语音转 MP3，失效自动占位' },
-      { icon: 'headphones', title: 'TTS 语音合成', desc: '集成 GPT-SoVITS，AI 回复可一键转语音' },
-      { icon: 'diamond', title: '积分与订阅', desc: '按 Token 计费、月卡折扣、每日签到与权益管理' }
+      { icon: 'message-square', title: '多通道 QQ 接入', desc: '按部署启用 NapCat、SnowLuma 或 QQ 官方机器人，群消息与媒体统一入库' },
+      { icon: 'sparkles', title: 'AI 摘要与群日报', desc: '按需生成消息摘要、群分析与今日速览，不再随消息入库自动消耗额度' },
+      { icon: 'robot', title: 'AI 对话与人格', desc: '多模型对话、可选人格与语音回复，历史会话按群可查' },
+      { icon: 'database', title: '群聊知识库 RAG', desc: '基于历史消息检索并给出引用，Embedding 不可用时自动降级关键词' },
+      { icon: 'image', title: '媒体与归档', desc: '图片、视频、语音异步下载转码，支持消息归档与媒体保留策略' },
+      { icon: 'diamond', title: '积分与订阅', desc: '签到、月卡与按量计费，订单、退款和积分明细可查' }
     ];
 
     // ===== 左侧信息区：运行状态（公开接口，无需登录）=====
-    // 数据来源：GET /api/system/component-status —— 端口级检测（6100 / 6185 / 8000）
+    // 数据来源：GET /api/system/component-status（兼容接口，后端已遍历全部注册组件）。
     const statusItems = ref([]);
     const statusCheckedAt = ref('');
     const loadSystemStatus = async () => {
       const now = new Date();
       const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      const items = [{ name: '平台后端', ok: true }];   // 能拿到这份响应即说明后端在线
+      const items = [{ key: 'backend', name: '平台后端', state: '运行中', tone: 'ok' }];   // 能拿到这份响应即说明后端在线
       try {
         const res = await fetch('/api/system/component-status', { credentials: 'same-origin' });
         const json = await res.json();
         const d = json?.data || {};
-        items.push({ name: 'QQ 渠道（NapCat / SnowLuma）', ok: !!d.napcat?.running });
-        items.push({ name: 'AstrBot（AI 分析）', ok: !!d.astrbot?.running });
-        items.push({ name: 'GPT-SoVITS（语音）', ok: !!d.gptsovits?.running });
+        items.push(...buildComponentStatusItems(d));
       } catch (e) {
-        items.push({ name: 'QQ 渠道（NapCat / SnowLuma）', ok: false });
-        items.push({ name: 'AstrBot（AI 分析）', ok: false });
-        items.push({ name: 'GPT-SoVITS（语音）', ok: false });
+        items.push(...buildComponentStatusItems(null));
       }
       statusItems.value = items;
       statusCheckedAt.value = `${hhmm} 检测`;
@@ -600,7 +589,10 @@ export default {
       appVersion,
       envLabel,
       rememberMe,
-      showForgotDialog
+      PASSWORD_PLACEHOLDER,
+      PASSWORD_RULE_HINT,
+      INVITE_CODE_PLACEHOLDER,
+      INVITE_CODE_HINT
     };
   }
 };
@@ -612,9 +604,11 @@ export default {
   height: 100vh;
   display: flex;
   align-items: center;
+  align-items: safe center;
   justify-content: center;
   position: relative;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   animation: pageFadeIn 0.8s ease-out;
 }
 
@@ -988,6 +982,14 @@ export default {
   color: #94a3b8;
 }
 
+.password-rule-hint,
+.invite-code-hint {
+  margin: 0;
+  color: var(--ink-2, #64748b);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
 .form-input:disabled {
   background-color: #f1f5f9;
   cursor: not-allowed;
@@ -1212,6 +1214,7 @@ export default {
 .status-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: #cbd5e1; }
 .status-dot.ok { background: #34d399; box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22); }
 .status-dot.bad { background: #f87171; box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.22); }
+.status-dot.warn { background: #fbbf24; box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.22); }
 .status-name { flex: 1; color: rgba(255, 255, 255, 0.92); }
 .status-value { font-size: 13.5px; color: rgba(255, 255, 255, 0.72); }
 .status-note { margin: 12px 0 0; font-size: 12.5px; line-height: 1.55; color: rgba(255, 255, 255, 0.6); }
@@ -1271,42 +1274,6 @@ export default {
   color: #475569;
 }
 
-/* ===================== 忘记密码弹窗 ===================== */
-.forgot-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(15, 23, 42, 0.5);
-  backdrop-filter: blur(3px);
-}
-.forgot-dialog {
-  width: min(480px, 92vw);
-  padding: 26px 28px;
-  border-radius: 18px;
-  background: #fff;
-  color: #1e293b;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
-  text-align: left;
-  animation: cardSlideUp 0.25s ease-out;
-}
-.forgot-dialog h3 { margin: 0 0 10px; font-size: 19px; font-weight: 700; }
-.forgot-dialog p { margin: 0 0 12px; font-size: 14px; color: #475569; line-height: 1.6; }
-.forgot-dialog ol { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.85; color: #334155; }
-.forgot-dialog b { color: #4f46e5; }
-.forgot-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 20px;
-}
-.forgot-doc { font-size: 13.5px; color: #8b5cf6; text-decoration: none; font-weight: 600; }
-.forgot-doc:hover { text-decoration: underline; }
-.forgot-actions .btn-submit { padding: 10px 22px; font-size: 15px; letter-spacing: normal; }
-
 /* ===================== 暗色主题适配 ===================== */
 .theme-dark .login-form-wrapper {
   background: rgba(17, 24, 39, 0.94);
@@ -1340,12 +1307,12 @@ export default {
   border-color: rgba(248, 113, 113, 0.4);
   color: #fecaca;
 }
-.theme-dark .forgot-dialog {
-  background: #111827;
-  color: #e5e7eb;
+.theme-dark .password-rule-hint,
+.theme-dark .invite-code-hint { color: #94a3b8; }
+@media (min-width: 1024px) and (max-height: 940px) {
+  .brand-panel { gap: 16px; }
+  .feature-list { gap: 10px; }
+  .status-card { padding: 14px 18px; }
+  .status-list { gap: 6px; }
 }
-.theme-dark .forgot-dialog p { color: #cbd5e1; }
-.theme-dark .forgot-dialog ol { color: #e5e7eb; }
-.theme-dark .forgot-dialog b { color: #a78bfa; }
-.theme-dark .forgot-doc { color: #a78bfa; }
 </style>

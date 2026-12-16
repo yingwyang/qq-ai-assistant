@@ -78,11 +78,12 @@
               id="reg-invite-code"
               v-model.trim="registerForm.inviteCode"
               type="text"
-              placeholder="邀请码（如未开放注册可留空）"
+              :placeholder="INVITE_CODE_PLACEHOLDER"
               autocomplete="off"
               maxlength="32"
               :disabled="isProcessing"
             />
+            <p class="field-hint">{{ INVITE_CODE_HINT }}</p>
           </div>
           
           <div class="form-group">
@@ -91,10 +92,12 @@
               id="reg-password"
               v-model="registerForm.password" 
               type="password" 
-              placeholder="请输入密码"
+              :placeholder="PASSWORD_PLACEHOLDER"
               required
               :disabled="isProcessing"
+              maxlength="64"
             />
+            <p class="field-hint">{{ PASSWORD_RULE_HINT }}</p>
           </div>
           
           <div class="form-group">
@@ -106,6 +109,7 @@
               placeholder="请再次输入密码"
               required
               :disabled="isProcessing"
+              maxlength="64"
             />
           </div>
           
@@ -130,6 +134,14 @@
 <script>
 import { ref, reactive } from 'vue';
 import { authApi } from '../services/api';
+import {
+  PASSWORD_PLACEHOLDER,
+  PASSWORD_RULE_HINT,
+  PASSWORD_INVALID_MESSAGE,
+  INVITE_CODE_PLACEHOLDER,
+  INVITE_CODE_HINT,
+  isValidPassword
+} from '../utils/passwordPolicy';
 
 export default {
   name: 'UserLogin',
@@ -204,8 +216,8 @@ export default {
         return;
       }
       
-      if (registerForm.password.length < 6) {
-        errorMessage.value = '密码长度至少为6位';
+      if (!isValidPassword(registerForm.password)) {
+        errorMessage.value = PASSWORD_INVALID_MESSAGE;
         return;
       }
       
@@ -278,7 +290,11 @@ export default {
       switchToRegister,
       switchToLogin,
       closeModal,
-      closeIfNotProcessing
+      closeIfNotProcessing,
+      PASSWORD_PLACEHOLDER,
+      PASSWORD_RULE_HINT,
+      INVITE_CODE_PLACEHOLDER,
+      INVITE_CODE_HINT
     };
   }
 };
@@ -381,6 +397,13 @@ export default {
 .form-group input:disabled {
   background-color: var(--bg-tertiary, #f5f5f5);
   cursor: not-allowed;
+}
+
+.field-hint {
+  margin: 6px 0 0;
+  color: var(--ink-2, #64748b);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .error-message {

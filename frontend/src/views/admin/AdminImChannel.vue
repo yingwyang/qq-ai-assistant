@@ -1,6 +1,6 @@
 <template>
   <div class="tab-panel admin-im-channel">
-    <AdminPageHeader title="IM 接入" subtitle="选择 NapCat / SnowLuma / QQ 官方机器人，并配置对应登录入口">
+    <AdminPageHeader title="IM 接入" subtitle="在 NapCat / SnowLuma / QQ 官方机器人之间选择当前渠道，配置登录入口并确认生效状态">
       <template #meta>
         <span class="page-header-meta">当前生效：{{ config.currentProviderLabel || '—' }}</span>
       </template>
@@ -94,6 +94,12 @@
 
     <section v-else class="im-card">
       <h3>QQ 官方机器人（用户自助配置）</h3>
+      <div class="official-capability-note">
+        <b>官方群当前能力与本地限制</b>
+        <p>支持群文本、@、图片、TTS 语音与群图片/文件出站，单文件不得超过 5MB；图片附带文字回复时分成两条发送，文件按主动消息上传。</p>
+        <p>被动回复默认窗口 60 分钟；主动消息本地默认 Bot 30 条/分钟、单群 20 条/分钟、单群 1000 条/天，最终以 QQ 开放平台返回为准。</p>
+        <p>撤回、私聊、合并转发、表情回应与戳一戳尚未接入官方渠道，界面会按当前渠道能力隐藏。</p>
+      </div>
       <div class="im-alert warn">
         AppID / AppSecret / 添加机器人二维码由每个用户在「个人中心 → 官方机器人」自行配置；
         当前部署同一时间只启用一个 active 机器人。管理员可在这里切换 active。
@@ -289,4 +295,20 @@ export default {
 .bot-active { color: #2471a3; background: #e8f4fd; border-radius: 10px; padding: 2px 7px; }
 .im-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .im-actions .btn-action { padding: 8px 16px; }
+.official-capability-note {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color, #e8e8e8);
+  border-radius: 8px;
+  background: var(--bg-tertiary, #f8f9fa);
+  color: var(--text-secondary, #666);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+.official-capability-note b { display: block; margin-bottom: 4px; color: var(--text-primary, #333); font-size: 13px; }
+.official-capability-note p { margin: 0; }
+.official-capability-note p + p { margin-top: 2px; }
+@media (max-width: 640px) {
+  .official-capability-note { padding: 10px 12px; }
+}
 </style>
