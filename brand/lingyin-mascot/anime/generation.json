@@ -8,10 +8,28 @@
     "motifs": ["透明玻璃风铃罩", "青蓝渐变发尾", "金黄色星形眼", "白色水手领与黄色蝴蝶结", "柠檬黄纸签"]
   },
   "selected": {
+    "version": "v2-refined",
+    "source": "source/xiaoyin-refined-1536.png",
+    "original_supplied": "用户提供的《Q版风铃少女图标精修.png》1536×1536 JPEG",
+    "saved_as": "无损 RGB PNG 母版",
+    "dimensions": [1536, 1536],
+    "sha256": "915302c23e0e335075df8fc2d1d074412d1cb063978f005a55b9b28e5557636b",
+    "refinement_note": "用户在外部强模型使用 img2img-prompts.md 后提供的精修稿；外部模型名称、采样参数与 seed 未随附件提供，不作推断。",
+    "observed_improvements": [
+      "草稿式粗细不匀的描线整理为清晰闭合、粗细有变化的动漫线稿",
+      "两侧花饰明确为通透的海玻璃花铃，轮廓与冰青高光清楚",
+      "玻璃罩增加薄壁高光、冰青折射与完整外轮廓",
+      "金黄色星形眼、青蓝渐变发尾和水手领配色更干净通透",
+      "右下纸签改为干净的柠檬黄到青绿渐变，圆角图标保留纸签末端"
+    ]
+  },
+  "local_initial_draft": {
+    "version": "v1-local-draft",
     "candidate": 1,
     "source": "source/xiaoyin-original-1024.png",
     "dimensions": [1024, 1024],
-    "sha256": "5eec893a1e4c4576cc66ad2f1311c9b8d1d688255a263346c0af8bb496bbb832"
+    "sha256": "5eec893a1e4c4576cc66ad2f1311c9b8d1d688255a263346c0af8bb496bbb832",
+    "status": "保留为生成探索与 img2img 参考，不再作为应用图标母版"
   },
   "generation": {
     "engine": "本地 ComfyUI · 文生图",
@@ -29,5 +47,5 @@
     "exploration_seeds": [2026121702, 2026121703, 2026121704],
     "selection_reason": "第一候选最贴合纸风铃设定：角色直接置身透明风铃罩，右下保留真实悬纸；轮廓完整、表情鲜明，在小尺寸中仍能辨认青蓝发与黄色眼睛。其余探索稿未纳入品牌素材。"
   },
-  "exports_note": "应用图标与圆形头像是精选原图的裁切／缩放衍生物；圆角与透明区域由 4 倍超采样蒙版生成，并非重新生成角色。"
+  "exports_note": "应用图标与圆形头像是1536精修母版的裁切／缩放衍生物；圆角与透明区域由 4 倍超采样蒙版生成，并非重新生成角色。1536母版的圆角半径取264，较宽裕地保留右下柠檬纸签末端；1024应用图标由该 RGBA 结果缩放。"
 }

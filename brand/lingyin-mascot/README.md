@@ -11,7 +11,8 @@
 
 | 路径 | 内容 | 用途 |
 |---|---|---|
-| [anime/source/xiaoyin-original-1024.png](anime/source/xiaoyin-original-1024.png) | 1024×1024 原始动漫角色数字插画 | 主视觉、海报、二次裁切母版 |
+| [anime/source/xiaoyin-refined-1536.png](anime/source/xiaoyin-refined-1536.png) | **1536×1536 精修主母版**（用户提供的强模型图生图结果，无损 RGB PNG） | 主视觉、海报、图标与头像裁切母版 |
+| [anime/source/xiaoyin-original-1024.png](anime/source/xiaoyin-original-1024.png) | 保留的 1024×1024 本地初稿 | 生成探索与 img2img 输入参考 |
 | [anime/assets/xiaoyin-app-icon-1024.png](anime/assets/xiaoyin-app-icon-1024.png) | 1024×1024 RGBA 圆角应用图标，外区透明 | 桌面／启动页主图标 |
 | `anime/assets/xiaoyin-app-icon-{512,256,128,64,32}.png` | 同源多尺寸缩略图 | 客户端图标、文档与网页 |
 | [anime/assets/xiaoyin-avatar-circle-1024.png](anime/assets/xiaoyin-avatar-circle-1024.png) | 1024×1024 圆形透明头像，带冰色外环 | QQ 群头像、系统账号头像 |
@@ -29,12 +30,13 @@
 
 ## 使用建议
 
-- **主应用图标**：直接用 `xiaoyin-app-icon-1024.png` 或对应尺寸；已经留出透明圆角，不需要再蒙版。
-- **登录页／启动页**：使用 1024 原始插画置于冷白或午夜蓝背景，可配「风一响，就回你。」。
+- **主应用图标**：直接用 `xiaoyin-app-icon-1024.png` 或对应尺寸；已从 1536 精修母版裁切并留出透明圆角，不需要再蒙版。
+- **登录页／启动页**：使用 1536 精修母版置于冷白或午夜蓝背景，可配「风一响，就回你。」。
 - **QQ 群／用户头像**：使用 `xiaoyin-avatar-circle-1024.png`，圆形蒙版和冰白外环已烘焙在透明 PNG 中。
 - **极小尺寸**：建议实际显示不小于 24px；16px 应优先使用主图标简化显示，脸部细节会自然成为色块。
-- 主图来自本地 Illustrious-XL v2.0 动漫底模固定 seed 的探索与筛选，是一只原创拟人化角色。
+- 初稿来自本地 Illustrious-XL v2.0 动漫底模固定 seed 的探索与筛选；当前主母版是用户使用强模型图生图后的精修稿，
+  显著改善了描线、海玻璃花饰、玻璃折射、星形眼和纸签配色。外部精修的具体模型与采样参数未随附件提供，溯源见 `anime/generation.json`。
   若要正式注册为商标，建议再由画师据此清稿、统一线宽与头饰，并完成近似商标检索。
 
 `generate-candidates.mjs` 是本地采样脚本（依赖 `http://127.0.0.1:8188`），
-本次选中 seed `2026121701`。素材目前存放在品牌资料目录，未改写应用正在使用的图标。
+本地初稿选中 seed `2026121701`。素材目前存放在品牌资料目录，未改写应用正在使用的图标。
