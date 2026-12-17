@@ -57,6 +57,7 @@ Copy-Item .env.example .env
 - `APP_REGISTRATION_ENABLED` 默认 `true`；`REGISTRATION_REQUIRE_INVITE` 默认 `false`。开放注册但不想陌生人自助建号时，关闭注册或启用邀请码门禁，然后在后台创建邀请码发给需要的人。
 - `MAIL_ENABLED` 默认 `false`。开启邮件找回需设 `true`，并配置 `MAIL_HOST`、`MAIL_PORT`（默认 465）、`MAIL_USERNAME`、`MAIL_PASSWORD`、`MAIL_FROM`、`MAIL_SSL_ENABLED`；`MAIL_FRONTEND_URL` 用于邮件内前端地址，`MAIL_CODE_TTL_MINUTES` 默认 10。`MAIL_PASSWORD` 用邮箱服务商授权码，不写个人登录密码。邮件服务未配置时找回请求仍对外成功但不送达，属于防枚举设计。
 - `OPS_ALERT_WEBHOOK` 可选，供运维脚本或巡检在失败时推送告警；它不会让应用自动恢复。
+- AI 成本风控（2026-12-17 第二阶段）：`CREDITS_RISK_GUARD_ENABLED` 默认 `true`，关闭后仍记账和上报指标但不拦截；`CREDITS_RISK_DAILY_ABSORBED_LIMIT` 默认 `1000`、`CREDITS_RISK_USER_DAILY_ABSORBED_LIMIT` 默认 `200`（积分口径，小于等于 0 关闭对应阈值）。只拦截新的付费调用，赠送/管理员免费不受限，按服务器本地自然日重置。预授权租期 `CREDITS_RESERVATION_TTL_MINUTES` 默认 15、回收周期 `CREDITS_RESERVATION_REAP_INTERVAL_MS` 默认 30000，聊天冻结目标倍数 `CREDITS_RESERVATION_CHAT_MULTIPLIER` 默认 4.0。修改这些环境变量并重启后端后生效，后台只读展示，不提供在线关闭开关。多实例共享同一数据库时，按日统计和行锁均以数据库为准，无需额外共享内存。
 
 ### AI、官方渠道与组件路径
 
@@ -83,7 +84,7 @@ docker compose logs --tail 50 mysql
 
 ### 2. 初始化数据库结构
 
-当前 `application.yml` 默认 `spring.flyway.enabled=true`、`ddl-auto=none`、`baseline-on-migrate=true`、`baseline-version=1`。迁移文件位于 `backend/src/main/resources/db/migration`，基线 `V1__baseline.sql` 之后有 `V2__add_ai_reply_turns.sql`、`V3__add_invite_codes.sql`、`V4__password_reset_codes.sql`。
+当前 `application.yml` 默认 `spring.flyway.enabled=true`、`ddl-auto=none`、`baseline-on-migrate=true`、`baseline-version=1`。迁移文件位于 `backend/src/main/resources/db/migration`，基线 `V1__baseline.sql` 之后有 `V2__add_ai_reply_turns.sql`、`V3__add_invite_codes.sql`、`V4__password_reset_codes.sql`、`V5__credit_reservation.sql`（冻结余额与预授权账本）及 `V6__credit_risk_indexes.sql`（报价影子成本列、日汇总及用户日汇总索引）。V5/V6 是增量账本结构；升级前先备份，启动查看 Flyway 日志，勿编辑已应用迁移的校验内容。
 
 空库首次启动由 Flyway 应用迁移并建立业务表、向量表与版本表。已有数据库若历史表已存在，基线策略会跳过 V1 再应用后续版本，不应手动重复导入 V1。`backend/src/main/resources/init-mysql.sql` 是早期手工参考脚本，不是现行部署入口，不要与 Flyway 混用。升级前先备份数据库；启动后查看日志中的迁移结果，异常时不要直接把 `JPA_DDL_AUTO` 改成 `update` 掩盖版本问题。详细迁移说明见 `doc/DB-MIGRATIONS.md`。
 

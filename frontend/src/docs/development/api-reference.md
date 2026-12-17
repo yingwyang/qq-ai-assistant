@@ -219,7 +219,7 @@ updated: 2026-12-17
 
 ### 管理侧
 
-`/api/credits/admin` 下管理员可读取和修改规则、列表用户积分、导出、人工调整、查流水，以及通过 `/cash` 记账、`/cash/summary` 查汇总。关键接口有 `GET/PUT /rule`、`GET /user-credits`、`POST /adjust`、`GET /transactions`、`GET/POST /cash`。人工调整与规则修改要填原因或完整新值，服务端记审计。
+`/api/credits/admin` 下管理员可读取和修改规则、列表用户积分、导出、人工调整、查流水，以及通过 `/cash` 记账、`/cash/summary` 查汇总。关键接口有 `GET/PUT /rule`、`GET /user-credits`、`POST /adjust`、`GET /transactions`、`GET/POST /cash`。人工调整与规则修改要填原因或完整新值，服务端记审计。成本风控只读查询为 `GET /risk/summary?userId=` 与 `GET /risk/incidents?userId=&from=&to=&page=&size=`（完整前缀 `/api/credits/admin`）：前者返回生效阈值、今日吸收/赠送/计费口径成本、在途冻结、进程指标与可选单用户熔断状态；后者按结算时间倒序分页返回付费实际成本大于实收的吸收事件，最多查询 366 天、每页最多 100 条。两者都要求 ADMIN，匿名 401、普通用户 403。新付费 AI 调用触线时 `/send` 返回 HTTP 429，分析接口返回 JSON `status=error`、`errorCode=AI_COST_GUARD_OPEN` 与 scope/阈值/重置时间 `details`。
 
 订单管理使用同一前缀：
 
@@ -243,4 +243,4 @@ updated: 2026-12-17
 | `GET /api/messages/archive/cold/stats`、`POST /api/messages/archive/cold`、`POST /api/messages/archive/cold/restore` | 查看冷热分离统计、把早于指定天数的消息分批搬到 `messages_archive`，以及按需回搬。请求参数为 `days`、`batchSize`、`maxBatches`，都以 0 取服务端默认值；只有 MySQL 支持冷表。 |
 | `GET /api/admin/logs`、`GET /api/admin/audit-logs` 及 `/export` | 查询应用日志与审计日志，支持分页筛选与导出；审计包含组件操作、邀请码、摘要批量和推送等。 |
 
-管理员还可以通过 `GET /api/admin/metrics/summary` 查看进程启动以来的 AI、入站、回复、TTS 摘要指标，通过 `/api/admin/media-duration/backfill` 触发媒体时长回填，通过 `/actuator/health` 的登录管理员 Cookie 查看依赖健康；这些运维入口的默认值、日志位置与备份恢复流程见[部署与运维](deployment)和[排障手册索引](troubleshooting-playbook)。
+管理员还可以通过 `GET /api/admin/metrics/summary` 查看进程启动以来的 AI、入站、回复、TTS 与 `creditRisk` 摘要指标，通过 `/api/admin/media-duration/backfill` 触发媒体时长回填，通过 `/actuator/health` 的登录管理员 Cookie 查看依赖健康；这些运维入口的默认值、日志位置与备份恢复流程见[部署与运维](deployment)和[排障手册索引](troubleshooting-playbook)。信用风控计数器为 `qqai.credit.settled.credits`、`qqai.credit.charged.credits`、`qqai.credit.absorbed.credits`、`qqai.credit.absorbed.events`、`qqai.credit.sponsored.credits`（按 `service=chat|analyze` 等标签），通过 `/actuator/prometheus` 采集；进程重启归零，持久日汇总看管理端风险摘要。

@@ -5,7 +5,7 @@
         <span v-if="selectedUserCount > 0" class="dirty-badge">已选 {{ selectedUserCount }} 人</span>
       </template>
       <a class="btn-action" :href="ucExportUrl" download>导出 CSV</a>
-      <button class="btn-action" :disabled="ucLoading" @click="loadUserCredits(ucPage)">{{ ucLoading ? '刷新中...' : '刷新' }}</button>
+      <button class="btn-action" :disabled="ucLoading || riskLoading" @click="refreshAll">{{ ucLoading || riskLoading ? '刷新中...' : '刷新' }}</button>
     </AdminPageHeader>
 
     <div class="filter-bar">
@@ -43,6 +43,8 @@
       </div>
       <button v-if="ucFilterActive" class="btn-action" @click="resetUcFilters">清空筛选</button>
     </div>
+
+    <AdminCreditRiskPanel />
 
     <div class="data-toolbar">
       <span class="data-toolbar-info">共 {{ ucTotalElements }} 个用户</span>
@@ -115,16 +117,22 @@
 import { inject } from 'vue';
 import Icon from '../../components/Icon.vue';
 import AdminPageHeader from '../../components/admin/AdminPageHeader.vue';
+import AdminCreditRiskPanel from '../../components/admin/AdminCreditRiskPanel.vue';
 import StatePanel from '../../components/common/StatePanel.vue';
 
 export default {
   name: 'AdminCreditsUsers',
-  components: { Icon, AdminPageHeader, StatePanel },
+  components: { Icon, AdminPageHeader, AdminCreditRiskPanel, StatePanel },
   setup() {
     const adminUserCredits = inject('adminUserCredits');
     const formatDate = inject('adminFormatDate');
     const setActiveTab = inject('adminSetActiveTab', null);
     const router = inject('adminRouter', null);
+
+    const refreshAll = () => {
+      adminUserCredits.loadUserCredits(adminUserCredits.ucPage.value);
+      adminUserCredits.loadCreditRisk(adminUserCredits.riskPage.value);
+    };
 
     /** 跳到资金流水并带上该用户筛选（资金流水页会读取 URL 上的 userId） */
     const viewTransactions = (row) => {
@@ -137,6 +145,7 @@ export default {
     return {
       ucList: adminUserCredits.ucList,
       ucLoading: adminUserCredits.ucLoading,
+      riskLoading: adminUserCredits.riskLoading,
       ucError: adminUserCredits.ucError,
       ucKeyword: adminUserCredits.ucKeyword,
       ucTier: adminUserCredits.ucTier,
@@ -169,6 +178,7 @@ export default {
       openAdjustModal: adminUserCredits.openAdjustModal,
       viewTransactions,
       formatDate,
+      refreshAll,
     };
   },
 };

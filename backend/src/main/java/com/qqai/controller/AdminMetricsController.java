@@ -3,6 +3,8 @@ package com.qqai.controller;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import com.qqai.service.CreditRiskService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +27,10 @@ public class AdminMetricsController {
 
     private final MeterRegistry registry;
 
+    /** 单测直接 new 控制器时可为空；Spring 运行时提供数据库+指标摘要。 */
+    @Autowired(required = false)
+    private CreditRiskService creditRiskService;
+
     public AdminMetricsController(MeterRegistry registry) {
         this.registry = registry;
     }
@@ -38,6 +44,9 @@ public class AdminMetricsController {
         data.put("reply", window("qqai.reply.send", "qqai.reply.send.total"));
         data.put("tts", window("qqai.tts.synthesize", "qqai.tts.synthesize.total"));
         data.put("ttsQueue", window("qqai.tts.queue", "qqai.tts.queue.total"));
+        if (creditRiskService != null) {
+            data.put("creditRisk", creditRiskService.processMetrics());
+        }
         data.put("uptimeSeconds", uptimeSeconds());
         return ResponseEntity.ok(Map.of("status", "ok", "data", data));
     }

@@ -2,6 +2,12 @@
 # AI 积分预授权：聊天按预估费用乘安全倍数冻结（不超过可用余额）；分析按确定报价整额冻结。
 # 实际结算成功才扣费，模型/处理失败立即释放；租期需长于模型调用超时，过期遗留由定时回收兜底。
 credits:
+  # 成本熔断：只拦截新的付费调用；限额单位与积分流水一致，<=0 关闭对应阈值，enabled=false 只记账不拦截。
+  # 已放行的并发/长模型请求仍可能在熔断前落账，后台风险摘要会同时展示在途冻结与吸收额。
+  risk:
+    enabled: ${CREDITS_RISK_GUARD_ENABLED:true}
+    daily-absorbed-limit: ${CREDITS_RISK_DAILY_ABSORBED_LIMIT:1000}
+    user-daily-absorbed-limit: ${CREDITS_RISK_USER_DAILY_ABSORBED_LIMIT:200}
   reservation:
     chat-multiplier: ${CREDITS_RESERVATION_CHAT_MULTIPLIER:4.0}
     ttl-minutes: ${CREDITS_RESERVATION_TTL_MINUTES:15}

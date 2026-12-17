@@ -527,8 +527,12 @@ public class AstrBotController {
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.set("Accept", "application/json");
 
-            // 模型/人格/会话/SSE 统一走 ChatProvider；分析会话标题由适配器写入 AstrBot
-            if (creditReservationUserId != null) {
+            // 模型/人格/会话/SSE 统一走 ChatProvider；分析会话标题由适配器写入 AstrBot。
+            // BYOK 与网页聊天同一口径：命中用户自己填写的提供商完整 Key 时不冻结、不扣平台积分；
+            // 未指定模型（default/空）归属不明，仍按平台计费，避免把配置档案主模型误判为自带 Key。
+            String requestedModel = request.get("model") instanceof String m ? m : null;
+            boolean creditByok = byokService.isByok(creditReservationUserId, requestedModel);
+            if (creditReservationUserId != null && !creditByok) {
                 CreditReservation hold = creditService.reserveForAnalyze(
                         creditReservationUserId, messages != null ? messages.size() : 0,
                         analysisType, groupId, securityHelper.isAdmin());
@@ -537,7 +541,7 @@ public class AstrBotController {
             String analysis = chatProvider.chat(
                     new com.qqai.capability.chat.ChatRequest(
                             securityHelper.getCurrentUserId(), null, prompt,
-                            rendered.getAllImageUrls(), (String) request.get("model"),
+                            rendered.getAllImageUrls(), requestedModel,
                             null, null, "analyzer",
                             analysisConversationTitle(analysisType, resolvedGroupId),
                             com.qqai.capability.chat.ChatPurpose.ANALYSIS)).text();
@@ -564,14 +568,19 @@ public class AstrBotController {
             Integer analyzeCostDeducted = null;
             Integer analyzeBalanceAfter = null;
             if (creditReservationUserId != null) {
-                if (creditReservationId == null) {
-                    throw new IllegalStateException("缺少分析积分预授权，拒绝交付结果");
+                if (creditByok) {
+                    analyzeCostDeducted = 0;
+                    analyzeBalanceAfter = creditService.ensureAccount(creditReservationUserId).getBalance();
+                } else {
+                    if (creditReservationId == null) {
+                        throw new IllegalStateException("缺少分析积分预授权，拒绝交付结果");
+                    }
+                    CreditService.CreditCostResult analyzeResult = creditService.settleAnalyzeReservation(
+                            creditReservationId, creditReservationUserId);
+                    creditSettled = true;
+                    analyzeCostDeducted = analyzeResult.getCost();
+                    analyzeBalanceAfter = analyzeResult.getBalanceAfter();
                 }
-                CreditService.CreditCostResult analyzeResult = creditService.settleAnalyzeReservation(
-                        creditReservationId, creditReservationUserId);
-                creditSettled = true;
-                analyzeCostDeducted = analyzeResult.getCost();
-                analyzeBalanceAfter = analyzeResult.getBalanceAfter();
             }
 
             // 返回分析结果
@@ -584,6 +593,7 @@ public class AstrBotController {
             if (analyzeBalanceAfter != null) {
                 result.put("balance", analyzeBalanceAfter);
             }
+            result.put("billing", creditByok ? "byok" : "platform");
 
             return ResponseEntity.ok()
                 .header("Content-Type", "application/json; charset=UTF-8")
@@ -753,8 +763,11 @@ public class AstrBotController {
             String userApiKey = getCurrentUserAstrbotApiKey();
             String token = (userApiKey != null && !userApiKey.isEmpty()) ? userApiKey : astrBotToken;
 
-            // 模型/人格/一次性会话/SSE 统一走 ChatProvider
-            if (creditReservationUserId != null) {
+            // 模型/人格/一次性会话/SSE 统一走 ChatProvider。
+            // 与聊天/普通分析一致的 BYOK 归属：只有明确选出用户自己提供商且保存完整 Key 时免费。
+            String requestedModel = request.get("model") instanceof String m ? m : null;
+            boolean creditByok = byokService.isByok(creditReservationUserId, requestedModel);
+            if (creditReservationUserId != null && !creditByok) {
                 CreditReservation hold = creditService.reserveForAnalyze(
                         creditReservationUserId, messageIds.size(), analysisType,
                         groupId != null ? groupId : "", securityHelper.isAdmin());
@@ -763,7 +776,7 @@ public class AstrBotController {
             String analysis = chatProvider.chat(
                     new com.qqai.capability.chat.ChatRequest(
                             securityHelper.getCurrentUserId(), null, prompt,
-                            rendered.getAllImageUrls(), (String) request.get("model"),
+                            rendered.getAllImageUrls(), requestedModel,
                             null, null, "analyzer",
                             analysisConversationTitle(analysisType, groupId),
                             com.qqai.capability.chat.ChatPurpose.ANALYSIS)).text();
@@ -787,14 +800,19 @@ public class AstrBotController {
             Integer costDeducted = null;
             Integer balanceAfter = null;
             if (creditReservationUserId != null) {
-                if (creditReservationId == null) {
-                    throw new IllegalStateException("缺少分析积分预授权，拒绝交付结果");
+                if (creditByok) {
+                    costDeducted = 0;
+                    balanceAfter = creditService.ensureAccount(creditReservationUserId).getBalance();
+                } else {
+                    if (creditReservationId == null) {
+                        throw new IllegalStateException("缺少分析积分预授权，拒绝交付结果");
+                    }
+                    CreditService.CreditCostResult analyzeResult = creditService.settleAnalyzeReservation(
+                            creditReservationId, creditReservationUserId);
+                    creditSettled = true;
+                    costDeducted = analyzeResult.getCost();
+                    balanceAfter = analyzeResult.getBalanceAfter();
                 }
-                CreditService.CreditCostResult analyzeResult = creditService.settleAnalyzeReservation(
-                        creditReservationId, creditReservationUserId);
-                creditSettled = true;
-                costDeducted = analyzeResult.getCost();
-                balanceAfter = analyzeResult.getBalanceAfter();
             }
 
             // 8. 返回结果（同时按 groupType 推荐分析类型，便于前端展示默认推荐）
@@ -816,6 +834,7 @@ public class AstrBotController {
             if (groupInfo.get("groupName") != null) result.put("groupName", String.valueOf(groupInfo.get("groupName")));
             if (costDeducted != null) result.put("cost", costDeducted);
             if (balanceAfter != null) result.put("balance", balanceAfter);
+            result.put("billing", creditByok ? "byok" : "platform");
 
             // 9. 保存消息到会话（如果前端传了 conversationId）
             String conversationId = (String) request.get("conversationId");
@@ -1303,8 +1322,14 @@ public class AstrBotController {
 
         } catch (com.qqai.exception.BizException biz) {
             releaseCreditReservation(creditReservationId, creditReservationUserId, creditSettled, "聊天请求失败");
-            return ResponseEntity.status(biz.getCode()).body(Map.of(
-                    "status", "error", "message", biz.getMessage()));
+            ObjectNode error = objectMapper.createObjectNode();
+            error.put("status", "error");
+            error.put("message", biz.getMessage() != null ? biz.getMessage() : "请求失败");
+            if (biz.getErrorCode() != null) error.put("errorCode", biz.getErrorCode());
+            if (biz.getDetails() != null) error.set("details", objectMapper.valueToTree(biz.getDetails()));
+            return ResponseEntity.status(biz.getCode())
+                    .header("Content-Type", "application/json; charset=UTF-8")
+                    .body(error);
         } catch (Exception e) {
             releaseCreditReservation(creditReservationId, creditReservationUserId, creditSettled, "聊天请求异常");
             log.error("发送消息到 AstrBot 失败: {}", e.getMessage(), e);

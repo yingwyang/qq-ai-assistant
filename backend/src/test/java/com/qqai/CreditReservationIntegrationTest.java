@@ -4,14 +4,17 @@ import com.qqai.entity.CreditReservation;
 import com.qqai.entity.CreditTransaction;
 import com.qqai.entity.User;
 import com.qqai.entity.UserCredit;
+import com.qqai.config.CreditRiskProperties;
 import com.qqai.entity.enums.CreditReservationStatus;
 import com.qqai.entity.enums.CreditTransactionType;
 import com.qqai.exception.BizException;
+import com.qqai.exception.CreditErrorCode;
 import com.qqai.repository.CreditReservationRepository;
 import com.qqai.repository.CreditTransactionRepository;
 import com.qqai.repository.UserCreditRepository;
 import com.qqai.repository.UserRepository;
 import com.qqai.service.CreditRuleService;
+import com.qqai.service.CreditRiskService;
 import com.qqai.service.CreditService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -20,8 +23,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -41,6 +46,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class CreditReservationIntegrationTest {
 
     @Autowired private CreditService creditService;
+    @Autowired private CreditRiskService creditRiskService;
+    @Autowired private CreditRiskProperties creditRiskProperties;
     @Autowired private CreditRuleService creditRuleService;
     @Autowired private UserRepository userRepository;
     @Autowired private UserCreditRepository userCreditRepository;
@@ -94,6 +101,17 @@ class CreditReservationIntegrationTest {
 
     private List<CreditTransaction> typedTransactions(CreditTransactionType type) {
         return creditTransactionRepository.findAll().stream().filter(tx -> tx.getType() == type).toList();
+    }
+
+    private Long createUser(String username) {
+        User user = new User();
+        user.setUsername(username);
+        user.setPassword("x");
+        user.setRole("USER");
+        user.setActive(true);
+        user.setTokenVersion(0);
+        user.setCreatedAt(LocalDateTime.now());
+        return userRepository.save(user).getId();
     }
 
     @Test
@@ -246,6 +264,7 @@ class CreditReservationIntegrationTest {
     @Test
     @DisplayName("超额保护：实际费用大于余额时只扣可用额，绝不扣成负数或产生欠款")
     void actualCostAboveBalanceIsCappedAtCollectableAmount() {
+        Map<String, Object> metricBefore = creditRiskService.processMetrics();
         UserCredit account = account();
         int originalBalance = account.getBalance();
         account.setBalance(1);
@@ -270,12 +289,90 @@ class CreditReservationIntegrationTest {
         assertTrue(settled.getResultRemark().contains("/WAIVED:"), "账面明确标注平台吸收的超额");
         assertEquals(1, typedTransactions(CreditTransactionType.AI_CHAT).get(0).getAmount());
 
+        long absorbed = settled.getActualCost() - settled.getChargedAmount();
+        Map<String, Object> summary = creditRiskService.summary(userId);
+        assertEquals(absorbed, ((Number) summary.get("absorbedToday")).longValue());
+        assertEquals(1L, ((Number) summary.get("absorbedEventsToday")).longValue());
+        assertEquals(0L, ((Number) summary.get("sponsoredToday")).longValue(), "坏账不能混入计划内赠送");
+        assertEquals(settled.getActualCost().longValue(), ((Number) summary.get("billableCostToday")).longValue());
+        assertFalse((Boolean) summary.get("globalOpen"), "夹具只越个人限额，不应误报全站熔断");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> userRisk = (Map<String, Object>) summary.get("user");
+        assertEquals(absorbed, ((Number) userRisk.get("absorbedToday")).longValue());
+        assertEquals(Boolean.TRUE, userRisk.get("userOpen"));
+        assertEquals(Boolean.TRUE, userRisk.get("effectiveOpen"));
+        Map<String, Object> incidents = creditRiskService.incidents(userId, LocalDate.now(), LocalDate.now(), 0, 20);
+        assertEquals(1L, ((Number) incidents.get("totalElements")).longValue());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> incident = ((List<Map<String, Object>>) incidents.get("content")).get(0);
+        assertEquals(hold.getId(), ((Number) incident.get("reservationId")).longValue());
+        assertEquals(absorbed, ((Number) incident.get("absorbedAmount")).longValue());
+        assertEquals(settled.getActualCost().longValue(), ((Number) incident.get("actualCost")).longValue());
+        assertEquals(1, ((Number) incident.get("chargedAmount")).longValue());
+        assertEquals("chat", incident.get("service"));
+        Map<String, Object> metricAfter = creditRiskService.processMetrics();
+        assertEquals(1.0, ((Number) metricAfter.get("absorbedEvents")).doubleValue()
+                - ((Number) metricBefore.get("absorbedEvents")).doubleValue(), 0.0001);
+        assertEquals((double) absorbed, ((Number) metricAfter.get("absorbedCredits")).doubleValue()
+                - ((Number) metricBefore.get("absorbedCredits")).doubleValue(), 0.0001);
+
         creditService.grantPoints(userId, originalBalance, CreditTransactionType.ADMIN_GRANT, "测试恢复", null, null);
-        assertDoesNotThrow(() -> {
+        boolean originalEnabled = creditRiskProperties.isEnabled();
+        try {
+            BizException blocked = assertThrows(BizException.class, () -> creditService.reserveForChat(
+                    userId, "reservation-test-model", 0, 0, "conv-after-breaker", false));
+            assertEquals(429, blocked.getCode());
+            assertEquals(CreditErrorCode.AI_COST_GUARD_OPEN, blocked.getErrorCode());
+            @SuppressWarnings("unchecked")
+            Map<String, Object> details = (Map<String, Object>) blocked.getDetails();
+            assertEquals("USER", details.get("scope"));
+            assertEquals(0, account().getFrozenBalance(), "熔断在增加冻结前拒绝");
+
+            creditRiskProperties.setEnabled(false);
             CreditReservation next = creditService.reserveForChat(
-                    userId, "reservation-test-model", 0, 0, "conv-after", false);
+                    userId, "reservation-test-model", 0, 0, "conv-after-breaker", false);
             creditService.releaseReservation(next.getId(), userId, "测试结束");
-        });
+        } finally {
+            creditRiskProperties.setEnabled(originalEnabled);
+        }
+    }
+
+    @Test
+    @DisplayName("全站熔断：任一用户坏账触线后拦截其他用户的付费调用，管理员免费仍可通行")
+    void globalRiskGuardBlocksNewPaidCallsAcrossUsers() {
+        boolean oldEnabled = creditRiskProperties.isEnabled();
+        long oldDaily = creditRiskProperties.getDailyAbsorbedLimit();
+        long oldUser = creditRiskProperties.getUserDailyAbsorbedLimit();
+        try {
+            creditRiskProperties.setEnabled(true);
+            creditRiskProperties.setDailyAbsorbedLimit(100);
+            creditRiskProperties.setUserDailyAbsorbedLimit(0);
+            UserCredit account = account();
+            account.setBalance(1);
+            userCreditRepository.saveAndFlush(account);
+            CreditReservation hold = creditService.reserveForChat(
+                    userId, "risk-global-model", 0, 0, "conv-global-loss", false);
+            CreditService.CreditCostResult settled = creditService.settleChatReservation(
+                    hold.getId(), userId, 100000, 100000);
+            assertTrue(settled.getCost() < 100, "夹具只收 1 分，其余形成吸收坏账");
+            assertTrue(creditRiskService.summary(userId).get("globalOpen").equals(true));
+
+            Long peerId = createUser("risk-global-peer");
+            creditService.ensureAccount(peerId);
+            BizException blocked = assertThrows(BizException.class, () -> creditService.reserveForChat(
+                    peerId, "risk-global-model", 0, 0, "conv-peer", false));
+            assertEquals(429, blocked.getCode());
+            assertEquals("GLOBAL", ((Map<?, ?>) blocked.getDetails()).get("scope"));
+
+            CreditReservation adminFree = creditService.reserveForChat(
+                    peerId, "risk-global-model", 0, 0, "conv-peer-free", true);
+            assertEquals(0, adminFree.getReservedAmount(), "赠送规则不在坏账熔断范围");
+            creditService.releaseReservation(adminFree.getId(), peerId, "测试释放");
+        } finally {
+            creditRiskProperties.setEnabled(oldEnabled);
+            creditRiskProperties.setDailyAbsorbedLimit(oldDaily);
+            creditRiskProperties.setUserDailyAbsorbedLimit(oldUser);
+        }
     }
 
     @Test
@@ -407,6 +504,14 @@ class CreditReservationIntegrationTest {
         CreditService.CreditCostResult adminReplay = creditService.settleChatReservation(adminHold.getId(), userId, 1, 1);
         assertEquals(0, adminReplay.getCost());
         assertEquals(1, typedTransactions(CreditTransactionType.AI_CHAT).stream().filter(tx -> tx.getAmount() == 0).count());
+        CreditReservation adminSettledRow = creditReservationRepository.findById(adminHold.getId()).orElseThrow();
+        assertTrue(adminSettledRow.getActualCost() > 0, "管理员免费仍有计费口径影子成本");
+        assertEquals(0, adminSettledRow.getChargedAmount());
+        Map<String, Object> freeRisk = creditRiskService.summary(userId);
+        assertEquals(adminSettledRow.getActualCost().longValue(), ((Number) freeRisk.get("sponsoredToday")).longValue());
+        assertEquals(0L, ((Number) freeRisk.get("absorbedToday")).longValue(), "主动赠送不是超额坏账");
+        assertEquals(0L, ((Number) creditRiskService.incidents(userId, null, null, 0, 20)
+                .get("totalElements")).longValue());
 
         CreditReservation stale = creditService.reserveForChat(
                 userId, "reservation-test-model", 0, 0, "conv-stale", false);

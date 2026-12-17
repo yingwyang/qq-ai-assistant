@@ -89,6 +89,9 @@ public class CreditService {
     private CreditRuleService creditRuleService;
 
     @Autowired
+    private CreditRiskService creditRiskService;
+
+    @Autowired
     private EntityManager entityManager;
 
     /** 聊天预授权 = 预估本次费用 × 安全倍数；实际结算不超过冻结额时可全额入账，超出且可用余额不足部分平台吸收。 */
@@ -452,6 +455,8 @@ public class CreditService {
         String baseRemark = truncate(modelLabel
                 + (images > 0 ? "/img:" + images : "")
                 + (context > 0 && calculateContextCost(rule, context) > 0 ? "/ctx:" + context : ""), 480);
+        int estimated = computeChatPaidCost(rule, account, userId, modelLabel,
+                null, null, images, context);
 
         CreditReservation reservation = new CreditReservation();
         reservation.setRequestKey("chat:" + UUID.randomUUID());
@@ -464,6 +469,7 @@ public class CreditService {
         reservation.setRelatedId(truncate(conversationId, 100));
         reservation.setExpiresAt(LocalDateTime.now().plusMinutes(Math.max(1L, reservationTtlMinutes)));
         reservation.setReservedAmount(0);
+        reservation.setQuotedCost(estimated);
         reservation.setResultRemark(baseRemark);
 
         if (isAdmin && Boolean.TRUE.equals(rule.getAdminFree())) {
@@ -489,8 +495,7 @@ public class CreditService {
                                     + (frozenOf(account) > 0 ? "，冻结中: " + frozenOf(account) : "")
                                     + "，可用: " + available + "，请先充值或升级订阅后再发起对话");
                 }
-                int estimated = computeChatPaidCost(rule, account, userId, modelLabel,
-                        null, null, images, context);
+                creditRiskService.assertPaidCallAllowed(userId);
                 long desired = reservationHoldTarget(estimated);
                 int reserved = (int) Math.min((long) available, desired);
                 reservation.setKind(CreditReservationKind.PAID);
@@ -525,15 +530,15 @@ public class CreditService {
         }
         UserCredit account = userCreditRepository.findByUserIdWithLock(userId)
                 .orElseThrow(() -> new BizException("积分账户不存在"));
-        if (reservation.getKind() != CreditReservationKind.PAID) {
-            return settleFreeReservation(reservation, account);
-        }
-
         CreditRule rule = creditRuleService.getRule();
         int actualCost = computeChatPaidCost(rule, account, userId, reservation.getModel(),
                 promptTokens, completionTokens,
                 reservation.getImageCount() != null ? reservation.getImageCount() : 0,
                 reservation.getContextMsgCount() != null ? reservation.getContextMsgCount() : 0);
+        if (reservation.getKind() != CreditReservationKind.PAID) {
+            return settleFreeReservation(reservation, account, actualCost);
+        }
+
         int reserved = reservation.getReservedAmount() != null ? reservation.getReservedAmount() : 0;
         int frozen = frozenOf(account);
         if (reserved < 1 || frozen < reserved || account.getBalance() < frozen) {
@@ -553,7 +558,7 @@ public class CreditService {
                 ? reservation.getResultRemark() : "AI_CHAT", 430);
         if (charged < actualCost) {
             remark = truncate(remark + "/WAIVED:" + (actualCost - charged) + "/ACTUAL:" + actualCost, 500);
-            log.warn("聊天实际费用超过可收金额，超出部分平台吸收: reservationId={} userId={} actual={} charged={}",
+            log.debug("聊天实际费用超过可收金额，待提交后记入风控: reservationId={} userId={} actual={} charged={}",
                     reservationId, userId, actualCost, charged);
         }
         CreditTransaction tx = new CreditTransaction();
@@ -573,6 +578,7 @@ public class CreditService {
         reservation.setResultRemark(remark);
         reservation.setSettledAt(LocalDateTime.now());
         creditReservationRepository.save(reservation);
+        creditRiskService.recordSettledAfterCommit(reservation);
         return new CreditCostResult(charged, newBalance, false, false, remark);
     }
 
@@ -590,6 +596,7 @@ public class CreditService {
         int count = Math.max(0, messageCount);
         String typeLabel = truncate(analysisType != null ? analysisType : "default", 80);
         String baseRemark = truncate("analyze:" + typeLabel + "/msgs:" + count, 480);
+        int quotedCost = computeAnalyzeCost(rule, account, userId, count, analysisType);
 
         CreditReservation reservation = new CreditReservation();
         reservation.setRequestKey("analyze:" + UUID.randomUUID());
@@ -599,6 +606,7 @@ public class CreditService {
         reservation.setRelatedId(truncate(groupId, 100));
         reservation.setExpiresAt(LocalDateTime.now().plusMinutes(Math.max(1L, reservationTtlMinutes)));
         reservation.setReservedAmount(0);
+        reservation.setQuotedCost(quotedCost);
         reservation.setResultRemark(baseRemark);
 
         if (isAdmin && Boolean.TRUE.equals(rule.getAdminFree())) {
@@ -611,20 +619,20 @@ public class CreditService {
             if (Boolean.TRUE.equals(account.getConsumptionBanned())) {
                 throw new BizException("账户已被禁止消费");
             }
-            int cost = computeAnalyzeCost(rule, account, userId, count, analysisType);
             int available = availableOf(account);
-            if (available < cost) {
+            if (available < quotedCost) {
                 throw new BizException(400, CreditErrorCode.INSUFFICIENT_CREDITS,
                         "积分不足，当前余额: " + account.getBalance()
                                 + (frozenOf(account) > 0 ? "，冻结中: " + frozenOf(account) : "")
-                                + "，可用: " + available + "，需要: " + cost);
+                                + "，可用: " + available + "，需要: " + quotedCost);
             }
+            creditRiskService.assertPaidCallAllowed(userId);
             reservation.setKind(CreditReservationKind.PAID);
-            reservation.setReservedAmount(cost);
+            reservation.setReservedAmount(quotedCost);
             int frozen = frozenOf(account);
-            account.setFrozenBalance(frozen + cost);
+            account.setFrozenBalance(frozen + quotedCost);
             userCreditRepository.save(account);
-            log.debug("分析预授权: userId={} groupId={} 费用={} 可用={}", userId, groupId, cost, available - cost);
+            log.debug("分析预授权: userId={} groupId={} 费用={} 可用={}", userId, groupId, quotedCost, available - quotedCost);
         }
         return creditReservationRepository.save(reservation);
     }
@@ -645,7 +653,8 @@ public class CreditService {
         UserCredit account = userCreditRepository.findByUserIdWithLock(userId)
                 .orElseThrow(() -> new BizException("积分账户不存在"));
         if (reservation.getKind() != CreditReservationKind.PAID) {
-            return settleFreeReservation(reservation, account);
+            int shadowCost = reservation.getQuotedCost() != null ? Math.max(0, reservation.getQuotedCost()) : 0;
+            return settleFreeReservation(reservation, account, shadowCost);
         }
 
         int reserved = reservation.getReservedAmount() != null ? reservation.getReservedAmount() : 0;
@@ -675,6 +684,7 @@ public class CreditService {
         reservation.setBalanceAfter(newBalance);
         reservation.setSettledAt(LocalDateTime.now());
         creditReservationRepository.save(reservation);
+        creditRiskService.recordSettledAfterCommit(reservation);
         return new CreditCostResult(reserved, newBalance, false, false, reservation.getResultRemark());
     }
 
@@ -748,18 +758,19 @@ public class CreditService {
         return reservation;
     }
 
-    private CreditCostResult settleFreeReservation(CreditReservation reservation, UserCredit account) {
+    private CreditCostResult settleFreeReservation(CreditReservation reservation, UserCredit account, int shadowCost) {
         int balance = account.getBalance();
         CreditReservationKind kind = reservation.getKind();
         String remark = reservation.getResultRemark() != null ? reservation.getResultRemark() : kind.name();
         reservation.setStatus(CreditReservationStatus.SETTLED);
-        reservation.setActualCost(0);
+        reservation.setActualCost(Math.max(0, shadowCost));
         reservation.setChargedAmount(0);
         reservation.setBalanceAfter(balance);
         reservation.setSettledAt(LocalDateTime.now());
         creditReservationRepository.save(reservation);
         writeZeroAmountTx(reservation.getUserId(), reservation.getTransactionType(),
                 remark, reservation.getRelatedId(), balance);
+        creditRiskService.recordSettledAfterCommit(reservation);
         boolean adminFree = kind == CreditReservationKind.ADMIN_FREE;
         return new CreditCostResult(0, balance, adminFree, !adminFree, remark);
     }

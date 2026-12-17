@@ -17,7 +17,9 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "credit_reservation", indexes = {
     @Index(name = "idx_credit_reservation_user_status", columnList = "userId,status"),
-    @Index(name = "idx_credit_reservation_status_expires", columnList = "status,expiresAt")
+    @Index(name = "idx_credit_reservation_status_expires", columnList = "status,expiresAt"),
+    @Index(name = "idx_credit_reservation_status_settled", columnList = "status,settledAt"),
+    @Index(name = "idx_credit_reservation_user_status_settled", columnList = "userId,status,settledAt")
 })
 public class CreditReservation {
 
@@ -45,6 +47,9 @@ public class CreditReservation {
 
     @Column(nullable = false)
     private Integer reservedAmount = 0;
+
+    /** 发起前按规则算出的报价（免费请求不冻结余额，但保留影子成本用于平台成本归因）。 */
+    private Integer quotedCost;
 
     private Integer actualCost;
 
@@ -106,6 +111,8 @@ public class CreditReservation {
     public void setKind(CreditReservationKind kind) { this.kind = kind; }
     public Integer getReservedAmount() { return reservedAmount; }
     public void setReservedAmount(Integer reservedAmount) { this.reservedAmount = reservedAmount; }
+    public Integer getQuotedCost() { return quotedCost; }
+    public void setQuotedCost(Integer quotedCost) { this.quotedCost = quotedCost; }
     public Integer getActualCost() { return actualCost; }
     public void setActualCost(Integer actualCost) { this.actualCost = actualCost; }
     public Integer getChargedAmount() { return chargedAmount; }

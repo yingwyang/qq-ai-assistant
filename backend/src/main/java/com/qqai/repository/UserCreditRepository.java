@@ -20,4 +20,7 @@ public interface UserCreditRepository extends JpaRepository<UserCredit, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT uc FROM UserCredit uc WHERE uc.userId = :userId")
     Optional<UserCredit> findByUserIdWithLock(@Param("userId") Long userId);
+
+    @Query("SELECT COALESCE(SUM(uc.frozenBalance), 0) FROM UserCredit uc")
+    Long sumFrozenBalances();
 }

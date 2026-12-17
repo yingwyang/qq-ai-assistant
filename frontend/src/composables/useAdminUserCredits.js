@@ -269,8 +269,53 @@ export function useAdminUserCredits({ showSystemMsg } = {}) {
     }
   }
 
+  // ===== AI 成本风控（与用户列表同页，但独立加载/重试，不阻塞调账与筛选） =====
+  const riskSummary = ref(null);
+  const riskIncidents = ref([]);
+  const riskLoading = ref(false);
+  const riskError = ref('');
+  const riskPage = ref(0);
+  const riskSize = ref(10);
+  const riskTotalElements = ref(0);
+  const riskTotalPages = ref(0);
+  let riskRequestSeq = 0;
+
+  async function loadCreditRisk(page = riskPage.value) {
+    const seq = ++riskRequestSeq;
+    riskLoading.value = true;
+    riskError.value = '';
+    try {
+      const [summary, incidents] = await Promise.all([
+        adminCreditsApi.getCreditRiskSummary(),
+        adminCreditsApi.getCreditRiskIncidents({ page, size: riskSize.value }),
+      ]);
+      if (seq !== riskRequestSeq) return;
+      riskSummary.value = summary || null;
+      riskIncidents.value = Array.isArray(incidents?.content) ? incidents.content : [];
+      riskTotalElements.value = incidents?.totalElements ?? 0;
+      riskTotalPages.value = incidents?.totalPages ?? 0;
+      riskPage.value = incidents?.number ?? page;
+    } catch (error) {
+      if (seq !== riskRequestSeq) return;
+      riskError.value = error.message || '加载成本风控失败';
+      riskSummary.value = null;
+      riskIncidents.value = [];
+      riskTotalElements.value = 0;
+      riskTotalPages.value = 0;
+      if (showSystemMsg) showSystemMsg('加载成本风控失败: ' + riskError.value, 'error');
+    } finally {
+      if (seq === riskRequestSeq) riskLoading.value = false;
+    }
+  }
+
+  function goToRiskPage(page) {
+    if (riskLoading.value || page < 0 || page >= riskTotalPages.value) return;
+    loadCreditRisk(page);
+  }
+
   function cleanup() {
     if (ucSearchTimer) clearTimeout(ucSearchTimer);
+    riskRequestSeq++;
   }
 
   return {
@@ -283,6 +328,8 @@ export function useAdminUserCredits({ showSystemMsg } = {}) {
     adjustModal,
     loadUserCredits, onUcSearchInput, goToUcPage,
     openAdjustModal, closeAdjustModal, submitAdjust,
+    riskSummary, riskIncidents, riskLoading, riskError, riskPage, riskSize,
+    riskTotalElements, riskTotalPages, loadCreditRisk, goToRiskPage,
     cleanup,
   };
 }

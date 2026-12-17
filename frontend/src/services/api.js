@@ -1103,6 +1103,29 @@ export const adminCreditsApi = {
     const query = qs.toString();
     return request(`/credits/admin/cash/summary${query ? '?' + query : ''}`);
   },
+  /** GET /api/credits/admin/risk/summary?userId= → 今日平台吸收、赠送成本、在途冻结与熔断状态 */
+  getCreditRiskSummary: (userId) => {
+    const qs = new URLSearchParams();
+    if (userId !== undefined && userId !== null && userId !== '') qs.append('userId', userId);
+    const query = qs.toString();
+    return request(`/credits/admin/risk/summary${query ? '?' + query : ''}`);
+  },
+  /**
+   * GET /api/credits/admin/risk/incidents?from=&to=&userId=&page=&size=
+   * 已落账、实际成本高于实收积分的付费预授权事件（分批明细分页）。
+   */
+  getCreditRiskIncidents: (params = {}) => {
+    const qs = new URLSearchParams();
+    if (params.from) qs.append('from', params.from);
+    if (params.to) qs.append('to', params.to);
+    if (params.userId !== undefined && params.userId !== null && params.userId !== '') {
+      qs.append('userId', params.userId);
+    }
+    if (params.page !== undefined) qs.append('page', params.page);
+    if (params.size !== undefined) qs.append('size', params.size);
+    const query = qs.toString();
+    return request(`/credits/admin/risk/incidents${query ? '?' + query : ''}`);
+  },
   /**
    * POST /api/credits/admin/cash —— 手工记一笔现金收支（模拟）。
    * @param {{direction:'IN'|'OUT', amount:number|string, category?:string, remark?:string, userId?:number|string}} payload

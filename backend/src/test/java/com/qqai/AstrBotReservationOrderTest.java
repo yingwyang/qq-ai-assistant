@@ -11,6 +11,7 @@ import com.qqai.entity.CreditRule;
 import com.qqai.entity.Message;
 import com.qqai.entity.User;
 import com.qqai.entity.UserCredit;
+import com.qqai.entity.UserSettings;
 import com.qqai.entity.enums.CreditReservationKind;
 import com.qqai.entity.enums.CreditReservationStatus;
 import com.qqai.entity.enums.CreditTransactionType;
@@ -21,6 +22,7 @@ import com.qqai.repository.CreditTransactionRepository;
 import com.qqai.repository.MessageRepository;
 import com.qqai.repository.UserCreditRepository;
 import com.qqai.repository.UserRepository;
+import com.qqai.repository.UserSettingsRepository;
 import com.qqai.security.JwtAuthenticationFilter;
 import com.qqai.security.JwtUtil;
 import com.qqai.service.CreditRuleService;
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -69,6 +72,7 @@ class AstrBotReservationOrderTest {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private JwtUtil jwtUtil;
     @Autowired private UserRepository userRepository;
+    @Autowired private UserSettingsRepository userSettingsRepository;
     @Autowired private UserCreditRepository userCreditRepository;
     @Autowired private CreditTransactionRepository creditTransactionRepository;
     @Autowired private CreditReservationRepository creditReservationRepository;
@@ -92,6 +96,7 @@ class AstrBotReservationOrderTest {
         astrBotMessageRepository.deleteAll();
         astrBotConversationRepository.deleteAll();
         messageRepository.deleteAll();
+        userSettingsRepository.deleteAll();
         userCreditRepository.deleteAll();
         userRepository.deleteAll();
         user = saveUser("bill-order-user", "USER");
@@ -147,6 +152,15 @@ class AstrBotReservationOrderTest {
         m.setServerRecvMs(1L);
         m.setSendTime(LocalDateTime.now());
         return messageRepository.save(m);
+    }
+
+    private User grantOwnProvider(User row, String source, String modelId) {
+        UserSettings settings = new UserSettings();
+        settings.setUserId(String.valueOf(row.getId()));
+        settings.setProviders("[{\"name\":\"" + source + "\",\"apiKey\":\"sk-user-owned-complete\","
+                + "\"baseUrl\":\"https://provider.invalid/v1\"}]");
+        userSettingsRepository.save(settings);
+        return row;
     }
 
     private JsonNode json(MvcResult result) throws Exception {
@@ -321,5 +335,100 @@ class AstrBotReservationOrderTest {
         assertEquals(CreditReservationStatus.SETTLED, settled.getStatus());
         assertEquals(cost, settled.getChargedAmount());
         verify(chatProvider, times(1)).chat(any(ChatRequest.class));
+    }
+
+    @Test
+    @DisplayName("BYOK 一致性 /send：用户自己的完整 Key 且余额为 0 时仍可对话，零扣费零预授权")
+    void sendWithOwnProviderBypassesPlatformCredits() throws Exception {
+        grantOwnProvider(user, "opencodego", "opencodego/model-own");
+        UserCredit current = account();
+        current.setBalance(0);
+        userCreditRepository.saveAndFlush(current);
+        given(chatProvider.chat(any(ChatRequest.class))).willReturn(new ChatReply("自有 Key 回复", 200, 50, 250));
+
+        mockMvc.perform(post("/api/astrbot/send")
+                        .cookie(cookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "message", "用我自己的 Key", "model", "opencodego/model-own"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"))
+                .andExpect(jsonPath("$.data").value("自有 Key 回复"))
+                .andExpect(jsonPath("$.billing").value("byok"))
+                .andExpect(jsonPath("$.cost").value(0))
+                .andExpect(jsonPath("$.balance").value(0));
+
+        assertEquals(0, account().getFrozenBalance());
+        assertEquals(0, txCount(CreditTransactionType.AI_CHAT));
+        assertEquals(0, creditReservationRepository.count());
+        ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(chatProvider).chat(captor.capture());
+        assertEquals("opencodego/model-own", captor.getValue().model());
+    }
+
+    @Test
+    @DisplayName("BYOK 一致性 /analyze：明确选择本人提供商模型时按自带 Key 免费，不因平台余额不足受阻")
+    void analyzeWithOwnProviderBypassesPlatformCredits() throws Exception {
+        User admin = grantOwnProvider(saveUser("bill-byok-admin", "ADMIN"),
+                "opencodego", "opencodego/model-own");
+        cookie = cookieFor(admin);
+        UserCredit current = creditService.ensureAccount(admin.getId());
+        current.setBalance(0);
+        userCreditRepository.saveAndFlush(current);
+        Message message = saveGroupMessage();
+        given(chatProvider.chat(any(ChatRequest.class))).willReturn(new ChatReply("BYOK 群分析", 300, 80, 380));
+
+        mockMvc.perform(post("/api/astrbot/analyze")
+                        .cookie(cookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "groupId", message.getGroupId(), "messageCount", 1,
+                                "type", "summary", "model", "opencodego/model-own"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"))
+                .andExpect(jsonPath("$.analysis").value("BYOK 群分析"))
+                .andExpect(jsonPath("$.billing").value("byok"))
+                .andExpect(jsonPath("$.cost").value(0))
+                .andExpect(jsonPath("$.balance").value(0));
+
+        assertEquals(0, userCreditRepository.findByUserId(admin.getId()).orElseThrow().getFrozenBalance());
+        assertEquals(0, txCount(CreditTransactionType.AI_ANALYZE));
+        assertEquals(0, creditReservationRepository.count());
+        ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(chatProvider).chat(captor.capture());
+        assertEquals("opencodego/model-own", captor.getValue().model());
+    }
+
+    @Test
+    @DisplayName("BYOK 一致性 /analyze-selected：选中分析复用同一判定并返回 billing=byok，缺省模型仍平台计费")
+    void analyzeSelectedWithOwnProviderBypassesPlatformCredits() throws Exception {
+        User admin = grantOwnProvider(saveUser("bill-byok-select", "ADMIN"),
+                "opencodego", "opencodego/model-own");
+        cookie = cookieFor(admin);
+        UserCredit current = creditService.ensureAccount(admin.getId());
+        current.setBalance(0);
+        userCreditRepository.saveAndFlush(current);
+        Message message = saveGroupMessage();
+        given(chatProvider.chat(any(ChatRequest.class))).willReturn(new ChatReply("BYOK 选中分析", 300, 80, 380));
+
+        mockMvc.perform(post("/api/astrbot/analyze-selected")
+                        .cookie(cookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "groupId", message.getGroupId(), "messageIds", List.of(message.getId()),
+                                "analysisType", "summary", "model", "opencodego/model-own"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"))
+                .andExpect(jsonPath("$.analysis").value("BYOK 选中分析"))
+                .andExpect(jsonPath("$.billing").value("byok"))
+                .andExpect(jsonPath("$.cost").value(0))
+                .andExpect(jsonPath("$.balance").value(0));
+
+        assertEquals(0, userCreditRepository.findByUserId(admin.getId()).orElseThrow().getFrozenBalance());
+        assertEquals(0, txCount(CreditTransactionType.AI_ANALYZE));
+        assertEquals(0, creditReservationRepository.count());
+        ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(chatProvider).chat(captor.capture());
+        assertEquals("opencodego/model-own", captor.getValue().model());
     }
 }

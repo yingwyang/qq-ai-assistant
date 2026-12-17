@@ -4,6 +4,7 @@ QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot
 
 > **2026-12-16 状态快照**：后端全量测试 **695 项**（694 通过 + 1 项可选真实 Redis 集成测试默认跳过，0 失败/错误）；外观设置支持浅色 / 深色 / 跟随系统，以及 **暖砂（Claude 风，默认）/ 经典蓝** 两套界面风格（默认跟随设备、跨标签页同步；暖砂覆盖登录、主工作台、AstrBot、用户中心、积分订阅、管理后台与使用文档，令牌守卫校验 AA 对比度）；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；新增邮箱验证码找回密码（`/reset-password` + SMTP，Flyway V4）；计划任务统一无窗口启动（修复每 10 分钟闪 cmd 窗口）；媒体下载修复测试监听器抢占共享 RabbitMQ 导致永久“下载中”（测试隔离 + 4 并发×prefetch 2 + 超时补偿自愈，已清理 883 条遗留）；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；组件控制统一托管 5 个组件（NapCat、SnowLuma、AstrBot、GPT-SoVITS、RAG Embedding sidecar），支持独立启停/重启、自动启动开关与知识库卡片按 sidecar 实际运行态提示混合召回或关键词兜底；管理后台 17 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力按渠道位降级——本轮补齐 **官方群出站图片/文件**（`files` 上传 + `msg_type=7`，单文件 ≤5MB，超限/频控/被动窗口可读提示；NapCat/SnowLuma 仍为 20MB）和 **官方被动回复 60 分钟窗口、主动消息本地频控（Bot 30/分、单群 20/分、单群 1000/日，配置可调；失败不会盲发）**；官方 TTS 在合成/上传前预检窗口与主动配额，超大文件优先提示渠道 5MB 上限；`ChatInterface.vue` 已拆为 5 个职责 composables（消息/日报/搜索/输入附件/选择分析）并加拆分守卫。渠道差异与证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)；官方真实群联调仍需线上凭据与 IP 白名单，本轮以单测、HTTP mock 与只读浏览器夹具验收。
 > **当前状态（2026-12-17）**：内容与文档批次 C0–C4 完成。26 篇站内文档逐篇复核并更新，覆盖 17 个管理页面、5 个组件、3 个渠道、邀请码注册门禁、邮箱找回密码、人工确认收款、失败计费口径、本地 RAG 与官方渠道边界；`doc/README.md` 归档为历史总览，`doc/user-manual.md` 对齐现行流程。`check-docs-drift.mjs` 纳入 `npm run guard` 并检查旧口径、frontmatter 与 85 个站内链接；`DocView` 修复长表格和长行内代码在窄屏的横向溢出。前端 `guard`、`build`、`budget` 通过（入口 56.54KB / 60KB）；Edge Playwright 实测 `/docs` 26 篇全部打开、85 个链接可解析、搜索与深色切换正常、390px 无页面横向溢出。同日完成 V5 计费预授权：后端全量 `mvn test` 实际运行 136 个测试类、707 项（706 通过 + 1 跳过，0 失败/错误），其中新增 11 项预授权并发/账本测试和 5 项三接口真实控制器顺序测试。
+> **成本风控第二阶段（2026-12-17，V6）**：网页聊天、群聊分析、选中消息分析统一复用 BYOK 判定（仅明确匹配本人提供商与完整 Key 时 `cost=0,billing=byok`；`default`/空模型、掩码 Key 仍平台计费）。付费预授权实际费用高于实收时，差额记入 `/WAIVED` 与风险事件；管理员免费、配额、每日封顶保留计费口径影子成本但归计划内赠送。新增 `CreditRiskService` 日吸收额熔断（全站默认 1000 / 单用户默认 200，环境变量配置，仅拦新付费调用，次日重置）与 `qqai.credit.*` 指标；后台「用户积分」AI 成本风控卡展示吸收/限额、赠送成本、计费口径总成本、在途冻结和分页事件，并可跳该用户资金流水；管理员只读 API `/api/credits/admin/risk/summary` 与 `/incidents`。后端全量实跑 **137 个测试类、713 项（712 通过 + 1 可选真实 Redis 跳过，0 失败/错误）**，定向新增熔断/赠送影子成本/事故查询/指标、三接口 BYOK 零扣费和 ADMIN/匿名/普通用户 API 权限测试；前端 guard、构建、预算通过。
 > 已知短板与演进建议见 [doc/LIMITATIONS.md](doc/LIMITATIONS.md)；答辩/技术细节阅读路径见 [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md)。
 
 ## 技术栈
@@ -17,7 +18,7 @@ QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot
 | Redis | Redis 7+（默认启用：限流 / JWT 黑名单 / msg_seq / WebSocket 广播；故障回退内存或 RabbitMQ） |
 | 对象存储 | MinIO |
 | 安全 | JWT（HttpOnly Cookie 承载） + Spring Security 权限矩阵 |
-| 可观测性 | Micrometer + Prometheus（`/actuator/prometheus`） · traceId 透传（`X-Trace-Id`） · 业务指标 `qqai.inbound` / `qqai.ai.chat` / `qqai.reply.send` / `qqai.tts.*` |
+| 可观测性 | Micrometer + Prometheus（`/actuator/prometheus`） · traceId 透传（`X-Trace-Id`） · 业务指标 `qqai.inbound` / `qqai.ai.chat` / `qqai.reply.send` / `qqai.tts.*` / `qqai.credit.*` |
 | AI 引擎 | AstrBot（对话/摘要） · GPT-SoVITS（语音合成） |
 | QQ 协议 | NapCat / SnowLuma（OneBot 11）· QQ 官方机器人（OpenAPI + WebSocket） |
 | 插件 | Groovy 脚本引擎 |
@@ -442,6 +443,7 @@ docker-compose up -d
 | 2026-12-17 | 文档 C3–C4：26 篇站内文档逐篇复核，重写入门、账号、AI、积分订阅、FAQ 与开发运维文档；新增 `check-docs-drift.mjs` 检查旧口径、frontmatter、26 篇映射与 85 个站内链接；`doc/README.md` 归档、`doc/user-manual.md` 与 README 索引对齐；后台备份目录文案改为 `data/backups/`，文档阅读器修复表格与长行内代码窄屏溢出；guard/build/budget 与 Edge Playwright 26 篇文档回归通过 |
 | 2026-12-17 | 用户体验与回归收口：图片预览修复图库 URL 归一化/非图片混入与索引错位；媒体管理单图预览按自己的分页粒度定位；实际用户菜单的 SnowLuma 状态实时刷新；登录/注册草稿不再落盘密码并清理旧敏感草稿；套餐读取失败不再回退过期本地价格，订单读取失败不再伪装空态；人工确认收款文案改为「申请购买 / 提交购买申请」并明确不会在线扣款；AI 会话列表/切换/新建失败保留现场并可重试，修复新对话把 DOM 点击事件当 title；后台导航改原生按钮支持键盘与焦点环，17 页纳入外壳/暗色检查并修复 IM 接入页暗色提示对比度。新增浏览器回归脚本；`guard/build/budget` 通过（入口 56.54KB），后台外壳 20/20、键盘 7/7、17 页暗色扫描通过；未改 Java。 |
 | 2026-12-17 | V5 计费与回复一致性：新增 `user_credit.frozen_balance` 与 `credit_reservation`（HOLDING → SETTLED / RELEASED）；`/send`、`/analyze`、`/analyze-selected` 改为模型调用前预授权冻结可用额，按实际用量/确定报价结算成功后才交付并保存真实回复/分析，模型或处理失败只解冻不产生消费流水、不留下可免费重读的助手回复。聊天按预估×4 尝试冻结（上限可用额），实际超出先补收剩余可用，仍不足才平台吸收并记 `/WAIVED`；分析按确定报价整额冻结。悲观行锁防并发超卖/重复结算，管理员调账、退款扣回和其它消费同样受冻结额约束；过期租期默认 15 分钟定时回收。全量后端 707 项（706 通过 + 1 跳过，0 失败/错误），新增 11 项账本/并发 + 5 项控制器顺序测试；前端 guard、build、budget 通过。 |
+| 2026-12-17 | 成本风控与 BYOK 第二阶段（V6）：`/send`、`/analyze`、`/analyze-selected` 共用本人提供商 + 完整 Key 判定，命中返回 `billing=byok,cost=0` 且无冻结；新增 V6 报价影子成本列与日汇总索引、`CreditRiskService` 全站/单用户日吸收额熔断（429 `AI_COST_GUARD_OPEN`，阈值环境变量，新付费调用才受限）、实际/实收/吸收分页审计与 `qqai.credit.*` 提交后指标；管理员免费/配额/封顶计入计划内赠送不混坏账。后台用户积分增加 AI 成本风控卡与流水跳转；管理员只读摘要/事件 API 完成权限回归。全量后端 713 项（712 通过 + 1 可选 Redis 跳过，0 失败/错误）、137 个测试类；前端 guard/build/budget 通过。 |
 
 ## 第三方组件与外部依赖
 

@@ -10,6 +10,8 @@ public final class CreditErrorCode {
     public static final String FORBIDDEN_ORDER = "FORBIDDEN_ORDER";
     public static final String PLAN_NOT_FOUND = "PLAN_NOT_FOUND";
     public static final String ADMIN_REQUIRED = "ADMIN_REQUIRED";
+    /** 今日平台吸收的 AI 超额费用达到配置阈值，新的付费 AI 调用暂时熔断。 */
+    public static final String AI_COST_GUARD_OPEN = "AI_COST_GUARD_OPEN";
 
     private CreditErrorCode() {}
 }
