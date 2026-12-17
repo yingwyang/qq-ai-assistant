@@ -564,9 +564,6 @@
             { 'message-system-bubble': message.isSystem }
           ]"
         >
-          <div class="message-avatar" v-if="!message.isSystem">
-            <img :src="message.isSelf ? userAvatar : botAvatar" alt="avatar" />
-          </div>
           <div class="message-content">
             <div class="message-header" v-if="!message.isSystem">
               <span class="message-sender">{{ displaySender(message) }}</span>
@@ -4471,13 +4468,6 @@ export default {
   border-bottom-right-radius: 4px;
   flex-direction: row-reverse;
   margin-left: auto;
-}
-
-.message-avatar img {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  object-fit: cover;
 }
 
 .message-content {
