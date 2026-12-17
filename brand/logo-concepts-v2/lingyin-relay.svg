@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">聚合 · Relay</title>
+  <desc id="desc">冰蓝圆角方标，四枚青蓝紫渐变圆角瓣片围绕中心，像检索信号汇聚成光。</desc>
+  <defs>
+    <linearGradient id="rl-bg" x1="60" y1="30" x2="452" y2="482" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".56" stop-color="#f2f6ff"/>
+      <stop offset="1" stop-color="#e2ebff"/>
+    </linearGradient>
+    <linearGradient id="rl-top" x1="170" y1="42" x2="338" y2="222" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#19e1c3"/>
+      <stop offset="1" stop-color="#22a7ee"/>
+    </linearGradient>
+    <linearGradient id="rl-right" x1="470" y1="170" x2="290" y2="338" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#466cff"/>
+      <stop offset="1" stop-color="#7057f5"/>
+    </linearGradient>
+    <linearGradient id="rl-bottom" x1="342" y1="470" x2="174" y2="290" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9256f7"/>
+      <stop offset=".52" stop-color="#d94ccf"/>
+      <stop offset="1" stop-color="#f056a0"/>
+    </linearGradient>
+    <linearGradient id="rl-left" x1="42" y1="342" x2="222" y2="174" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0acde2"/>
+      <stop offset="1" stop-color="#247cff"/>
+    </linearGradient>
+    <filter id="rl-shadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="17" stdDeviation="14" flood-color="#3456bd" flood-opacity=".2"/>
+    </filter>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="120" fill="url(#rl-bg)"/>
+  <rect x="38" y="38" width="436" height="436" rx="108" fill="none" stroke="#8da9ef" stroke-opacity=".25" stroke-width="2"/>
+  <g filter="url(#rl-shadow)">
+    <rect x="212" y="65" width="88" height="166" rx="44" transform="rotate(8 256 148)" fill="url(#rl-top)"/>
+    <rect x="281" y="212" width="166" height="88" rx="44" transform="rotate(8 364 256)" fill="url(#rl-right)"/>
+    <rect x="212" y="281" width="88" height="166" rx="44" transform="rotate(8 256 364)" fill="url(#rl-bottom)"/>
+    <rect x="65" y="212" width="166" height="88" rx="44" transform="rotate(8 148 256)" fill="url(#rl-left)"/>
+  </g>
+  <circle cx="256" cy="256" r="49" fill="#0f1a3d"/>
+  <circle cx="256" cy="256" r="20" fill="#f7fbff"/>
+  <path d="M256 224c-11 19-19 26-34 32 15 6 23 13 34 32 11-19 19-26 34-32-15-6-23-13-34-32Z" fill="#2c74f6"/>
+</svg>

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>铃音 · Sonic Blue 标识提案</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #eef3ff;
+      --card: rgba(255, 255, 255, .78);
+      --ink: #0c1430;
+      --ink-2: #34446f;
+      --muted: #6e7da6;
+      --line: rgba(28, 60, 142, .13);
+      --blue: #315dff;
+      --cyan: #0bbbd1;
+      --lime: #9ee64c;
+      --soft: rgba(49, 93, 255, .08);
+      --shadow: 0 24px 70px rgba(35, 74, 160, .12);
+      --grid: rgba(46, 92, 200, .055);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #080b19;
+        --card: rgba(15, 21, 44, .88);
+        --ink: #f1f5ff;
+        --ink-2: #b9c7ee;
+        --muted: #7f90bc;
+        --line: rgba(135, 164, 255, .15);
+        --blue: #7092ff;
+        --cyan: #39d9eb;
+        --lime: #c5f36d;
+        --soft: rgba(85, 127, 255, .12);
+        --shadow: 0 28px 80px rgba(0, 0, 0, .34);
+        --grid: rgba(104, 143, 255, .06);
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      color: var(--ink);
+      font-family: Bahnschrift, "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      background:
+        radial-gradient(circle at 91% 3%, rgba(42, 207, 224, .16), transparent 28rem),
+        radial-gradient(circle at 4% 96%, rgba(78, 92, 255, .16), transparent 31rem),
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+        var(--page);
+      background-size: auto, auto, 44px 44px, 44px 44px, auto;
+      -webkit-font-smoothing: antialiased;
+    }
+    main { width: min(1600px, 100%); margin: 0 auto; padding: 54px 66px 48px; }
+    header { display: flex; justify-content: space-between; align-items: flex-end; gap: 40px; margin-bottom: 37px; }
+    .kicker { display: flex; align-items: center; gap: 10px; margin-bottom: 11px; color: var(--blue); font-size: 12px; font-weight: 700; letter-spacing: .18em; }
+    .kicker::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--cyan); transform: rotate(45deg); }
+    h1 { display: flex; align-items: baseline; gap: 17px; margin: 0; font-size: 59px; line-height: .96; font-weight: 700; letter-spacing: -.045em; }
+    h1 span { color: var(--blue); font-size: 25px; font-weight: 500; letter-spacing: .055em; }
+    .sub { margin: 15px 0 0; color: var(--ink-2); font-size: 15px; letter-spacing: .04em; }
+    .statement { padding-left: 24px; border-left: 3px solid var(--cyan); text-align: left; }
+    .statement strong { display: block; margin-bottom: 7px; font-size: 22px; line-height: 1.35; font-weight: 600; letter-spacing: .01em; }
+    .statement small { color: var(--muted); font: 500 11px/1.5 "Cascadia Code", Consolas, monospace; letter-spacing: .06em; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+    .concept {
+      position: relative; overflow: hidden; padding: 27px 29px 25px;
+      border: 1px solid var(--line); border-radius: 25px; background: var(--card);
+      box-shadow: var(--shadow); backdrop-filter: blur(15px);
+    }
+    .concept::after {
+      content: ""; position: absolute; width: 260px; height: 260px; right: -110px; top: -130px;
+      border-radius: 50%; background: var(--soft); pointer-events: none;
+    }
+    .topline { display: flex; justify-content: space-between; align-items: center; }
+    .index { color: var(--blue); font: 700 11px/1 "Cascadia Code", Consolas, monospace; letter-spacing: .12em; }
+    .tag { padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 10px; letter-spacing: .11em; }
+    .art { display: flex; justify-content: center; padding: 27px 0 23px; }
+    .art img { width: 242px; height: 242px; }
+    .concept h2 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: .01em; }
+    .concept h2 em { margin-left: 7px; color: var(--blue); font: 600 11px/1 "Cascadia Code", Consolas, monospace; font-style: normal; letter-spacing: .09em; text-transform: uppercase; }
+    .concept p { min-height: 64px; margin: 10px 0 19px; color: var(--ink-2); font-size: 14px; line-height: 1.7; letter-spacing: .015em; }
+    .scalebar {
+      display: flex; align-items: flex-end; gap: 15px; padding: 15px 17px 14px;
+      border-radius: 16px; background: var(--soft);
+    }
+    .scalebar img { display: block; }
+    .scalebar .s64 { width: 64px; height: 64px; }
+    .scalebar .s40 { width: 40px; height: 40px; }
+    .scalebar .s24 { width: 24px; height: 24px; }
+    .scalebar .s16 { width: 16px; height: 16px; margin-bottom: 1px; }
+    .scalebar span { margin-left: auto; align-self: center; color: var(--muted); font: 500 10px/1.5 "Cascadia Code", Consolas, monospace; text-align: right; }
+    .swatches { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; color: var(--muted); font-size: 11px; letter-spacing: .04em; }
+    .dots { display: flex; gap: 6px; }
+    .dots i { width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
+    footer { display: flex; justify-content: space-between; align-items: center; gap: 30px; margin-top: 29px; color: var(--muted); font-size: 12px; letter-spacing: .035em; }
+    .palette-line { display: flex; gap: 16px; align-items: center; }
+    .palette-line b { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); font-weight: 500; }
+    .palette-line b::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dot); }
+    .mark { color: var(--ink-2); font: 500 11px/1 "Cascadia Code", Consolas, monospace; letter-spacing: .06em; }
+    @media (max-width: 1100px) {
+      main { padding: 38px 24px; }
+      header { align-items: flex-start; flex-direction: column; }
+      .grid { grid-template-columns: 1fr; }
+      .concept p { min-height: 0; }
+      footer { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <div class="kicker">LINGYIN / BRAND DIRECTION 02</div>
+        <h1>SONIC BLUE <span>铃音</span></h1>
+        <p class="sub">QQ 群聊检索增强助手 · 冷色几何标识探索</p>
+      </div>
+      <div class="statement">
+        <strong>让群聊的声音、检索的信号，<br>在同一个图形里汇聚、出发。</strong>
+        <small>SONIC CYAN · ULTRAMARINE · ACID LIME</small>
+      </div>
+    </header>
+
+    <section class="grid" aria-label="Sonic Blue 标识概念">
+      <article class="concept">
+        <div class="topline"><span class="index">01 / SIGNAL</span><span class="tag">APP ICON</span></div>
+        <div class="art"><img src="lingyin-sonic-bell.svg" alt="声铃：青绿到钴蓝渐变上的白色铃铛，内部镂空三根声纹柱"></div>
+        <h2>声铃 <em>Sonic Bell</em></h2>
+        <p>铃铛里藏着三根实时声纹，负空间直接透出底色。保留“铃”的名字记忆，却从暖砂静物转向数字声场。</p>
+        <div class="scalebar">
+          <img class="s64" src="lingyin-sonic-bell.svg" alt=""><img class="s40" src="lingyin-sonic-bell.svg" alt="">
+          <img class="s24" src="lingyin-sonic-bell.svg" alt=""><img class="s16" src="lingyin-sonic-bell.svg" alt="">
+          <span>64 / 40 / 24 / 16 px</span>
+        </div>
+        <div class="swatches"><span>清晰 · 声纹 · 应用图标</span><span class="dots"><i style="background:#21e0c2"></i><i style="background:#12a8df"></i><i style="background:#4058f5"></i></span></div>
+      </article>
+
+      <article class="concept">
+        <div class="topline"><span class="index">02 / SYNTHESIS</span><span class="tag">AI + RAG</span></div>
+        <div class="art"><img src="lingyin-relay.svg" alt="聚合：冰蓝底上青蓝紫四枚渐变瓣片围绕中心星点"></div>
+        <h2>聚合 <em>Relay</em></h2>
+        <p>青、蓝、紫四路信号向中心汇拢并形成一颗星。直接对应群聊检索：多源证据聚合，最终成为清晰回答。</p>
+        <div class="scalebar">
+          <img class="s64" src="lingyin-relay.svg" alt=""><img class="s40" src="lingyin-relay.svg" alt="">
+          <img class="s24" src="lingyin-relay.svg" alt=""><img class="s16" src="lingyin-relay.svg" alt="">
+          <span>64 / 40 / 24 / 16 px</span>
+        </div>
+        <div class="swatches"><span>多源 · 汇合 · 智能检索</span><span class="dots"><i style="background:#19e1c3"></i><i style="background:#466cff"></i><i style="background:#9256f7"></i></span></div>
+      </article>
+
+      <article class="concept">
+        <div class="topline"><span class="index">03 / DELIVERY</span><span class="tag">NIGHT MODE</span></div>
+        <div class="art"><img src="lingyin-paperwing.svg" alt="纸翼：午夜蓝底青蓝紫渐变折纸飞机与青柠色虚线轨迹"></div>
+        <h2>纸翼 <em>Paperwing</em></h2>
+        <p>折纸飞机朝右上飞行，青柠轨迹保留群聊的轻盈和即时感。最有独立品牌人格，适合启动页、加载与插画延展。</p>
+        <div class="scalebar">
+          <img class="s64" src="lingyin-paperwing.svg" alt=""><img class="s40" src="lingyin-paperwing.svg" alt="">
+          <img class="s24" src="lingyin-paperwing.svg" alt=""><img class="s16" src="lingyin-paperwing.svg" alt="">
+          <span>64 / 40 / 24 / 16 px</span>
+        </div>
+        <div class="swatches"><span>即时 · 方向 · 轻快技术感</span><span class="dots"><i style="background:#111b44"></i><i style="background:#3b8fff"></i><i style="background:#b9f76d"></i></span></div>
+      </article>
+    </section>
+
+    <footer>
+      <div class="palette-line">
+        <b style="--dot:#21e0c2">Pulse Cyan</b><b style="--dot:#315dff">Ultramarine</b><b style="--dot:#9256f7">Ion Violet</b><b style="--dot:#b9f76d">Acid Lime</b><b style="--dot:#0c1430">Midnight Ink</b>
+      </div>
+      <span class="mark">LINGYIN.OUT / IDENTITY STUDY / 2026</span>
+    </footer>
+  </main>
+</body>
+</html>

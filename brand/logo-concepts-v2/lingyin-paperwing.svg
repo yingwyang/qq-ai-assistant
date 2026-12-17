@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">纸翼 · Paperwing</title>
+  <desc id="desc">午夜蓝圆角方标，一枚青蓝紫折纸飞机朝右上飞行，留下青柠色轨迹。</desc>
+  <defs>
+    <linearGradient id="pw-bg" x1="72" y1="42" x2="442" y2="474" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#111b44"/>
+      <stop offset=".54" stop-color="#0c1230"/>
+      <stop offset="1" stop-color="#080b1b"/>
+    </linearGradient>
+    <radialGradient id="pw-glow" cx=".7" cy=".25" r=".72">
+      <stop offset="0" stop-color="#3d75ff" stop-opacity=".34"/>
+      <stop offset=".55" stop-color="#3d75ff" stop-opacity=".04"/>
+      <stop offset="1" stop-color="#3d75ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pw-wing-top" x1="75" y1="222" x2="429" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#35e6d0"/>
+      <stop offset=".5" stop-color="#38bfff"/>
+      <stop offset="1" stop-color="#5987ff"/>
+    </linearGradient>
+    <linearGradient id="pw-wing-bottom" x1="246" y1="258" x2="420" y2="408" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#477cff"/>
+      <stop offset=".55" stop-color="#7562f5"/>
+      <stop offset="1" stop-color="#a45cf2"/>
+    </linearGradient>
+    <linearGradient id="pw-fold" x1="252" y1="278" x2="316" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d4fb74"/>
+      <stop offset="1" stop-color="#41e6b7"/>
+    </linearGradient>
+    <filter id="pw-shadow" x="-25%" y="-25%" width="155%" height="165%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#000" flood-opacity=".42"/>
+    </filter>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="120" fill="url(#pw-bg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="120" fill="url(#pw-glow)"/>
+  <rect x="38" y="38" width="436" height="436" rx="108" fill="none" stroke="#9eb6ff" stroke-opacity=".16" stroke-width="2"/>
+  <path d="M75 365c46-44 91-45 155-75" fill="none" stroke="#b9f76d" stroke-width="14" stroke-linecap="round" stroke-dasharray="2 34" opacity=".7"/>
+  <g filter="url(#pw-shadow)">
+    <path d="M431 104 82 214l174 76Z" fill="url(#pw-wing-top)"/>
+    <path d="M431 104 256 290l64 118Z" fill="url(#pw-wing-bottom)"/>
+    <path d="M256 290 320 408l36-84Z" fill="url(#pw-fold)"/>
+    <path d="M256 290 431 104l-97 96-40 26Z" fill="#d8f7ff" opacity=".26"/>
+  </g>
+  <circle cx="389" cy="369" r="8" fill="#b9f76d"/>
+</svg>
