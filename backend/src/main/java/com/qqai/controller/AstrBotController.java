@@ -8,6 +8,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.qqai.entity.AstrBotConversation;
 import com.qqai.entity.AstrBotMessage;
 import com.qqai.entity.CreditRule;
+import com.qqai.entity.CreditReservation;
 import com.qqai.entity.FileRecord;
 import com.qqai.entity.Message;
 import com.qqai.entity.UserSettings;
@@ -96,6 +97,19 @@ public class AstrBotController {
 
     @Autowired
     private com.qqai.repository.CreditTransactionRepository creditTransactionRepository;
+
+    /**
+     * 只释放尚未成功结算的预授权。释放本身失败不能覆盖原始模型/结算错误，因此单独记录告警；
+     * 仍由 CreditService 的过期回收定时任务兜底，账本不会永久冻结。
+     */
+    private void releaseCreditReservation(Long reservationId, Long userId, boolean settled, String reason) {
+        if (reservationId == null || settled) return;
+        try {
+            creditService.releaseReservation(reservationId, userId, reason);
+        } catch (Exception releaseEx) {
+            log.warn("释放积分预授权失败 reservationId={} userId={}: {}", reservationId, userId, releaseEx.getMessage());
+        }
+    }
 
     @Autowired
     private com.qqai.service.PromptTemplateService promptTemplateService;
@@ -423,6 +437,9 @@ public class AstrBotController {
             return ResponseEntity.badRequest().body(errorResult);
         }
 
+        Long creditReservationId = null;
+        Long creditReservationUserId = securityHelper.getCurrentUserId();
+        boolean creditSettled = false;
         try {
             // 1. 从数据库获取最近的消息（有界：只取最近 messageCount 条有效消息）
             // 首先尝试用 groupId 查询，如果为空，再尝试用 group_name 查询
@@ -511,6 +528,12 @@ public class AstrBotController {
             headers.set("Accept", "application/json");
 
             // 模型/人格/会话/SSE 统一走 ChatProvider；分析会话标题由适配器写入 AstrBot
+            if (creditReservationUserId != null) {
+                CreditReservation hold = creditService.reserveForAnalyze(
+                        creditReservationUserId, messages != null ? messages.size() : 0,
+                        analysisType, groupId, securityHelper.isAdmin());
+                creditReservationId = hold.getId();
+            }
             String analysis = chatProvider.chat(
                     new com.qqai.capability.chat.ChatRequest(
                             securityHelper.getCurrentUserId(), null, prompt,
@@ -537,16 +560,16 @@ public class AstrBotController {
             
             log.info("AstrBot 分析结果: {}", analysis);
 
-            // 积分扣费（AI_ANALYZE）
-            // 统一走 CreditService.spendForAnalyze：内部处理管理员免费、消息条数计费、
-            // 余额不足抛 BizException（携带 need/balance 详情），事务+行锁防透支。
-            Long userIdForAnalyze = securityHelper.getCurrentUserId();
+            // 先把冻结额按确定报价结算成 AI_ANALYZE 流水，再交付分析结果。
             Integer analyzeCostDeducted = null;
             Integer analyzeBalanceAfter = null;
-            if (userIdForAnalyze != null) {
-                int analyzedMessageCount = messages != null ? messages.size() : 0;
-                CreditService.CreditCostResult analyzeResult = creditService.spendForAnalyze(
-                        userIdForAnalyze, analyzedMessageCount, analysisType, groupId, securityHelper.isAdmin());
+            if (creditReservationUserId != null) {
+                if (creditReservationId == null) {
+                    throw new IllegalStateException("缺少分析积分预授权，拒绝交付结果");
+                }
+                CreditService.CreditCostResult analyzeResult = creditService.settleAnalyzeReservation(
+                        creditReservationId, creditReservationUserId);
+                creditSettled = true;
                 analyzeCostDeducted = analyzeResult.getCost();
                 analyzeBalanceAfter = analyzeResult.getBalanceAfter();
             }
@@ -566,7 +589,18 @@ public class AstrBotController {
                 .header("Content-Type", "application/json; charset=UTF-8")
                 .body(objectMapper.writeValueAsString(result));
             
+        } catch (BizException biz) {
+            releaseCreditReservation(creditReservationId, creditReservationUserId, creditSettled, "分析请求失败");
+            ObjectNode error = objectMapper.createObjectNode();
+            error.put("status", "error");
+            error.put("message", biz.getMessage() != null ? biz.getMessage() : "分析失败");
+            if (biz.getErrorCode() != null) error.put("errorCode", biz.getErrorCode());
+            if (biz.getDetails() != null) error.set("details", objectMapper.valueToTree(biz.getDetails()));
+            return ResponseEntity.ok()
+                    .header("Content-Type", "application/json; charset=UTF-8")
+                    .body(error);
         } catch (Exception e) {
+            releaseCreditReservation(creditReservationId, creditReservationUserId, creditSettled, "分析请求异常");
             log.error("AstrBot 分析请求失败: {}", e.getMessage(), e);
             try {
                 ObjectNode error = objectMapper.createObjectNode();
@@ -631,6 +665,9 @@ public class AstrBotController {
                     "message", "不支持的 analysisType: " + analysisType + "，可选: " + ALLOWED_TYPES));
         }
 
+        Long creditReservationId = null;
+        Long creditReservationUserId = securityHelper.getCurrentUserId();
+        boolean creditSettled = false;
         try {
             // 权限:分析指定群时需要该群访问权限(管理员豁免)
             if (groupId != null && !groupId.isBlank()
@@ -717,6 +754,12 @@ public class AstrBotController {
             String token = (userApiKey != null && !userApiKey.isEmpty()) ? userApiKey : astrBotToken;
 
             // 模型/人格/一次性会话/SSE 统一走 ChatProvider
+            if (creditReservationUserId != null) {
+                CreditReservation hold = creditService.reserveForAnalyze(
+                        creditReservationUserId, messageIds.size(), analysisType,
+                        groupId != null ? groupId : "", securityHelper.isAdmin());
+                creditReservationId = hold.getId();
+            }
             String analysis = chatProvider.chat(
                     new com.qqai.capability.chat.ChatRequest(
                             securityHelper.getCurrentUserId(), null, prompt,
@@ -740,17 +783,16 @@ public class AstrBotController {
 
             log.info("analyze-selected 完成 groupId={} analysisType={} analysisLen={}", groupId, analysisType, analysis.length());
 
-            // 7. 积分扣费（AI_ANALYZE）
-            // 统一走 CreditService.spendForAnalyze：内部处理管理员免费、消息条数计费、
-            // 余额不足抛 BizException（携带 need/balance 详情），事务+行锁防透支。
-            Long userId = securityHelper.getCurrentUserId();
+            // 7. 先结算成功再交付分析结果；结算/模型失败都不保存一条免费的助手分析。
             Integer costDeducted = null;
             Integer balanceAfter = null;
-            if (userId != null) {
-                int analyzedMessageCount = messageIds != null ? messageIds.size() : 0;
-                CreditService.CreditCostResult analyzeResult = creditService.spendForAnalyze(
-                        userId, analyzedMessageCount, analysisType,
-                        groupId != null ? groupId : "", securityHelper.isAdmin());
+            if (creditReservationUserId != null) {
+                if (creditReservationId == null) {
+                    throw new IllegalStateException("缺少分析积分预授权，拒绝交付结果");
+                }
+                CreditService.CreditCostResult analyzeResult = creditService.settleAnalyzeReservation(
+                        creditReservationId, creditReservationUserId);
+                creditSettled = true;
                 costDeducted = analyzeResult.getCost();
                 balanceAfter = analyzeResult.getBalanceAfter();
             }
@@ -802,6 +844,7 @@ public class AstrBotController {
                     .body(objectMapper.writeValueAsString(result));
 
         } catch (Exception e) {
+            releaseCreditReservation(creditReservationId, creditReservationUserId, creditSettled, "选中分析请求异常");
             log.error("analyze-selected 失败 groupId={} analysisType={}: {}", groupId, analysisType, e.getMessage());
             try {
                 ObjectNode error = objectMapper.createObjectNode();
@@ -1101,8 +1144,12 @@ public class AstrBotController {
         }
 
         String currentConversationId = null;
+        Long creditReservationId = null;
+        Long creditReservationUserId = null;
+        boolean creditSettled = false;
         try {
             Long userId = securityHelper.getCurrentUserId();
+            creditReservationUserId = userId;
 
             // 权限:带群上下文聊天时需要该群访问权限(管理员豁免)
             if (groupId != null && !groupId.isBlank()
@@ -1119,9 +1166,6 @@ public class AstrBotController {
             // AstrBot 不消费请求体里的 context，模型实际看到的是它自己的会话历史（由 session_id 决定）。
             List<Map<String, String>> context = conversationService.buildConversationContext(currentConversationId, 10);
             log.debug("sendMessage 上下文条数={}（仅计费用）", context.size());
-
-            // 3. 保存用户消息到数据库（存原文，检索证据只进模型输入，不进会话历史）
-            conversationService.addUserMessage(currentConversationId, message, null);
 
             // 3.2 RAG：勾选「引用群历史」时检索群内片段，拼成证据块
             boolean useKb = Boolean.TRUE.equals(request.get("useKb"))
@@ -1142,8 +1186,8 @@ public class AstrBotController {
                 }
             }
 
-            // 3.5 先预估本次费用（基于当前已有的上下文消息数，传入 context.size()），
-            // 用于前端显示预估消耗；实际扣费放在成功拿到 AstrBot 回复之后，失败时不扣费。
+            // 3.5 先展示预估本次费用（基于当前已有的上下文消息数，传入 context.size()）。
+            // 真实费用在拿到回复后按实际 token 结算；调用前另由 reserveForChat 冻结可用余额。
             Integer estimateCost = null;
             Integer balanceBefore = null;
             // 自带 Key（用户自己填的提供商）不参与平台积分：费用由用户直接付给上游，
@@ -1160,6 +1204,16 @@ public class AstrBotController {
                 estimateCost = 0;
                 balanceBefore = creditService.ensureAccount(userId).getBalance();
             }
+
+            // 3.8 调用模型前先冻结可用余额；余额不足在这里直接失败，不会生成/保存回复，也不会产生免费模型成本。
+            if (userId != null && !byok) {
+                CreditReservation hold = creditService.reserveForChat(
+                        userId, model, 0, context.size(), currentConversationId, securityHelper.isAdmin());
+                creditReservationId = hold.getId();
+            }
+
+            // 3.9 通过预授权后才保存用户消息；此后的任何模型/处理/结算失败都会在 catch 中释放冻结。
+            conversationService.addUserMessage(currentConversationId, message, null);
 
             // 4. 调用 AstrBot（传输/模型/人格/会话统一由 ChatProvider 适配器负责）
             com.qqai.capability.chat.ChatReply chatReply = chatProvider.chat(
@@ -1183,14 +1237,8 @@ public class AstrBotController {
 
             log.debug("AstrBot 最终回复: {}", finalReply);
 
-            // 6. 保存 AI 回复到数据库
-            conversationService.addAssistantMessage(
-                    currentConversationId, finalReply, model,
-                    totalTokens, promptTokens, completionTokens);
-
-            // 7. 积分扣费（AI_CHAT）
-            // 统一走 CreditService.spendForChat（带上下文消息数）：内部处理管理员免费、token 计费、
-            // 月度配额、月卡折扣、阶梯折扣、每日封顶、余额不足抛 BizException，事务+行锁防透支。
+            // 6. 先按真实用量结算预授权，成功后才能把 AI 回复保存到历史并返回给前端。
+            // 模型失败或结算失败都不会留下一条可免费重读的助手回复。
             Integer costDeducted = null;
             Integer balanceAfter = null;
 
@@ -1201,13 +1249,21 @@ public class AstrBotController {
                     balanceAfter = creditService.ensureAccount(userId).getBalance();
                 }
                 else {
-                    CreditService.CreditCostResult chatResult = creditService.spendForChat(
-                            userId, model, promptTokens, completionTokens, 0, context.size(),
-                            currentConversationId, securityHelper.isAdmin());
+                    if (creditReservationId == null) {
+                        throw new IllegalStateException("缺少聊天积分预授权，拒绝交付回复");
+                    }
+                    CreditService.CreditCostResult chatResult = creditService.settleChatReservation(
+                            creditReservationId, userId, promptTokens, completionTokens);
+                    creditSettled = true;
                     costDeducted = chatResult.getCost();
                     balanceAfter = chatResult.getBalanceAfter();
                 }
             }
+
+            // 7. 保存已结算的 AI 回复到数据库
+            conversationService.addAssistantMessage(
+                    currentConversationId, finalReply, model,
+                    totalTokens, promptTokens, completionTokens);
 
             // 8. 如果是新对话，自动生成标题
             if (conversation.getMessageCount() <= 2 && conversation.getTitle().equals("新对话")) {
@@ -1246,9 +1302,11 @@ public class AstrBotController {
             return ResponseEntity.ok(result);
 
         } catch (com.qqai.exception.BizException biz) {
+            releaseCreditReservation(creditReservationId, creditReservationUserId, creditSettled, "聊天请求失败");
             return ResponseEntity.status(biz.getCode()).body(Map.of(
                     "status", "error", "message", biz.getMessage()));
         } catch (Exception e) {
+            releaseCreditReservation(creditReservationId, creditReservationUserId, creditSettled, "聊天请求异常");
             log.error("发送消息到 AstrBot 失败: {}", e.getMessage(), e);
             
             String errorMsg = e.getMessage();

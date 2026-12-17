@@ -1,4 +1,12 @@
 # 官方机器人本地消息策略（提前判定，最终仍以官方返回码为准）
+# AI 积分预授权：聊天按预估费用乘安全倍数冻结（不超过可用余额）；分析按确定报价整额冻结。
+# 实际结算成功才扣费，模型/处理失败立即释放；租期需长于模型调用超时，过期遗留由定时回收兜底。
+credits:
+  reservation:
+    chat-multiplier: ${CREDITS_RESERVATION_CHAT_MULTIPLIER:4.0}
+    ttl-minutes: ${CREDITS_RESERVATION_TTL_MINUTES:15}
+    reap-interval-ms: ${CREDITS_RESERVATION_REAP_INTERVAL_MS:30000}
+    reap-initial-delay-ms: ${CREDITS_RESERVATION_REAP_INITIAL_DELAY_MS:30000}
 official:
   messaging:
     # 群聊被动回复有效期（分钟）；官方文档当前为源消息接收后 60 分钟

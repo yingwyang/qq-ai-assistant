@@ -2,16 +2,20 @@ package com.qqai.service;
 
 import com.qqai.entity.CreditTransaction;
 import com.qqai.entity.CreditRule;
+import com.qqai.entity.CreditReservation;
 import com.qqai.entity.SignInRecord;
 import com.qqai.entity.SubscriptionOrder;
 import com.qqai.entity.UserCredit;
 import com.qqai.entity.enums.CreditDirection;
+import com.qqai.entity.enums.CreditReservationKind;
+import com.qqai.entity.enums.CreditReservationStatus;
 import com.qqai.entity.enums.CreditTransactionType;
 import com.qqai.entity.enums.OrderStatus;
 import com.qqai.entity.enums.SubscriptionTier;
 import com.qqai.exception.BizException;
 import com.qqai.exception.CreditErrorCode;
 import com.qqai.repository.CreditTransactionRepository;
+import com.qqai.repository.CreditReservationRepository;
 import com.qqai.repository.MonthlyBonusRecordRepository;
 import com.qqai.repository.SignInRecordRepository;
 import com.qqai.repository.SubscriptionOrderRepository;
@@ -26,12 +30,14 @@ import jakarta.persistence.criteria.Root;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigInteger;
@@ -45,6 +51,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class CreditService {
@@ -67,6 +74,9 @@ public class CreditService {
     private CreditTransactionRepository creditTransactionRepository;
 
     @Autowired
+    private CreditReservationRepository creditReservationRepository;
+
+    @Autowired
     private SignInRecordRepository signInRecordRepository;
 
     @Autowired
@@ -80,6 +90,14 @@ public class CreditService {
 
     @Autowired
     private EntityManager entityManager;
+
+    /** 聊天预授权 = 预估本次费用 × 安全倍数；实际结算不超过冻结额时可全额入账，超出且可用余额不足部分平台吸收。 */
+    @Value("${credits.reservation.chat-multiplier:4.0}")
+    private double chatReservationMultiplier = 4.0;
+
+    /** 预授权租期必须长于模型调用超时，避免仍在生成时被回收；进程崩溃后由定时任务据此解冻。 */
+    @Value("${credits.reservation.ttl-minutes:15}")
+    private long reservationTtlMinutes = 15;
 
     /**
      * 确保用户积分账户存在；首次调用时初始化账户并发放新人积分。
@@ -95,6 +113,7 @@ public class CreditService {
         UserCredit account = new UserCredit();
         account.setUserId(userId);
         account.setBalance(0);
+        account.setFrozenBalance(0);
         account.setTotalEarned(0);
         account.setTotalSpent(0);
         account.setConsumptionBanned(false);
@@ -177,9 +196,13 @@ public class CreditService {
         }
 
         int currentBalance = account.getBalance();
-        if (currentBalance < amount) {
+        int frozen = frozenOf(account);
+        int available = currentBalance - frozen;
+        if (available < amount) {
             throw new BizException(400, CreditErrorCode.INSUFFICIENT_CREDITS,
-                    "积分不足，当前余额: " + currentBalance + "，需要: " + amount);
+                    "积分不足，当前余额: " + currentBalance
+                            + (frozen > 0 ? "，冻结中: " + frozen : "")
+                            + "，可用: " + available + "，需要: " + amount);
         }
 
         int newBalance = currentBalance - amount;
@@ -251,10 +274,10 @@ public class CreditService {
 
         if (checkDailyCapFree(userId, rule)) return;
 
-        int balance = account.getBalance();
+        int balance = availableOf(account);
         if (balance < 1) {
             throw new BizException(400, CreditErrorCode.INSUFFICIENT_CREDITS,
-                    "积分不足，当前余额: " + balance + "，请先充值或升级订阅后再发起对话");
+                    "积分不足，当前可用余额: " + balance + "，请先充值或升级订阅后再发起对话");
         }
     }
 
@@ -404,6 +427,408 @@ public class CreditService {
         double tieredDiscount = getTieredDiscount(userId, rule.getTieredDiscountThresholds());
         int cost = Math.max(1, (int) Math.ceil(rawCost * modelRate * overtaxRate * tierDiscount * tieredDiscount));
         return new CreditCostResult(cost, account.getBalance(), false, false, "ESTIMATE");
+    }
+
+    // ==================== AI 预授权 / 实际结算 / 失败解冻 ====================
+
+    /**
+     * 在发起聊天模型调用前占用可用余额。总余额保持不变，只有 {@code frozenBalance} 增加。
+     *
+     * <p>付费请求冻结 {@code min(可用余额, ceil(预估费用 × 安全倍数))}；这样余额很少的用户仍可发起，
+     * 但在途期间这笔钱不能被并发请求或其它扣费重复使用。实际结算超过冻结额时，只再收账户里仍可用的部分，
+     * 绝不把余额扣成负数或侵占其它请求的冻结额。</p>
+     */
+    @Transactional
+    public CreditReservation reserveForChat(Long userId, String model, int imageCount, int contextMsgCount,
+                                             String conversationId, boolean isAdmin) {
+        if (userId == null) {
+            throw new BizException("预授权失败：userId 不能为空");
+        }
+        int images = Math.max(0, imageCount);
+        int context = Math.max(0, contextMsgCount);
+        CreditRule rule = creditRuleService.getRule();
+        UserCredit account = lockOrCreateAccount(userId);
+        String modelLabel = truncate(model != null && !model.isBlank() ? model : "unknown", 128);
+        String baseRemark = truncate(modelLabel
+                + (images > 0 ? "/img:" + images : "")
+                + (context > 0 && calculateContextCost(rule, context) > 0 ? "/ctx:" + context : ""), 480);
+
+        CreditReservation reservation = new CreditReservation();
+        reservation.setRequestKey("chat:" + UUID.randomUUID());
+        reservation.setUserId(userId);
+        reservation.setTransactionType(CreditTransactionType.AI_CHAT);
+        reservation.setStatus(CreditReservationStatus.HOLDING);
+        reservation.setModel(modelLabel);
+        reservation.setImageCount(images);
+        reservation.setContextMsgCount(context);
+        reservation.setRelatedId(truncate(conversationId, 100));
+        reservation.setExpiresAt(LocalDateTime.now().plusMinutes(Math.max(1L, reservationTtlMinutes)));
+        reservation.setReservedAmount(0);
+        reservation.setResultRemark(baseRemark);
+
+        if (isAdmin && Boolean.TRUE.equals(rule.getAdminFree())) {
+            reservation.setKind(CreditReservationKind.ADMIN_FREE);
+            reservation.setResultRemark(truncate(modelLabel + "/ADMIN_FREE", 500));
+        } else {
+            boolean quotaFree = isChatQuotaFreeForReservation(userId, rule);
+            boolean dailyCapFree = checkDailyCapFree(userId, rule);
+            if (quotaFree || dailyCapFree) {
+                reservation.setKind(quotaFree ? CreditReservationKind.QUOTA_FREE
+                        : CreditReservationKind.DAILY_CAP_FREE);
+                reservation.setResultRemark(truncate(baseRemark
+                        + (quotaFree ? "/QUOTA_FREE" : "")
+                        + (dailyCapFree ? "/DAILY_CAP_FREE" : ""), 500));
+            } else {
+                if (Boolean.TRUE.equals(account.getConsumptionBanned())) {
+                    throw new BizException("账户已被禁止消费");
+                }
+                int available = availableOf(account);
+                if (available < 1) {
+                    throw new BizException(400, CreditErrorCode.INSUFFICIENT_CREDITS,
+                            "积分不足，当前余额: " + account.getBalance()
+                                    + (frozenOf(account) > 0 ? "，冻结中: " + frozenOf(account) : "")
+                                    + "，可用: " + available + "，请先充值或升级订阅后再发起对话");
+                }
+                int estimated = computeChatPaidCost(rule, account, userId, modelLabel,
+                        null, null, images, context);
+                long desired = reservationHoldTarget(estimated);
+                int reserved = (int) Math.min((long) available, desired);
+                reservation.setKind(CreditReservationKind.PAID);
+                reservation.setReservedAmount(reserved);
+                int frozen = frozenOf(account);
+                account.setFrozenBalance(frozen + reserved);
+                userCreditRepository.save(account);
+                log.debug("聊天预授权: userId={} conversationId={} 预估费用={} 冻结={} 可用={}",
+                        userId, conversationId, estimated, reserved, available - reserved);
+            }
+        }
+        CreditReservation saved = creditReservationRepository.save(reservation);
+        return saved;
+    }
+
+    /**
+     * 模型已返回、回复尚未保存/交付时，按真实 token 用量结算该预授权。
+     * 重复结算直接返回已落账结果；已释放的预授权绝不能重新扣款。
+     */
+    @Transactional
+    public CreditCostResult settleChatReservation(Long reservationId, Long userId,
+                                                   Integer promptTokens, Integer completionTokens) {
+        CreditReservation reservation = lockOwnedReservation(reservationId, userId);
+        if (reservation.getStatus() == CreditReservationStatus.SETTLED) {
+            return settledResult(reservation);
+        }
+        if (reservation.getStatus() == CreditReservationStatus.RELEASED) {
+            throw new BizException(409, "积分预授权已释放，无法结算本次调用");
+        }
+        if (reservation.getTransactionType() != CreditTransactionType.AI_CHAT) {
+            throw new BizException("预授权类型不匹配：不是 AI 对话");
+        }
+        UserCredit account = userCreditRepository.findByUserIdWithLock(userId)
+                .orElseThrow(() -> new BizException("积分账户不存在"));
+        if (reservation.getKind() != CreditReservationKind.PAID) {
+            return settleFreeReservation(reservation, account);
+        }
+
+        CreditRule rule = creditRuleService.getRule();
+        int actualCost = computeChatPaidCost(rule, account, userId, reservation.getModel(),
+                promptTokens, completionTokens,
+                reservation.getImageCount() != null ? reservation.getImageCount() : 0,
+                reservation.getContextMsgCount() != null ? reservation.getContextMsgCount() : 0);
+        int reserved = reservation.getReservedAmount() != null ? reservation.getReservedAmount() : 0;
+        int frozen = frozenOf(account);
+        if (reserved < 1 || frozen < reserved || account.getBalance() < frozen) {
+            throw new IllegalStateException("积分冻结账实不一致，拒绝结算 reservationId=" + reservationId);
+        }
+
+        // 本次可用 = 总余额 - 其它请求仍冻结的部分。冻结中属于本请求的 reserved 可以用于本次实际账。
+        long collectable = (long) account.getBalance() - frozen + reserved;
+        int charged = (int) Math.min((long) actualCost, Math.max(0L, collectable));
+        int newBalance = account.getBalance() - charged;
+        account.setFrozenBalance(frozen - reserved);
+        account.setBalance(newBalance);
+        account.setTotalSpent(account.getTotalSpent() + charged);
+        userCreditRepository.save(account);
+
+        String remark = truncate(reservation.getResultRemark() != null
+                ? reservation.getResultRemark() : "AI_CHAT", 430);
+        if (charged < actualCost) {
+            remark = truncate(remark + "/WAIVED:" + (actualCost - charged) + "/ACTUAL:" + actualCost, 500);
+            log.warn("聊天实际费用超过可收金额，超出部分平台吸收: reservationId={} userId={} actual={} charged={}",
+                    reservationId, userId, actualCost, charged);
+        }
+        CreditTransaction tx = new CreditTransaction();
+        tx.setUserId(userId);
+        tx.setType(CreditTransactionType.AI_CHAT);
+        tx.setDirection(CreditDirection.OUT);
+        tx.setAmount(charged);
+        tx.setBalanceAfter(newBalance);
+        tx.setRemark(remark);
+        tx.setRelatedId(reservation.getRelatedId());
+        creditTransactionRepository.save(tx);
+
+        reservation.setStatus(CreditReservationStatus.SETTLED);
+        reservation.setActualCost(actualCost);
+        reservation.setChargedAmount(charged);
+        reservation.setBalanceAfter(newBalance);
+        reservation.setResultRemark(remark);
+        reservation.setSettledAt(LocalDateTime.now());
+        creditReservationRepository.save(reservation);
+        return new CreditCostResult(charged, newBalance, false, false, remark);
+    }
+
+    /**
+     * 确定性分析费用在模型调用前整笔冻结；可用余额不足以覆盖全额时直接拒绝，不做部分授权。
+     */
+    @Transactional
+    public CreditReservation reserveForAnalyze(Long userId, int messageCount, String analysisType,
+                                                String groupId, boolean isAdmin) {
+        if (userId == null) {
+            throw new BizException("预授权失败：userId 不能为空");
+        }
+        CreditRule rule = creditRuleService.getRule();
+        UserCredit account = lockOrCreateAccount(userId);
+        int count = Math.max(0, messageCount);
+        String typeLabel = truncate(analysisType != null ? analysisType : "default", 80);
+        String baseRemark = truncate("analyze:" + typeLabel + "/msgs:" + count, 480);
+
+        CreditReservation reservation = new CreditReservation();
+        reservation.setRequestKey("analyze:" + UUID.randomUUID());
+        reservation.setUserId(userId);
+        reservation.setTransactionType(CreditTransactionType.AI_ANALYZE);
+        reservation.setStatus(CreditReservationStatus.HOLDING);
+        reservation.setRelatedId(truncate(groupId, 100));
+        reservation.setExpiresAt(LocalDateTime.now().plusMinutes(Math.max(1L, reservationTtlMinutes)));
+        reservation.setReservedAmount(0);
+        reservation.setResultRemark(baseRemark);
+
+        if (isAdmin && Boolean.TRUE.equals(rule.getAdminFree())) {
+            reservation.setKind(CreditReservationKind.ADMIN_FREE);
+            reservation.setResultRemark(truncate(baseRemark + "/ADMIN_FREE", 500));
+        } else if (checkDailyCapFree(userId, rule)) {
+            reservation.setKind(CreditReservationKind.DAILY_CAP_FREE);
+            reservation.setResultRemark(truncate(baseRemark + "/DAILY_CAP_FREE", 500));
+        } else {
+            if (Boolean.TRUE.equals(account.getConsumptionBanned())) {
+                throw new BizException("账户已被禁止消费");
+            }
+            int cost = computeAnalyzeCost(rule, account, userId, count, analysisType);
+            int available = availableOf(account);
+            if (available < cost) {
+                throw new BizException(400, CreditErrorCode.INSUFFICIENT_CREDITS,
+                        "积分不足，当前余额: " + account.getBalance()
+                                + (frozenOf(account) > 0 ? "，冻结中: " + frozenOf(account) : "")
+                                + "，可用: " + available + "，需要: " + cost);
+            }
+            reservation.setKind(CreditReservationKind.PAID);
+            reservation.setReservedAmount(cost);
+            int frozen = frozenOf(account);
+            account.setFrozenBalance(frozen + cost);
+            userCreditRepository.save(account);
+            log.debug("分析预授权: userId={} groupId={} 费用={} 可用={}", userId, groupId, cost, available - cost);
+        }
+        return creditReservationRepository.save(reservation);
+    }
+
+    /** 分析结果成功生成后，把已冻结的确定费用落成一条 AI_ANALYZE 流水；重试不会二次扣费。 */
+    @Transactional
+    public CreditCostResult settleAnalyzeReservation(Long reservationId, Long userId) {
+        CreditReservation reservation = lockOwnedReservation(reservationId, userId);
+        if (reservation.getStatus() == CreditReservationStatus.SETTLED) {
+            return settledResult(reservation);
+        }
+        if (reservation.getStatus() == CreditReservationStatus.RELEASED) {
+            throw new BizException(409, "积分预授权已释放，无法结算本次分析");
+        }
+        if (reservation.getTransactionType() != CreditTransactionType.AI_ANALYZE) {
+            throw new BizException("预授权类型不匹配：不是 AI 分析");
+        }
+        UserCredit account = userCreditRepository.findByUserIdWithLock(userId)
+                .orElseThrow(() -> new BizException("积分账户不存在"));
+        if (reservation.getKind() != CreditReservationKind.PAID) {
+            return settleFreeReservation(reservation, account);
+        }
+
+        int reserved = reservation.getReservedAmount() != null ? reservation.getReservedAmount() : 0;
+        int frozen = frozenOf(account);
+        if (reserved < 1 || frozen < reserved || account.getBalance() < frozen) {
+            throw new IllegalStateException("积分冻结账实不一致，拒绝结算 reservationId=" + reservationId);
+        }
+        int newBalance = account.getBalance() - reserved;
+        account.setFrozenBalance(frozen - reserved);
+        account.setBalance(newBalance);
+        account.setTotalSpent(account.getTotalSpent() + reserved);
+        userCreditRepository.save(account);
+
+        CreditTransaction tx = new CreditTransaction();
+        tx.setUserId(userId);
+        tx.setType(CreditTransactionType.AI_ANALYZE);
+        tx.setDirection(CreditDirection.OUT);
+        tx.setAmount(reserved);
+        tx.setBalanceAfter(newBalance);
+        tx.setRemark(reservation.getResultRemark());
+        tx.setRelatedId(reservation.getRelatedId());
+        creditTransactionRepository.save(tx);
+
+        reservation.setStatus(CreditReservationStatus.SETTLED);
+        reservation.setActualCost(reserved);
+        reservation.setChargedAmount(reserved);
+        reservation.setBalanceAfter(newBalance);
+        reservation.setSettledAt(LocalDateTime.now());
+        creditReservationRepository.save(reservation);
+        return new CreditCostResult(reserved, newBalance, false, false, reservation.getResultRemark());
+    }
+
+    /**
+     * 释放未结算冻结。模型超时、取消、结果处理异常或结算本身失败都调用这里；重复调用幂等。
+     * 已结算的记录不会被回退（异常调用方必须以结算是否成功返回为准）。
+     */
+    @Transactional
+    public void releaseReservation(Long reservationId, Long userId, String reason) {
+        if (reservationId == null) return;
+        CreditReservation reservation = lockOwnedReservation(reservationId, userId);
+        if (reservation.getStatus() != CreditReservationStatus.HOLDING) return;
+        releaseLockedReservation(reservation, reason);
+    }
+
+    /**
+     * 回收崩溃/进程被终止后遗留的过期冻结。正常失败由控制器立即释放；这里只处理没有机会执行 finally 的记录。
+     * 租期默认 15 分钟，长于主模型与兜底模型的调用超时之和，仍在进行的调用不会被轻易回收。
+     */
+    @Scheduled(fixedDelayString = "${credits.reservation.reap-interval-ms:30000}",
+            initialDelayString = "${credits.reservation.reap-initial-delay-ms:30000}")
+    @Transactional
+    public int releaseExpiredReservations() {
+        LocalDateTime now = LocalDateTime.now();
+        List<CreditReservation> expired = creditReservationRepository
+                .findTop100ByStatusAndExpiresAtBeforeOrderByExpiresAtAsc(CreditReservationStatus.HOLDING, now);
+        int released = 0;
+        for (CreditReservation candidate : expired) {
+            CreditReservation locked = creditReservationRepository.findByIdWithLock(candidate.getId()).orElse(null);
+            if (locked != null && locked.getStatus() == CreditReservationStatus.HOLDING && locked.getExpiresAt().isBefore(now)) {
+                releaseLockedReservation(locked, "预授权过期自动释放");
+                released++;
+            }
+        }
+        if (released > 0) {
+            log.warn("已自动释放 {} 条过期积分预授权", released);
+        }
+        return released;
+    }
+
+    private void releaseLockedReservation(CreditReservation reservation, String reason) {
+        Long userId = reservation.getUserId();
+        UserCredit account = userCreditRepository.findByUserIdWithLock(userId)
+                .orElseThrow(() -> new BizException("积分账户不存在"));
+        int reserved = reservation.getReservedAmount() != null ? reservation.getReservedAmount() : 0;
+        int frozen = frozenOf(account);
+        if (reserved < 0 || frozen < reserved || account.getBalance() < frozen) {
+            throw new IllegalStateException("积分冻结账实不一致，拒绝释放 reservationId=" + reservation.getId());
+        }
+        if (reserved > 0) {
+            account.setFrozenBalance(frozen - reserved);
+            userCreditRepository.save(account);
+        }
+        reservation.setStatus(CreditReservationStatus.RELEASED);
+        reservation.setReleaseReason(truncate(reason != null && !reason.isBlank() ? reason : "调用未完成", 300));
+        reservation.setReleasedAt(LocalDateTime.now());
+        creditReservationRepository.save(reservation);
+        log.info("积分预授权已释放: reservationId={} userId={} 解冻={} 原因={}",
+                reservation.getId(), userId, reserved, reservation.getReleaseReason());
+    }
+
+    private CreditReservation lockOwnedReservation(Long reservationId, Long userId) {
+        if (reservationId == null) {
+            throw new BizException("预授权记录不存在");
+        }
+        CreditReservation reservation = creditReservationRepository.findByIdWithLock(reservationId)
+                .orElseThrow(() -> new BizException("预授权记录不存在"));
+        if (userId == null || !reservation.getUserId().equals(userId)) {
+            throw new BizException(403, "无权操作该积分预授权");
+        }
+        return reservation;
+    }
+
+    private CreditCostResult settleFreeReservation(CreditReservation reservation, UserCredit account) {
+        int balance = account.getBalance();
+        CreditReservationKind kind = reservation.getKind();
+        String remark = reservation.getResultRemark() != null ? reservation.getResultRemark() : kind.name();
+        reservation.setStatus(CreditReservationStatus.SETTLED);
+        reservation.setActualCost(0);
+        reservation.setChargedAmount(0);
+        reservation.setBalanceAfter(balance);
+        reservation.setSettledAt(LocalDateTime.now());
+        creditReservationRepository.save(reservation);
+        writeZeroAmountTx(reservation.getUserId(), reservation.getTransactionType(),
+                remark, reservation.getRelatedId(), balance);
+        boolean adminFree = kind == CreditReservationKind.ADMIN_FREE;
+        return new CreditCostResult(0, balance, adminFree, !adminFree, remark);
+    }
+
+    private CreditCostResult settledResult(CreditReservation reservation) {
+        int charged = reservation.getChargedAmount() != null ? reservation.getChargedAmount() : 0;
+        int balance = reservation.getBalanceAfter() != null ? reservation.getBalanceAfter() : 0;
+        CreditReservationKind kind = reservation.getKind();
+        boolean adminFree = kind == CreditReservationKind.ADMIN_FREE;
+        boolean quotaFree = kind == CreditReservationKind.QUOTA_FREE || kind == CreditReservationKind.DAILY_CAP_FREE;
+        return new CreditCostResult(charged, balance, adminFree, quotaFree,
+                reservation.getResultRemark() != null ? reservation.getResultRemark() : "SETTLED_DUP");
+    }
+
+    private boolean isChatQuotaFreeForReservation(Long userId, CreditRule rule) {
+        int monthlyQuota = safeVal(rule.getMonthlyFreeQuota(), 0);
+        if (monthlyQuota <= 0) return false;
+        LocalDateTime monthStart = LocalDateTime.of(LocalDate.now().withDayOfMonth(1), LocalTime.MIN);
+        long used = creditTransactionRepository.countByUserIdAndTypeAndCreatedAtAfter(
+                userId, CreditTransactionType.AI_CHAT, monthStart);
+        long pendingQuotaFree = creditReservationRepository.countByUserIdAndKindAndStatusAndCreatedAtAfter(
+                userId, CreditReservationKind.QUOTA_FREE, CreditReservationStatus.HOLDING, monthStart);
+        return used + pendingQuotaFree < monthlyQuota;
+    }
+
+    private int computeChatPaidCost(CreditRule rule, UserCredit account, Long userId, String model,
+                                    Integer promptTokens, Integer completionTokens,
+                                    int imageCount, int contextMsgCount) {
+        int baseCost = calculateTokenCost(rule, promptTokens, completionTokens);
+        double modelRate = parseJsonRate(rule.getModelRates(), model);
+        long imageExtra = (long) Math.max(0, imageCount) * Math.max(0, safeVal(rule.getImageExtraCost(), 5));
+        int contextExtra = calculateContextCost(rule, Math.max(0, contextMsgCount));
+        long rawCost = (long) baseCost + imageExtra + contextExtra;
+        double overtaxRate = rule.getOvertaxRate() != null ? rule.getOvertaxRate() : 1.0;
+        double tierDiscount = getTierDiscount(account.getSubscriptionTier(), rule);
+        double tieredDiscount = getTieredDiscount(userId, rule.getTieredDiscountThresholds());
+        return boundedCost(rawCost, modelRate * overtaxRate * tierDiscount * tieredDiscount);
+    }
+
+    private int computeAnalyzeCost(CreditRule rule, UserCredit account, Long userId,
+                                   int messageCount, String analysisType) {
+        int base = safeVal(rule.getAnalyzeBaseCost(), 10);
+        int perMsg = safeVal(rule.getAnalyzeCostPerMsg(), 1);
+        double typeRate = parseJsonRate(rule.getAnalyzeTypeRates(), analysisType);
+        long rawCost = (long) base + (long) Math.max(0, messageCount) * perMsg;
+        double tierDiscount = getTierDiscount(account.getSubscriptionTier(), rule);
+        double tieredDiscount = getTieredDiscount(userId, rule.getTieredDiscountThresholds());
+        return boundedCost(rawCost, typeRate * tierDiscount * tieredDiscount);
+    }
+
+    private int boundedCost(long rawCost, double multiplier) {
+        double value = rawCost * multiplier;
+        if (!Double.isFinite(value)) return value > 0 ? Integer.MAX_VALUE : 1;
+        if (value <= 0) return 1;
+        if (value >= Integer.MAX_VALUE) return Integer.MAX_VALUE;
+        return Math.max(1, (int) Math.ceil(value));
+    }
+
+    private long reservationHoldTarget(int estimatedCost) {
+        double multiplier = chatReservationMultiplier;
+        if (!Double.isFinite(multiplier) || multiplier <= 0) multiplier = 1.0;
+        double desired = estimatedCost * multiplier;
+        if (!Double.isFinite(desired) || desired >= Long.MAX_VALUE) return Long.MAX_VALUE;
+        return Math.max(1L, (long) Math.ceil(desired));
+    }
+
+    private String truncate(String value, int maxLength) {
+        if (value == null) return null;
+        return value.length() <= maxLength ? value : value.substring(0, maxLength);
     }
 
     /**
@@ -776,6 +1201,14 @@ public class CreditService {
 
     private int safeVal(Integer v, int def) {
         return v != null ? v : def;
+    }
+
+    private int frozenOf(UserCredit account) {
+        return account.getFrozenBalance() != null ? account.getFrozenBalance() : 0;
+    }
+
+    private int availableOf(UserCredit account) {
+        return account.getBalance() - frozenOf(account);
     }
 
     /**
@@ -1397,9 +1830,10 @@ public class CreditService {
             UserCredit account = userCreditRepository.findByUserIdWithLock(userId)
                     .orElseThrow(() -> new BizException("积分账户不存在"));
             int absAmount = Math.abs(amount);
-            if (account.getBalance() < absAmount) {
+            int available = availableOf(account);
+            if (available < absAmount) {
                 throw new BizException(400, CreditErrorCode.INSUFFICIENT_CREDITS,
-                        "积分不足，当前余额: " + account.getBalance());
+                        "积分不足，当前可用余额: " + available + "，需要: " + absAmount);
             }
             int newBalance = account.getBalance() - absAmount;
             account.setBalance(newBalance);

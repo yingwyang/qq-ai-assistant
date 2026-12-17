@@ -21,6 +21,10 @@ public class UserCredit {
     @Column(nullable = false)
     private Integer balance = 0;
 
+    /** 总余额中为在途 AI 请求预授权的部分；可用余额 = balance - frozenBalance。 */
+    @Column(nullable = false)
+    private Integer frozenBalance = 0;
+
     @Column(nullable = false)
     private Integer totalEarned = 0;
 
@@ -62,6 +66,9 @@ public class UserCredit {
 
     public Integer getBalance() { return balance; }
     public void setBalance(Integer balance) { this.balance = balance; }
+
+    public Integer getFrozenBalance() { return frozenBalance; }
+    public void setFrozenBalance(Integer frozenBalance) { this.frozenBalance = frozenBalance; }
 
     public Integer getTotalEarned() { return totalEarned; }
     public void setTotalEarned(Integer totalEarned) { this.totalEarned = totalEarned; }
