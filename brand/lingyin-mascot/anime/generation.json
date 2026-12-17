@@ -1,0 +1,33 @@
+{
+  "schema": "lingyin.character-direction.v1",
+  "direction": "D · 纸风铃精灵 · 二次元原创角色",
+  "character": {
+    "name": "小音",
+    "roman": "XIAOYIN",
+    "role": "铃音智能助手的纸风铃拟人角色",
+    "motifs": ["透明玻璃风铃罩", "青蓝渐变发尾", "金黄色星形眼", "白色水手领与黄色蝴蝶结", "柠檬黄纸签"]
+  },
+  "selected": {
+    "candidate": 1,
+    "source": "source/xiaoyin-original-1024.png",
+    "dimensions": [1024, 1024],
+    "sha256": "5eec893a1e4c4576cc66ad2f1311c9b8d1d688255a263346c0af8bb496bbb832"
+  },
+  "generation": {
+    "engine": "本地 ComfyUI · 文生图",
+    "seed": 2026121701,
+    "checkpoint": "Illustrious-XL-v2.0.safetensors",
+    "vae": "sdxl-vae-fp16-fix.safetensors",
+    "steps": 30,
+    "cfg": 5,
+    "sampler_name": "dpmpp_2m",
+    "scheduler": "karras",
+    "width": 1024,
+    "height": 1024,
+    "positive": "masterpiece, best quality, very aesthetic, absurdres, newest, 1girl, solo, chibi, super deformed, face focus, head portrait, looking at viewer, bright cyan hair, blue gradient hair, short bob cut, fluffy hair, large ahoge, big turquoise eyes, yellow eyes, sparkling eyes, open mouth, fang, happy smile, small wind chime hair ornament, translucent glass bell, yellow paper strip, dark navy hood, white sailor collar, yellow ribbon, cyan trim, anime style, thick clean lineart, vibrant colors, cel shading, glossy highlights, centered composition, simple background, dark blue background, sticker",
+    "negative": "lowres, bad anatomy, bad hands, text, error, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, realistic, photorealistic, 3d, nsfw, multiple girls, complex background, scenery, logo frame",
+    "exploration_seeds": [2026121702, 2026121703, 2026121704],
+    "selection_reason": "第一候选最贴合纸风铃设定：角色直接置身透明风铃罩，右下保留真实悬纸；轮廓完整、表情鲜明，在小尺寸中仍能辨认青蓝发与黄色眼睛。其余探索稿未纳入品牌素材。"
+  },
+  "exports_note": "应用图标与圆形头像是精选原图的裁切／缩放衍生物；圆角与透明区域由 4 倍超采样蒙版生成，并非重新生成角色。"
+}
