@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>铃音 · Logo 概念提案</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #f3ece4;
+      --paper: rgba(255, 252, 247, .72);
+      --paper-solid: #fffaf3;
+      --ink: #2b211e;
+      --ink-soft: #63534d;
+      --muted: #88766e;
+      --line: rgba(63, 42, 32, .13);
+      --accent: #c86142;
+      --badge: rgba(217, 119, 87, .11);
+      --wash: #e9ddd1;
+      --shadow: 0 22px 64px rgba(87, 51, 34, .10);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #171312;
+        --paper: rgba(35, 28, 25, .88);
+        --paper-solid: #211b18;
+        --ink: #fff3e8;
+        --ink-soft: #d5c3b9;
+        --muted: #a9948a;
+        --line: rgba(255, 231, 213, .11);
+        --accent: #ef9a78;
+        --badge: rgba(239, 154, 120, .11);
+        --wash: #291f1b;
+        --shadow: 0 24px 76px rgba(0, 0, 0, .32);
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 7% 9%, rgba(217, 119, 87, .13), transparent 28rem),
+        radial-gradient(circle at 95% 88%, rgba(231, 166, 106, .11), transparent 25rem),
+        var(--page);
+      color: var(--ink);
+      font-family: Inter, "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    main { width: min(1600px, 100%); margin: 0 auto; padding: 58px 64px 50px; }
+    header { display: flex; align-items: flex-end; justify-content: space-between; gap: 48px; margin-bottom: 42px; }
+    .eyebrow {
+      color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: .23em;
+      text-transform: uppercase; margin-bottom: 13px;
+    }
+    h1 {
+      margin: 0; font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, Georgia, serif;
+      font-size: 62px; line-height: 1; font-weight: 600; letter-spacing: -.05em;
+    }
+    h1 span {
+      display: inline-block; margin-left: 17px; color: var(--muted); font-family: Georgia, serif;
+      font-size: 16px; font-weight: 400; letter-spacing: .30em; vertical-align: .25em;
+    }
+    .lede { margin: 17px 0 0; font-size: 16px; color: var(--ink-soft); letter-spacing: .03em; }
+    .manifesto { text-align: right; max-width: 410px; }
+    .manifesto blockquote {
+      margin: 0 0 14px; font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, Georgia, serif;
+      font-size: 23px; line-height: 1.55; color: var(--ink); font-weight: 500;
+    }
+    .manifesto small { color: var(--muted); font-size: 12px; letter-spacing: .08em; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+    .concept {
+      position: relative; padding: 26px 26px 25px; overflow: hidden;
+      border: 1px solid var(--line); border-radius: 28px; background: var(--paper);
+      box-shadow: var(--shadow); backdrop-filter: blur(14px);
+    }
+    .concept::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(circle at 50% 27%, var(--badge), transparent 54%);
+    }
+    .art { position: relative; display: flex; justify-content: center; padding: 25px 0 24px; }
+    .art img { width: 224px; height: 224px; filter: drop-shadow(0 20px 24px rgba(49, 27, 18, .17)); }
+    .num { position: absolute; top: 26px; left: 28px; color: var(--muted); font: 600 11px/1 Georgia, serif; letter-spacing: .16em; }
+    .concept h2 {
+      margin: 0; font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, Georgia, serif;
+      font-size: 29px; line-height: 1.2; font-weight: 600;
+    }
+    .concept h2 small { margin-left: 8px; color: var(--accent); font: 600 10px/1 Inter, sans-serif; letter-spacing: .15em; text-transform: uppercase; }
+    .concept p { min-height: 66px; margin: 11px 0 17px; color: var(--ink-soft); font-size: 14px; line-height: 1.7; }
+    .sizes { display: flex; align-items: flex-end; gap: 13px; min-height: 48px; margin-bottom: 17px; }
+    .sizes img { display: block; }
+    .sizes .s56 { width: 56px; height: 56px; }
+    .sizes .s36 { width: 36px; height: 36px; }
+    .sizes .s24 { width: 24px; height: 24px; }
+    .sizes .s16 { width: 16px; height: 16px; margin-left: 1px; }
+    .rule { height: 1px; background: var(--line); margin-bottom: 15px; }
+    .foot { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 11px; letter-spacing: .06em; }
+    .palette { display: flex; gap: 6px; }
+    .palette i { display: block; width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
+    footer { display: flex; justify-content: space-between; align-items: center; margin-top: 32px; color: var(--muted); font-size: 12px; letter-spacing: .07em; }
+    footer strong { color: var(--ink-soft); font-weight: 500; }
+    .signature { display: flex; align-items: center; gap: 11px; }
+    .signature::before { content: ""; display: block; width: 27px; height: 1px; background: var(--accent); }
+    @media (max-width: 1100px) {
+      main { padding: 38px 24px; }
+      header { align-items: flex-start; flex-direction: column; gap: 20px; }
+      .manifesto { text-align: left; }
+      .grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 650px) {
+      .grid { grid-template-columns: 1fr; }
+      h1 { font-size: 46px; }
+      footer { align-items: flex-start; flex-direction: column; gap: 9px; }
+    }
+    @media print {
+      body { background: #f3ece4; }
+      .concept { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <div class="eyebrow">Brand exploration · lingyin</div>
+        <h1>铃音<span>LINGYIN</span></h1>
+        <p class="lede">QQ 群聊检索增强智能助手 · 四种标识方向</p>
+      </div>
+      <div class="manifesto">
+        <blockquote>“让每一次提问，<br>都有清晰、可追溯的回响。”</blockquote>
+        <small>WARM TERRACOTTA · CREAM · ESPRESSO</small>
+      </div>
+    </header>
+
+    <section class="grid" aria-label="Logo 概念">
+      <article class="concept">
+        <span class="num">CONCEPT 01</span>
+        <div class="art"><img src="lingyin-bellchat.svg" alt="铃语：暖陶土底奶油色铃铛与对话圆点"></div>
+        <h2>铃语 <small>Bellchat</small></h2>
+        <p>把铃铛、聊天气泡和三点正在输入合成一个圆润轮廓。最亲和，也最直接对应“铃音”。</p>
+        <div class="sizes" aria-label="不同显示尺寸">
+          <img class="s56" src="lingyin-bellchat.svg" alt=""><img class="s36" src="lingyin-bellchat.svg" alt="">
+          <img class="s24" src="lingyin-bellchat.svg" alt=""><img class="s16" src="lingyin-bellchat.svg" alt="">
+        </div>
+        <div class="rule"></div>
+        <div class="foot"><span>亲和 · 应用图标</span><span class="palette"><i style="background:#ed9c75"></i><i style="background:#d97757"></i><i style="background:#fff3df"></i></span></div>
+      </article>
+
+      <article class="concept">
+        <span class="num">CONCEPT 02</span>
+        <div class="art"><img src="lingyin-echo-q.svg" alt="回响：深咖底桃橙渐变 Q 与语音柱"></div>
+        <h2>回响 <small>Echo Q</small></h2>
+        <p>字母 Q 化作环形声场，内嵌三根语音柱。在任务栏和小尺寸下最醒目，科技感更强。</p>
+        <div class="sizes" aria-label="不同显示尺寸">
+          <img class="s56" src="lingyin-echo-q.svg" alt=""><img class="s36" src="lingyin-echo-q.svg" alt="">
+          <img class="s24" src="lingyin-echo-q.svg" alt=""><img class="s16" src="lingyin-echo-q.svg" alt="">
+        </div>
+        <div class="rule"></div>
+        <div class="foot"><span>利落 · 高辨识</span><span class="palette"><i style="background:#2b211e"></i><i style="background:#f19a70"></i><i style="background:#ffd2a6"></i></span></div>
+      </article>
+
+      <article class="concept">
+        <span class="num">CONCEPT 03</span>
+        <div class="art"><img src="lingyin-infinity.svg" alt="连环：奶油底陶土与深咖无限对话环"></div>
+        <h2>连环 <small>Infinity</small></h2>
+        <p>两段持续对话交织成无限环，交汇点是暖色圆心。表达长期记忆、上下文延续与连接。</p>
+        <div class="sizes" aria-label="不同显示尺寸">
+          <img class="s56" src="lingyin-infinity.svg" alt=""><img class="s36" src="lingyin-infinity.svg" alt="">
+          <img class="s24" src="lingyin-infinity.svg" alt=""><img class="s16" src="lingyin-infinity.svg" alt="">
+        </div>
+        <div class="rule"></div>
+        <div class="foot"><span>连续 · 多轮对话</span><span class="palette"><i style="background:#d96d4b"></i><i style="background:#ee9761"></i><i style="background:#2b211e"></i></span></div>
+      </article>
+
+      <article class="concept">
+        <span class="num">CONCEPT 04</span>
+        <div class="art"><img src="lingyin-spark.svg" alt="星引：深咖底桃橙四芒星与环绕轨道"></div>
+        <h2>星引 <small>Spark</small></h2>
+        <p>一颗带轨道的四芒星，像被检索点亮的知识坐标。更有 AI 联想，适合深色界面与启动页。</p>
+        <div class="sizes" aria-label="不同显示尺寸">
+          <img class="s56" src="lingyin-spark.svg" alt=""><img class="s36" src="lingyin-spark.svg" alt="">
+          <img class="s24" src="lingyin-spark.svg" alt=""><img class="s16" src="lingyin-spark.svg" alt="">
+        </div>
+        <div class="rule"></div>
+        <div class="foot"><span>灵感 · 深色优先</span><span class="palette"><i style="background:#211a18"></i><i style="background:#ffb07d"></i><i style="background:#ffe7bc"></i></span></div>
+      </article>
+    </section>
+
+    <footer>
+      <span class="signature"><strong>推荐从 01 铃语或 02 回响起步</strong>　01 最贴合品牌名，02 在 16–32px 下更易识别</span>
+      <span>LINGYIN · LOGO STUDY · 2026.12</span>
+    </footer>
+  </main>
+</body>
+</html>

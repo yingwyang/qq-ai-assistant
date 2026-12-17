@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">连环 · 无限对话环</title>
+  <desc id="desc">暖奶油圆角方标，陶土至深咖渐变的连续无限对话缎带。</desc>
+  <defs>
+    <linearGradient id="inf-bg" x1="80" y1="44" x2="440" y2="472" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fffaf2"/>
+      <stop offset=".56" stop-color="#fff2e2"/>
+      <stop offset="1" stop-color="#f6ddc7"/>
+    </linearGradient>
+    <radialGradient id="inf-light" cx=".25" cy=".12" r=".8">
+      <stop offset="0" stop-color="#fff" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="inf-ribbon" x1="72" y1="330" x2="440" y2="172" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d96d4b"/>
+      <stop offset=".45" stop-color="#ee9761"/>
+      <stop offset=".7" stop-color="#8d6754"/>
+      <stop offset="1" stop-color="#2b211e"/>
+    </linearGradient>
+    <filter id="inf-shadow" x="-20%" y="-25%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="12" stdDeviation="11" flood-color="#813e27" flood-opacity=".18"/>
+    </filter>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="126" fill="url(#inf-bg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="126" fill="url(#inf-light)"/>
+  <rect x="39" y="39" width="434" height="434" rx="112" fill="none" stroke="#c59076" stroke-opacity=".2" stroke-width="2"/>
+  <g filter="url(#inf-shadow)" fill="none" stroke="url(#inf-ribbon)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 256c-26-40-58-76-104-76-48 0-76 38-76 76s28 76 76 76c46 0 78-36 104-76Z"/>
+    <path d="M256 256c26-40 58-76 104-76 48 0 76 38 76 76s-28 76-76 76c-46 0-78-36-104-76Z"/>
+  </g>
+  <circle cx="256" cy="256" r="33" fill="#fff4e6"/>
+  <circle cx="256" cy="256" r="18" fill="#d97757"/>
+  <path d="M393 105c3 18 10 25 28 28-18 3-25 10-28 28-3-18-10-25-28-28 18-3 25-10 28-28Z" fill="#d97757"/>
+</svg>

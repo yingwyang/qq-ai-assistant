@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">星引 · 检索启明星</title>
+  <desc id="desc">深咖圆角方标，桃橙渐变四芒星与环绕轨道，中央为留空圆孔。</desc>
+  <defs>
+    <linearGradient id="sp-bg" x1="70" y1="44" x2="452" y2="472" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#332622"/>
+      <stop offset=".5" stop-color="#211a18"/>
+      <stop offset="1" stop-color="#141110"/>
+    </linearGradient>
+    <radialGradient id="sp-glow" cx=".5" cy=".46" r=".58">
+      <stop offset="0" stop-color="#ff9b6c" stop-opacity=".2"/>
+      <stop offset=".7" stop-color="#ff9b6c" stop-opacity=".03"/>
+      <stop offset="1" stop-color="#ff9b6c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sp-star" x1="162" y1="98" x2="342" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe7bc"/>
+      <stop offset=".48" stop-color="#ffb07d"/>
+      <stop offset="1" stop-color="#e36f51"/>
+    </linearGradient>
+    <linearGradient id="sp-orbit" x1="92" y1="204" x2="422" y2="310" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe5be" stop-opacity=".08"/>
+      <stop offset=".28" stop-color="#ffe5be" stop-opacity=".64"/>
+      <stop offset=".72" stop-color="#f2a377" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#f2a377" stop-opacity=".04"/>
+    </linearGradient>
+    <filter id="sp-shadow" x="-30%" y="-25%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000" flood-opacity=".42"/>
+    </filter>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="126" fill="url(#sp-bg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="126" fill="url(#sp-glow)"/>
+  <rect x="39" y="39" width="434" height="434" rx="112" fill="none" stroke="#ffe0c1" stroke-opacity=".13" stroke-width="2"/>
+  <g transform="rotate(-24 256 256)">
+    <ellipse cx="256" cy="256" rx="200" ry="84" fill="none" stroke="url(#sp-orbit)" stroke-width="6"/>
+    <circle cx="101" cy="190" r="9" fill="#fff0d4"/>
+    <circle cx="404" cy="326" r="7" fill="#ffb583"/>
+  </g>
+  <path filter="url(#sp-shadow)" d="M256 67c12 92 101 181 193 193-92 12-181 101-193 193-12-92-101-181-193-193 92-12 181-101 193-193Z" fill="url(#sp-star)"/>
+  <circle cx="256" cy="256" r="52" fill="#231b18"/>
+  <circle cx="256" cy="256" r="34" fill="none" stroke="#ffd3a4" stroke-opacity=".4" stroke-width="3"/>
+  <circle cx="256" cy="256" r="13" fill="#ffe2b7"/>
+  <path d="M400 112c2 13 8 19 21 21-13 2-19 8-21 21-2-13-8-19-21-21 13-2 19-8 21-21Z" fill="#ffd6a6"/>
+  <circle cx="113" cy="388" r="6" fill="#e58161"/>
+</svg>
