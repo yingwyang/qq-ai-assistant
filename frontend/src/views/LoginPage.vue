@@ -95,6 +95,8 @@
               <input
                 v-model="loginForm.username"
                 type="text"
+                name="username"
+                autocomplete="username"
                 placeholder="请输入账号"
                 required
                 :disabled="isProcessing"
@@ -113,6 +115,8 @@
               <input
                 v-model="loginForm.password"
                 :type="showLoginPassword ? 'text' : 'password'"
+                name="password"
+                autocomplete="current-password"
                 placeholder="请输入密码"
                 required
                 :disabled="isProcessing"
@@ -174,6 +178,8 @@
               <input
                 v-model="registerForm.username"
                 type="text"
+                name="username"
+                autocomplete="username"
                 placeholder="请输入账号"
                 required
                 :disabled="isProcessing"
@@ -191,6 +197,8 @@
               <input
                 v-model="registerForm.nickname"
                 type="text"
+                name="nickname"
+                autocomplete="nickname"
                 placeholder="请输入昵称（可选）"
                 :disabled="isProcessing"
                 maxlength="32"
@@ -208,6 +216,8 @@
               <input
                 v-model="registerForm.password"
                 :type="showRegisterPassword ? 'text' : 'password'"
+                name="new-password"
+                autocomplete="new-password"
                 :placeholder="PASSWORD_PLACEHOLDER"
                 required
                 :disabled="isProcessing"
@@ -238,6 +248,8 @@
               <input
                 v-model="registerForm.confirmPassword"
                 :type="showRegisterPassword ? 'text' : 'password'"
+                name="confirm-password"
+                autocomplete="new-password"
                 placeholder="请再次输入密码"
                 required
                 :disabled="isProcessing"
@@ -255,6 +267,7 @@
               <input
                 v-model.trim="registerForm.inviteCode"
                 type="text"
+                name="inviteCode"
                 :placeholder="INVITE_CODE_PLACEHOLDER"
                 autocomplete="off"
                 maxlength="32"
@@ -325,28 +338,48 @@ export default {
     // 记住我：勾选后后端签发 30 天有效期 Cookie；选择记忆在 localStorage
     const REMEMBER_KEY = 'login_remember_me';
     const rememberMe = ref(localStorage.getItem(REMEMBER_KEY) === '1');
-    // 从 sessionStorage 恢复表单草稿
-    const loadDraft = (key, fallback) => {
+    // 从 sessionStorage 恢复非敏感表单草稿；旧版本可能存过密码，进入页面即剥离。
+    const loadSafeDraft = (key, allowedKeys) => {
       try {
         const raw = sessionStorage.getItem(key);
-        return raw ? { ...fallback, ...JSON.parse(raw) } : { ...fallback };
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sessionStorage.removeItem(key);
+          return {};
+        }
+        const safe = {};
+        for (const field of allowedKeys) {
+          if (typeof parsed[field] === 'string') safe[field] = parsed[field];
+        }
+        if (Object.keys(parsed).some((field) => !allowedKeys.includes(field))) {
+          if (Object.values(safe).some((value) => value.trim())) {
+            sessionStorage.setItem(key, JSON.stringify(safe));
+          } else {
+            sessionStorage.removeItem(key);
+          }
+        }
+        return safe;
       } catch (e) {
-        return { ...fallback };
+        try { sessionStorage.removeItem(key); } catch { /* ignore */ }
+        return {};
       }
     };
 
-    const loginForm = reactive(loadDraft(LOGIN_FORM_KEY, {
+    const loginForm = reactive({
       username: '',
-      password: ''
-    }));
+      password: '',
+      ...loadSafeDraft(LOGIN_FORM_KEY, ['username'])
+    });
 
-    const registerForm = reactive(loadDraft(REGISTER_FORM_KEY, {
+    const registerForm = reactive({
       username: '',
       nickname: '',
       password: '',
       confirmPassword: '',
-      inviteCode: ''
-    }));
+      inviteCode: '',
+      ...loadSafeDraft(REGISTER_FORM_KEY, ['username', 'nickname', 'inviteCode'])
+    });
 
     // 恢复上次的登录/注册标签页
     try {
@@ -355,21 +388,24 @@ export default {
       // ignore
     }
 
-    // 监听表单变化，自动持久化到 sessionStorage
-    watch(loginForm, (val) => {
+    const saveDraft = (key, draft) => {
       try {
-        sessionStorage.setItem(LOGIN_FORM_KEY, JSON.stringify(val));
+        if (Object.values(draft).some((value) => String(value || '').trim())) {
+          sessionStorage.setItem(key, JSON.stringify(draft));
+        } else {
+          sessionStorage.removeItem(key);
+        }
       } catch (e) {
         // ignore
       }
-    }, { deep: true });
+    };
 
-    watch(registerForm, (val) => {
-      try {
-        sessionStorage.setItem(REGISTER_FORM_KEY, JSON.stringify(val));
-      } catch (e) {        // ignore
-      }
-    }, { deep: true });
+    // 仅持久化账号/昵称/邀请码；密码与确认密码永远不进入 Web Storage。
+    watch(() => loginForm.username, (username) => saveDraft(LOGIN_FORM_KEY, { username }));
+    watch(
+      () => [registerForm.username, registerForm.nickname, registerForm.inviteCode],
+      ([username, nickname, inviteCode]) => saveDraft(REGISTER_FORM_KEY, { username, nickname, inviteCode })
+    );
 
     watch(isRegistering, (val) => {
       try {

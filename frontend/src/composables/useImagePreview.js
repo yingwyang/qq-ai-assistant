@@ -1,10 +1,13 @@
 import { ref } from 'vue';
+import { toMediaUrl } from '../utils/mediaUrl';
 
 // 模块级单例状态 —— 所有组件共享同一份预览窗口
 const visible = ref(false);
 const currentUrl = ref('');
 const imageList = ref([]); // Array<{url, alt?}> 或 Array<string>
 const currentIndex = ref(0);
+let bodyLocked = false;
+let previousBodyOverflow = '';
 
 const normalizeUrl = (item) => {
   if (typeof item === 'string') return item;
@@ -30,21 +33,35 @@ const createKeyHandler = () => {
   };
 };
 
-const open = (target, list) => {
-  const url = normalizeUrl(target);
+const open = (target, list, options) => {
+  const url = toMediaUrl(normalizeUrl(target));
   if (!url) return;
-  if (Array.isArray(list) && list.length > 0) {
-    const urls = list.map(normalizeUrl).filter(Boolean);
-    const idx = urls.indexOf(url);
-    imageList.value = urls;
-    currentIndex.value = idx >= 0 ? idx : 0;
-    currentUrl.value = urls[currentIndex.value] || url;
+  const entries = (Array.isArray(list) ? list : []).map((item) => {
+    const itemUrl = toMediaUrl(normalizeUrl(item));
+    if (!itemUrl) return null;
+    const rawKey = item && typeof item === 'object' ? (item.key ?? item.messageId ?? item.id) : null;
+    return { url: itemUrl, key: rawKey == null ? null : String(rawKey) };
+  }).filter(Boolean);
+
+  let idx = -1;
+  const wantedKey = options && options.key != null ? String(options.key) : null;
+  if (wantedKey !== null) idx = entries.findIndex((entry) => entry.key === wantedKey);
+  if (idx < 0) idx = entries.findIndex((entry) => entry.url === url);
+  if (idx >= 0) {
+    // 同一消息的缩略图回退到远端地址时，本次预览会话也用这个已验证可展示的地址。
+    entries[idx].url = url;
   } else {
-    imageList.value = [url];
-    currentIndex.value = 0;
-    currentUrl.value = url;
+    entries.push({ url, key: wantedKey });
+    idx = entries.length - 1;
   }
+  imageList.value = entries.map((entry) => entry.url);
+  currentIndex.value = idx;
+  currentUrl.value = url;
   visible.value = true;
+  if (!bodyLocked) {
+    previousBodyOverflow = document.body.style.overflow;
+    bodyLocked = true;
+  }
   document.body.style.overflow = 'hidden';
 
   // 注册键盘监听（先移除旧监听防重复）
@@ -60,7 +77,12 @@ const close = () => {
   currentUrl.value = '';
   imageList.value = [];
   currentIndex.value = 0;
-  document.body.style.overflow = '';
+  if (bodyLocked) {
+    document.body.style.overflow = previousBodyOverflow;
+    bodyLocked = false;
+  } else {
+    document.body.style.overflow = '';
+  }
 
   // 移除键盘监听
   if (keyHandler) {

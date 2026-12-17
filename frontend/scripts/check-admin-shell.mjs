@@ -97,7 +97,9 @@ const TABS = [
   ['用户管理', '.admin-users'],
   ['邀请码管理', '.admin-invite-codes'],
   ['组件控制', '.admin-components'],
+  ['IM 接入', '.admin-im-channel'],
   ['配置管理', '.admin-config'],
+  ['AstrBot 配置', '.admin-astrbot-config'],
   ['系统日志', '.admin-logs'],
   ['媒体管理', '.admin-media'],
   ['数据维护', '.admin-backup'],
@@ -109,6 +111,16 @@ const TABS = [
   ['退款审批', '.admin-refund-approve'],
   ['纠纷处理', '.admin-dispute'],
 ];
+const renderedNav = await page.locator('.admin-sidebar .nav-item').evaluateAll((els) => els.map((el) => ({
+  tag: el.tagName,
+  type: el.getAttribute('type'),
+  current: el.getAttribute('aria-current'),
+})));
+check(`${TABS.length} 个渲染导航项全部纳入回归清单`, renderedNav.length === TABS.length, `渲染 ${renderedNav.length} / 清单 ${TABS.length}`);
+check('后台导航均为原生 button[type=button]，并有 aria-current 指明当前页',
+  renderedNav.every((item) => item.tag === 'BUTTON' && item.type === 'button')
+  && renderedNav.filter((item) => item.current === 'page').length === 1,
+  renderedNav.map((item) => item.tag).slice(0, 3).join(', '));
 const missing = [];
 const withoutHeader = [];
 for (const [label, selector] of TABS) {
@@ -117,8 +129,8 @@ for (const [label, selector] of TABS) {
   if ((await page.locator(selector).count()) === 0) missing.push(label);
   else if ((await page.locator(`${selector} .page-header`).count()) === 0) withoutHeader.push(label);
 }
-check('15 个页面都能打开', missing.length === 0, missing.join(', ') || 'all ok');
-check('15 个页面都有统一页头', withoutHeader.length === 0, withoutHeader.join(', ') || 'all ok');
+check(`${TABS.length} 个页面都能打开`, missing.length === 0, missing.join(', ') || 'all ok');
+check(`${TABS.length} 个页面都有统一页头`, withoutHeader.length === 0, withoutHeader.join(', ') || 'all ok');
 
 const confirmCalls = await page.evaluate(() => window.__confirmCalls);
 check('管理端未使用 window.confirm', confirmCalls === 0, `调用 ${confirmCalls} 次`);

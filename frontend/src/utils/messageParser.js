@@ -1,4 +1,7 @@
 // 消息内容解析工具 — 提取合并转发消息/XML 标题等
+import { toMediaUrl } from './mediaUrl';
+
+export { toMediaUrl };
 
 /**
  * 从 XML 字符串中提取所有 <item> 下的 <title> 文本
@@ -73,36 +76,43 @@ export function extractForwardMessages(msg) {
   return [];
 }
 
-/** 本地媒体路径 → 可访问 URL（与 MessageContent 内的实现保持一致，保证图片预览能匹配索引） */
-export function toMediaUrl(path) {
-  if (!path) return '';
-  if (path.startsWith('http')) return path;
-  if (path.startsWith('/images/') || path.startsWith('/uploads/')) {
-    return `http://localhost:8081${path}`;
-  }
-  return path;
-}
+const NON_IMAGE_TYPES = new Set(['VIDEO', 'VOICE', 'AUDIO', 'RECORD', 'FILE', 'FORWARD', 'APP', 'REPLY']);
+const IMAGE_PATH_RE = /^\/images\/(?:images\/|[^/]+\.(?:jpg|jpeg|png|gif|webp|bmp)(?:[?#].*)?$)|\/uploads\/.*\.(?:jpg|jpeg|png|gif|webp|bmp)(?:[?#].*)?$/i;
 
 /**
- * 从一条消息中提取图片 URL（与 MessageContent 的 imageUrl 计算逻辑保持一致）。
- * 用于组装"当前会话的图片列表"，供图片预览左右切换使用。
- * @param {Object} msg - 消息对象
- * @returns {string} 图片 URL，取不到时返回空串
+ * 从消息提取可进入预览的图片 URL。聊天缩略图与图片图库共用这一份规则，
+ * 避免两边分别生成 localhost 绝对地址和同源相对地址后匹配失败。
  */
 export function extractImageUrl(msg) {
-  if (!msg) return '';
+  if (!msg || msg.recalled || msg.deleted || msg.mediaPending) return '';
+  const type = String(msg.messageType || '').toUpperCase();
+  const content = typeof msg.content === 'string' ? msg.content.trim() : '';
+  const cqImage = content.includes('[CQ:image');
+  const cqReplyOrForward = content.includes('[CQ:reply') || content.includes('[CQ:forward');
+
+  // 语音、视频、文件等消息也可能带 /images 或 /uploads 路径；不能只按路径前缀判断。
+  if (NON_IMAGE_TYPES.has(type)) return '';
+  if (cqReplyOrForward) return '';
+
   if (msg.localUrl) return toMediaUrl(msg.localUrl);
-  const c = typeof msg.content === 'string' ? msg.content : '';
-  if (!c) return '';
-  if (/^\/images\//.test(c) || /^\/uploads\//.test(c)) return toMediaUrl(c);
-  // 只认图片类 CQ 码，避免把视频/语音混进图片预览
-  if (c.includes('[CQ:image') || /^\[CQ:image/.test(c) || msg.messageType === 'IMAGE') {
-    const backtick = c.match(/url=`([^`]+)`/);
-    if (backtick && backtick[1]) return backtick[1].replace(/&amp;/g, '&').trim();
-    const urlMatch = c.match(/url=([^,\]]+)/);
-    if (urlMatch && urlMatch[1]) return urlMatch[1].replace(/&amp;/g, '&').trim();
-    const fileMatch = c.match(/file=([^,\]]+)/);
-    if (fileMatch && fileMatch[1]) return toMediaUrl(fileMatch[1].replace(/&amp;/g, '&').trim());
+  if (!content) return '';
+
+  const declaredImage = type === 'IMAGE' || cqImage;
+  if (declaredImage) {
+    if (/^\/(?:images|uploads)\//i.test(content)) return toMediaUrl(content);
+    if (/^https?:\/\//i.test(content)) return toMediaUrl(content.replace(/&amp;/g, '&'));
   }
+
+  // 历史文本里可能带前置文本/表情，只对图片路径或明确图片消息启用。
+  const localMatch = content.match(/(?:^|\s)(\/(?:images|uploads)\/\S+)/);
+  if (localMatch && (declaredImage || IMAGE_PATH_RE.test(localMatch[1]))) return toMediaUrl(localMatch[1]);
+  if (!declaredImage) return '';
+
+  const backtick = content.match(/url=`([^`]+)`/);
+  if (backtick && backtick[1]) return toMediaUrl(backtick[1].replace(/&amp;/g, '&'));
+  const urlMatch = content.match(/url=([^,\]]+)/);
+  if (urlMatch && urlMatch[1]) return toMediaUrl(urlMatch[1].replace(/&amp;/g, '&'));
+  const fileMatch = content.match(/file=([^,\]]+)/);
+  if (fileMatch && fileMatch[1]) return toMediaUrl(fileMatch[1].replace(/&amp;/g, '&'));
   return '';
 }

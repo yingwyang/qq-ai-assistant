@@ -26,7 +26,13 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
   const markUserScrollInput = () => { lastUserScrollInputAt = Date.now(); };
   const atBottomState = ref(true);
   const chatImageGallery = computed(() =>
-    (messages.value || []).map(extractImageUrl).filter(Boolean)
+    (messages.value || []).map((msg, index) => {
+      const url = extractImageUrl(msg);
+      if (!url) return null;
+      // 带稳定键：同一张图被重复发送、或缩略图回退到远端链接时，仍能定位到被点击的那一条。
+      const key = msg.id != null ? `message:${msg.id}` : (msg.messageId ? `remote:${msg.messageId}` : `index:${index}`);
+      return { key, url };
+    }).filter(Boolean)
   );
 
   const lastSeenIndex = computed(() => {

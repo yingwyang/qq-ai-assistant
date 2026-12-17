@@ -220,7 +220,7 @@ import Icon from './Icon.vue';
 import RichTextRenderer from './RichTextRenderer.vue';
 import { systemApi, formatFileSize } from '../services/api';
 import { useImagePreview } from '../composables/useImagePreview';
-import { extractForwardXmlTitles, extractForwardMessages } from '../utils/messageParser';
+import { extractForwardXmlTitles, extractForwardMessages, extractImageUrl } from '../utils/messageParser';
 import logger from '../utils/logger';
 
 export default {
@@ -235,7 +235,7 @@ export default {
       type: Map,
       default: () => new Map()
     },
-    /** 当前会话的图片列表（含本消息），用于图片预览左右切换；为空时退化为只预览当前图 */
+    /** 当前会话的图片列表（含本消息）或带 key 的图库条目；为空时退化为只预览当前图 */
     gallery: {
       type: Array,
       default: () => []
@@ -252,9 +252,10 @@ export default {
     const openGalleryImage = (url) => {
       if (!url) return;
       const list = (Array.isArray(props.gallery) ? props.gallery : []).filter(Boolean);
-      // 被点的图若不在列表里（例如消息刚加载完），补进来，避免索引回落到第一张
-      const target = list.includes(url) ? list : [...list, url];
-      openImage(url, target);
+      const id = props.message?.id;
+      const key = id != null ? `message:${id}` : (props.message?.messageId ? `remote:${props.message.messageId}` : null);
+      // 稳定键优先于 URL 匹配：缩略图回退到远端地址时，被点击的仍是图库里的同一条消息。
+      openImage(url, list, key ? { key } : undefined);
     };
     const isPlaying = ref(false);
 
@@ -836,40 +837,8 @@ export default {
       return local ? local[1] : url;
     };
     
-    // 提取图片URL
-    const imageUrl = computed(() => {
-      // 优先使用后端下载的本地 URL（合并转发子消息）
-      if (props.message.localUrl) {
-        return getLocalMediaUrl(props.message.localUrl);
-      }
-      const c = content.value;
-      // 内容可能带前置文本/表情，路径不一定在开头
-      const localMatch = c.match(/(?:^|\s)(\/images\/\S+|\/uploads\/\S+)/);
-      if (localMatch) return getLocalMediaUrl(localMatch[1]);
-      // 如果已经是本地路径
-      if (/^\/images\//.test(c) || /^\/uploads\//.test(c)) {
-        return getLocalMediaUrl(c);
-      }
-      // 官方机器人的附件 URL 直接展示（签名 URL 有时效）
-      if (c.startsWith('http')) return c;
-      // 从CQ码提取，优先 url，其次 file
-      const backtickMatch = c.match(/url=`([^`]+)`/);
-      if (backtickMatch && backtickMatch[1]) {
-        const url = backtickMatch[1].replace(/&amp;/g, '&').trim();
-        if (url) return url;
-      }
-      const urlMatch = c.match(/url=([^,\]]+)/);
-      if (urlMatch && urlMatch[1]) {
-        const url = urlMatch[1].replace(/&amp;/g, '&').trim();
-        if (url) return url;
-      }
-      const fileMatch = c.match(/file=([^,\]]+)/);
-      if (fileMatch && fileMatch[1]) {
-        const file = fileMatch[1].replace(/&amp;/g, '&').trim();
-        if (file) return getLocalMediaUrl(file);
-      }
-      return '';
-    });
+    // 缩略图与图库共用同一个提取器，防止地址规则、类型过滤再次漂移。
+    const imageUrl = computed(() => extractImageUrl(props.message));
 
     // 提取语音URL
     const voiceUrl = computed(() => {

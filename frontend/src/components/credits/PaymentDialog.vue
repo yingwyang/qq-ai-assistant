@@ -14,12 +14,12 @@
           <div class="pay-header">
             <div class="pay-header-main">
               <h3 id="pay-dialog-title" class="pay-title">
-                {{ isResultStep ? '订单已提交' : '确认订单' }}
+                {{ isResultStep ? resultTitle : '确认购买申请' }}
               </h3>
               <p class="pay-subtitle">
                 {{ isResultStep
-                  ? '请按下方指引完成付款，管理员确认到账后自动发放权益'
-                  : '本系统采用人工确认收款，无需扫码支付；提交订单后由管理员核对到账' }}
+                  ? resultSubtitle
+                  : '本系统当前仅支持人工确认收款（线下协商），不会在此页面发起在线扣款' }}
               </p>
             </div>
             <button class="pay-close" type="button" aria-label="关闭" @click="close">×</button>
@@ -80,7 +80,7 @@
                       人工确认收款
                       <span class="pay-method-tag is-recommend">当前通道</span>
                     </span>
-                    <span class="pay-method-desc">提交订单后按管理员指引完成付款，管理员核对到账后立即发放积分与权益</span>
+                    <span class="pay-method-desc">提交后请联系管理员确认收款方式；管理员核对到账后再发放积分与权益</span>
                   </span>
                 </button>
                 <button type="button" class="pay-method is-disabled" disabled aria-disabled="true">
@@ -90,7 +90,7 @@
                       在线支付（微信 / 支付宝）
                       <span class="pay-method-tag is-muted">未开通</span>
                     </span>
-                    <span class="pay-method-desc">当前部署仅支持人工确认收款，在线支付未开通；提交订单后按管理员指引完成付款</span>
+                    <span class="pay-method-desc">当前部署未接入在线支付，请使用人工确认收款通道</span>
                   </span>
                 </button>
               </div>
@@ -99,14 +99,14 @@
             <div class="pay-notes">
               <h5 class="pay-block-title">服务须知</h5>
               <ol>
-                <li>提交订单后状态为「待确认收款」，未确认前不会扣减或发放任何积分权益。</li>
-                <li>管理员确认到账后，积分与权益自动到账，可在「我的订单」查看订单时间轴。</li>
+                <li>提交后状态为「待确认收款」，不会从此页面扣款，也不会提前发放积分权益。</li>
+                <li>请先联系管理员确认收款方式；管理员在后台确认到账后，积分与权益自动发放。</li>
                 <li>待确认收款的订单可随时取消；已支付订单如需退款，可发起退款申请。</li>
               </ol>
             </div>
           </div>
 
-          <!-- 第二步：完成付款 -->
+          <!-- 第二步：购买申请已提交 -->
           <div v-else class="pay-body">
             <div class="pay-result">
               <div class="pay-result-icon" :class="resultStatus === 'PENDING' ? 'is-pending' : 'is-paid'">
@@ -142,10 +142,10 @@
             <div class="pay-notes">
               <h5 class="pay-block-title">下一步</h5>
               <ol>
-                <li v-if="resultStatus === 'PENDING'">按管理员指引完成付款，并在付款备注中填写订单号，便于快速核对。</li>
-                <li v-if="resultStatus === 'PENDING'">管理员在后台「订单管理」中确认收款后，积分与权益自动到账。</li>
+                <li v-if="resultStatus === 'PENDING'">先联系管理员确认收款方式；本页不会发起在线扣款，请勿向未经确认的账户付款。</li>
+                <li v-if="resultStatus === 'PENDING'">实际付款时在备注中填写订单号；管理员在后台「订单管理」确认到账后，积分与权益自动发放。</li>
                 <li v-else>权益已发放，可在「我的订单」查看订单详情与关联流水。</li>
-                <li>如长时间未确认，可复制订单号联系管理员处理。</li>
+                <li>如长时间未确认，可到「我的订单」复制订单号，通过你获取本服务的原渠道联系管理员核对。</li>
               </ol>
             </div>
           </div>
@@ -169,14 +169,14 @@
                   :title="canSubmit ? '' : '请先勾选并同意服务协议'"
                   @click="onConfirm"
                 >
-                  {{ submitting ? '提交中...' : `确认支付 ¥${amountText}` }}
+                  {{ submitting ? '提交中...' : `提交购买申请 ¥${amountText}` }}
                 </button>
               </div>
             </template>
             <template v-else>
               <div class="pay-footer-note">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1" stroke-linecap="round"/></svg>
-                <span>订单号已复制到订单列表并高亮，可随时在「我的订单」中继续处理。</span>
+                <span>订单号已记录在「我的订单」中，可随时回来查看确认进度。</span>
               </div>
               <div class="pay-footer-actions">
                 <button type="button" class="pay-btn is-ghost" @click="finish">完成</button>
@@ -199,9 +199,10 @@ import { orderStatusText } from '../../config/orderStatus';
  * 企业级支付确认弹窗（支付链路唯一入口）
  *
  * 设计约定（对应需求「支付用的二维码替换成按钮」）：
- *  - 不出现任何二维码/收款码/扫码文案；用户通过「确认支付」按钮提交订单，
+ *  - 不出现任何二维码/收款码/扫码文案；用户通过「提交购买申请」按钮提交订单，
  *    支付方式以按钮组（radiogroup）呈现，默认且当前唯一通道为「人工确认收款」。
- *  - 两步式：step1 确认订单（明细 + 支付方式 + 协议勾选）→ step2 完成付款（订单号 + 状态 + 后续指引）。
+ *  - 两步式：step1 确认购买申请（明细 + 支付方式 + 协议勾选）→ step2 提交结果（订单号 + 状态 + 后续指引）。
+ *  - 页面不发起在线扣款、也不声称已完成支付；人工确认通道必须如实说明需线下联系管理员。
  *  - 组件本身不发请求：由父组件监听 confirm 调用接口，并把结果通过 result 传回，
  *    这样支付结果与订单列表刷新都由页面的单一数据源负责。
  */
@@ -224,7 +225,7 @@ export default {
 
     const steps = [
       { key: 'confirm', label: '确认订单' },
-      { key: 'pay', label: '完成付款' },
+      { key: 'submit', label: '提交购买申请' },
       { key: 'verify', label: '管理员确认到账' },
     ];
 
@@ -251,6 +252,11 @@ export default {
         ? '管理员确认到账后，积分与权益会自动发放到你的账户。'
         : '积分与权益已发放，可在「我的订单」中查看详情。';
     });
+    const resultSubtitle = computed(() => (
+      resultStatus.value === 'PENDING'
+        ? '订单已进入待确认收款；请先联系管理员确认收款方式，管理员确认到账后自动发放权益。'
+        : '管理员已确认收款，积分与权益已发放。'
+    ));
 
     watch(() => props.visible, (v) => {
       if (v) {
@@ -313,7 +319,7 @@ export default {
     return {
       agreed, method, dialogRef, steps,
       isResultStep, stepIndex, isMonthCard, planTypeText, amountText, durationText, features,
-      canSubmit, resultStatus, resultStatusText, resultAmountText, resultTitle, resultMessage,
+      canSubmit, resultStatus, resultStatusText, resultAmountText, resultTitle, resultMessage, resultSubtitle,
       close, finish, onConfirm, viewOrder, copyOrderNo,
     };
   },

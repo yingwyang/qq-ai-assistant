@@ -67,10 +67,12 @@
             <span class="menu-arrow" :class="{ expanded: activeSubmenu === 'qq-login' }">›</span>
           </div>
           <div v-show="activeSubmenu === 'qq-login'" class="submenu qq-login-submenu">
-            <div v-if="imAdmission.type === 'vnc'" class="qq-login-content">
-              <div class="qq-qr-header"><span class="qq-qr-title">{{ imAdmission.title || 'SnowLuma 登录' }}</span></div>
-              <p class="qq-qr-tip">{{ imAdmission.instructions }}</p>
-              <a :href="imAdmission.actionUrl" target="_blank" rel="noopener" class="qq-mini-btn">打开远程登录</a>
+          <div v-if="imAdmission.type === 'vnc'" class="qq-login-content">
+            <div class="qq-qr-header"><span class="qq-qr-title">{{ imAdmission.title || 'SnowLuma 登录' }}</span></div>
+            <p class="qq-qr-tip">{{ imAdmission.instructions }}</p>
+            <p v-if="imAdmission.loginState === 'online'" class="qq-vnc-state is-online" role="status">OneBot 已在线</p>
+            <p v-else class="qq-vnc-state" role="status">等待 OneBot 上线…</p>
+            <a :href="imAdmission.actionUrl" target="_blank" rel="noopener" class="qq-mini-btn">打开远程登录</a>
             </div>
             <div v-else-if="imAdmission.type === 'none'" class="qq-login-content">
               <div class="qq-qr-empty">
@@ -301,6 +303,30 @@ export default {
     } = useComponentControl();
 
     let napCatPollTimer = null;
+    let vncPollTimer = null;
+    let vncPollBusy = false;
+    const stopVncStatusPolling = () => {
+      if (vncPollTimer) {
+        clearInterval(vncPollTimer);
+        vncPollTimer = null;
+      }
+    };
+    const startVncStatusPolling = () => {
+      stopVncStatusPolling();
+      vncPollTimer = setInterval(async () => {
+        if (!props.visible || activeSubmenu.value !== 'qq-login' || imAdmission.value.provider !== 'snowluma') {
+          stopVncStatusPolling();
+          return;
+        }
+        if (vncPollBusy) return;
+        vncPollBusy = true;
+        try {
+          await loadImAdmission();
+        } finally {
+          vncPollBusy = false;
+        }
+      }, 3000);
+    };
     const stopNapCatStatusPolling = () => {
       if (napCatPollTimer) {
         clearInterval(napCatPollTimer);
@@ -371,6 +397,7 @@ export default {
         await loadImAdmission();
         if (imAdmission.value.provider === 'official' || imAdmission.value.type === 'vnc' || imAdmission.value.type === 'none') {
           stopNapCatStatusPolling();
+          if (imAdmission.value.provider === 'snowluma') startVncStatusPolling();
         } else if (componentStatus.value.napcat?.running) {
           const state = await refreshNapCatLoginStatus();
           if (!state.loggedIn) {
@@ -382,6 +409,7 @@ export default {
         }
       } else if (name === 'qq-login') {
         stopNapCatStatusPolling();
+        stopVncStatusPolling();
       }
       activeSubmenu.value = activeSubmenu.value === name ? '' : name;
       // 展开/收起后重新定位
@@ -411,6 +439,7 @@ export default {
     onBeforeUnmount(() => {
       document.removeEventListener('keydown', handleKeydown);
       stopNapCatStatusPolling();
+      stopVncStatusPolling();
       stopPolling();
     });
 
@@ -422,6 +451,7 @@ export default {
       } else {
         activeSubmenu.value = '';
         stopNapCatStatusPolling();
+        stopVncStatusPolling();
       }
     });
 
@@ -841,6 +871,16 @@ export default {
   font-size: 11px;
   color: var(--text-muted, #888);
   margin-top: 8px;
+}
+.qq-vnc-state {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted, #888);
+  margin: 0;
+}
+.qq-vnc-state.is-online {
+  color: var(--success-color, #1e7e4a);
+  font-weight: 600;
 }
 .qq-qr-secondary {
   text-align: center;

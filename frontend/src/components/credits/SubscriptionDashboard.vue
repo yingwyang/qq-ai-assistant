@@ -44,6 +44,15 @@
       <StatePanel v-if="ordersLoading" state="loading" />
 
       <StatePanel
+        v-else-if="ordersError && orders.length === 0"
+        state="error"
+        title="购买记录加载失败"
+        hint="没有读取到订单数据，这不代表你没有购买记录，请重试。"
+        action-text="重试"
+        @action="loadOrders(orderPage)"
+      />
+
+      <StatePanel
         v-else-if="orders.length === 0"
         state="empty"
         title="还没有买过会员或积分"
@@ -53,6 +62,10 @@
       />
 
       <template v-else>
+        <div v-if="ordersError" class="orders-inline-error" role="alert">
+          <span>刷新失败，当前显示的是上次成功加载的记录。</span>
+          <button type="button" @click="loadOrders(orderPage)">重试</button>
+        </div>
         <table class="orders-table">
           <thead>
             <tr>
@@ -113,6 +126,29 @@
         </div>
 
         <div class="plan-groups">
+          <StatePanel
+            v-if="plansLoading"
+            state="loading"
+            title="正在加载套餐…"
+            hint="价格与权益以服务端配置为准。"
+          />
+          <StatePanel
+            v-else-if="plansError"
+            state="error"
+            title="套餐价格暂时无法加载"
+            hint="为避免按过期价格下单，购买入口已暂停，请重试。"
+            action-text="重新加载"
+            @action="loadPlans"
+          />
+          <StatePanel
+            v-else-if="plans.length === 0"
+            state="empty"
+            title="暂无可购买的套餐"
+            hint="当前没有可售档位，请稍后重试或联系管理员。"
+            action-text="重试"
+            @action="loadPlans"
+          />
+          <template v-else>
           <!-- 月卡组 -->
           <div class="plan-group" v-if="monthlyCardPlans.length > 0">
             <div class="plan-group-header">
@@ -142,7 +178,7 @@
                 >
                   <span v-if="purchasingPlan === plan.planCode">购买中...</span>
                   <span v-else-if="isCurrentPlan(plan.planCode)">已购买</span>
-                  <span v-else>立即购买</span>
+                  <span v-else>申请购买</span>
                 </button>
               </div>
             </div>
@@ -154,7 +190,7 @@
               <div class="plan-group-title">
                 <span class="plan-group-dot direct"></span>
                 <h4>直购积分</h4>
-                <span class="plan-group-sub">按档购买，立即到账</span>
+                <span class="plan-group-sub">提交申请，管理员确认到账后发放积分</span>
               </div>
             </div>
             <div class="plans-grid">
@@ -170,11 +206,12 @@
                 >
                   <span v-if="purchasingPlan === plan.planCode">购买中...</span>
                   <span v-else-if="isCurrentPlan(plan.planCode)">已购买</span>
-                  <span v-else>立即购买</span>
+                  <span v-else>申请购买</span>
                 </button>
               </div>
             </div>
           </div>
+          </template>
         </div>
       </div>
     </div>
@@ -497,6 +534,8 @@ export default {
     const paymentPlan = ref(null);
     const paymentResult = ref(null);
     const plans = ref([]);
+    const plansLoading = ref(false);
+    const plansError = ref('');
     // 折扣真值（来自 credit_rule，随套餐接口下发）：用于双持权益文案，避免写死折数
     const allTierDiscount = ref(null);
     const smallCardDiscount = ref(null);
@@ -506,6 +545,7 @@ export default {
 
     const orders = ref([]);
     const ordersLoading = ref(false);
+    const ordersError = ref('');
     const orderPage = ref(0);
     const orderPageSize = 10;
     const totalOrderPages = ref(1);
@@ -675,31 +715,43 @@ export default {
         logger.warn('刷新当前用户信息失败:', e);
       });
       // 套餐列表先加载，再加载余额（便于 features 查找）
-      subscriptionApi.getPlans().then(data => {
-        applyDiscounts(data);
-        let list;
-        if (Array.isArray(data)) {
-          list = data;
-        } else if (Array.isArray(data?.groups)) {
-          list = [];
-          data.groups.forEach(g => {
-            if (Array.isArray(g?.plans)) list = list.concat(g.plans);
-          });
-        } else if (Array.isArray(data?.plans)) {
-          list = data.plans;
-        } else if (Array.isArray(data?.directPlans) || Array.isArray(data?.monthlyCards)) {
-          list = [];
-          if (Array.isArray(data.directPlans)) list = list.concat(data.directPlans);
-          if (Array.isArray(data.monthlyCards)) list = list.concat(data.monthlyCards);
-        } else {
-          list = [];
-        }
-        plans.value = list.map(normalizePlan);
-      }).catch(() => {
-        plans.value = mockPlans();
-      }).finally(() => {
+      loadPlans().finally(() => {
         loadBalanceAndTier();
       });
+    }
+
+    const parsePlansPayload = (data) => {
+      if (Array.isArray(data)) return data;
+      if (Array.isArray(data?.groups)) {
+        return data.groups.flatMap(g => (Array.isArray(g?.plans) ? g.plans : []));
+      }
+      if (Array.isArray(data?.plans)) return data.plans;
+      if (Array.isArray(data?.directPlans) || Array.isArray(data?.monthlyCards)) {
+        return [
+          ...(Array.isArray(data.directPlans) ? data.directPlans : []),
+          ...(Array.isArray(data.monthlyCards) ? data.monthlyCards : []),
+        ];
+      }
+      return [];
+    };
+
+    /** 价格与可售档位必须来自服务端；失败时宁可暂停购买，也不回退到会过期的本地价格。 */
+    async function loadPlans() {
+      plansLoading.value = true;
+      plansError.value = '';
+      try {
+        const data = await subscriptionApi.getPlans();
+        applyDiscounts(data);
+        plans.value = parsePlansPayload(data).map(normalizePlan);
+        return true;
+      } catch (err) {
+        logger.warn('加载套餐列表失败:', err?.message || err);
+        plans.value = [];
+        plansError.value = '未能读取当前价格与权益，请稍后重试。';
+        return false;
+      } finally {
+        plansLoading.value = false;
+      }
     }
 
     /**
@@ -721,26 +773,9 @@ export default {
       if (data.largeCardDiscount != null) largeCardDiscount.value = Number(data.largeCardDiscount);
     }
 
-    /**
-     * 接口不可用时的兜底档位（仅用于渲染骨架，真值一律以 GET /api/subscriptions/plans 为准）。
-     *
-     * 注意：这里的数字必须与后端 credit_rule 的出厂默认值保持一致 ——
-     * 旧版这张兜底表停留在更早的定价（600/3500/16000/45000），接口一挂就会显示过期价格。
-     */
-    function mockPlans() {
-      return [
-        { planCode: 'SMALL_MONTH_CARD', tier: 'SMALL_MONTH_CARD', planName: '小月卡', price: 30, credits: 3000, durationDays: 30, category: 'MONTHLY_CARD', features: ['3000 积分基础', '每日签到额外 +100 积分', '基础模型支持', '专属折扣 9 折', '30 天有效'] },
-        { planCode: 'LARGE_MONTH_CARD', tier: 'LARGE_MONTH_CARD', planName: '大月卡', price: 68, credits: 8000, durationDays: 30, category: 'MONTHLY_CARD', features: ['8000 积分基础', '每日签到额外 +300 积分', '全模型支持', '专属折扣 8 折', '优先响应队列', '30 天有效'] },
-        { planCode: 'LITE', tier: 'LITE', planName: '直购积分·2000', price: 9.9, credits: 2000, durationDays: 30, category: 'DIRECT', features: ['2000 积分', '基础模型支持', '标准响应速度'] },
-        { planCode: 'PRO', tier: 'PRO', planName: '直购积分·4000', price: 59, credits: 4000, durationDays: 30, category: 'DIRECT', features: ['4000 积分', '全模型支持', '优先响应', '30 天文件存储'] },
-        { planCode: 'PROPLUS', tier: 'PROPLUS', planName: '直购积分·12000', price: 219, credits: 12000, durationDays: 30, category: 'DIRECT', features: ['12000 积分', '全模型支持', '高优先级队列', '高级分析功能', '90 天文件存储'] },
-        { planCode: 'ULTRA', tier: 'ULTRA', planName: '直购积分·40000', price: 629, credits: 40000, durationDays: 30, category: 'DIRECT', features: ['40000 积分', '全模型支持', '最高优先级', '全部高级功能', '永久文件存储'] },
-        { planCode: 'MEGA', tier: 'MEGA', planName: '直购积分·100000', price: 648, credits: 100000, durationDays: 30, category: 'DIRECT', features: ['100000 积分', '全模型支持', '最高优先级', '全部高级功能', '永久文件存储', '专属客服支持'] }
-      ];
-    }
-
     function loadOrders(page = 0) {
       ordersLoading.value = true;
+      ordersError.value = '';
       orderPage.value = page;
       const params = { page, size: orderPageSize };
       if (orderStatusFilter.value) params.status = orderStatusFilter.value;
@@ -750,36 +785,23 @@ export default {
         const total = data?.totalElements ?? data?.total ?? orders.value.length;
         totalOrdersCount.value = total;
         totalOrderPages.value = Math.max(1, Math.ceil(total / orderPageSize));
-      }).catch(() => {
-        orders.value = []; totalOrderPages.value = 1;
+      }).catch((err) => {
+        // 刷新失败不把上次成功的记录伪装成“没有订单”；保留列表并给出可重试的明确提示。
+        logger.warn('加载购买记录失败:', err?.message || err);
+        ordersError.value = err?.message || '请检查网络后重试';
+        if (orders.value.length === 0) totalOrderPages.value = 1;
       }).finally(() => { ordersLoading.value = false; });
     }
 
     function openUpgradeDialog() {
-      if (plans.value.length === 0) {
-        subscriptionApi.getPlans().then(data => {
-          applyDiscounts(data);
-          let list;
-          if (Array.isArray(data)) list = data;
-          else if (Array.isArray(data?.groups)) {
-            list = [];
-            data.groups.forEach(g => { if (Array.isArray(g?.plans)) list = list.concat(g.plans); });
-          } else if (Array.isArray(data?.plans)) list = data.plans;
-          else if (Array.isArray(data?.directPlans) || Array.isArray(data?.monthlyCards)) {
-            list = [];
-            if (Array.isArray(data.directPlans)) list = list.concat(data.directPlans);
-            if (Array.isArray(data.monthlyCards)) list = list.concat(data.monthlyCards);
-          } else list = [];
-          plans.value = list.map(normalizePlan);
-        }).catch(() => { plans.value = mockPlans(); });
-      }
       showUpgradeDialog.value = true;
+      if (plans.value.length === 0 && !plansLoading.value) loadPlans();
     }
 
     function isCurrentPlan(code) {
       const plan = plans.value.find(p => p.planCode === code);
       if (!plan) return false;
-      // 只有月卡才显示"再次购买"（续费），直购积分始终显示"立即购买"
+    // 只有月卡才显示"已购买"（同档位不可重复购买），直购积分可再次申请
       if ((plan.category || 'DIRECT') !== 'MONTHLY_CARD') return false;
       const currentTier = currentPlan.value?.tier || tierToPlanCode(currentPlan.value?.planCode);
       // 如果是 ALL 状态，所有月卡都显示"已购买"
@@ -789,8 +811,8 @@ export default {
 
     /**
      * 支付链路（唯一功能约定）：支付用「按钮」而不是二维码/扫码。
-     * 点击「立即购买」→ 打开确认订单弹窗（套餐/金额/支付方式/协议勾选）
-     * → 点「确认支付」提交订单 → 弹窗进入第二步展示订单号与待确认收款状态。
+     * 点击「申请购买」→ 打开确认购买申请弹窗（套餐/金额/支付方式/协议勾选）
+     * → 点「提交购买申请」提交订单 → 弹窗进入第二步展示订单号与待确认收款状态。
      */
     function openPayment(plan) {
       paymentPlan.value = plan;
@@ -843,7 +865,7 @@ export default {
       });
     }
 
-    /** 弹窗「确认支付」：提交订单（后端仍为人工确认收款，下单即 PENDING） */
+    /** 弹窗「提交购买申请」：只创建待确认订单，不发起在线扣款（后端人工确认收款，下单即 PENDING） */
     async function submitPayment() {
       const plan = paymentPlan.value;
       if (!plan || purchasingPlan.value) return;
@@ -1054,10 +1076,10 @@ export default {
     return {
       userInfo, userAvatarUrl, creditsBalance, currentPlan, recentSpent, remainingDays,
       planBadgeClass, planBenefitsText, expiryText,
-      showUpgradeDialog, plans, monthlyCardPlans, directPurchasePlans, monthlyCardDurationLabel, purchasingPlan, isCurrentPlan, openUpgradeDialog, goToCredits,
+      showUpgradeDialog, plans, plansLoading, plansError, loadPlans, monthlyCardPlans, directPurchasePlans, monthlyCardDurationLabel, purchasingPlan, isCurrentPlan, openUpgradeDialog, goToCredits,
       showPaymentDialog, paymentPlan, paymentResult, openPayment, submitPayment, viewPaymentOrder, finishPayment, onPaymentDialogClose,
       orderStatusOptions,
-      orders, ordersLoading, orderPage, totalOrderPages, orderStatusFilter,
+      orders, ordersLoading, ordersError, orderPage, totalOrderPages, orderStatusFilter,
       loadOrders, cancelOrder, openRefundDialog, openOrderDetail, highlightOrderNo,
       showOrderDrawer, detail, relatedTransactions, timelineEvents,
       showRefundDialog, refundTarget, refundReason, refundSubmitting, submitRefund,
@@ -1135,9 +1157,11 @@ export default {
 .btn-link.btn-warn { color: var(--text-primary, #000); }
 .btn-link.btn-warn:hover { background: rgba(0, 0, 0, 0.08); }
 
-.orders-pagination { display: flex; justify-content: center; align-items: center; gap: 15px; margin-top: 16px; font-size: 13px; color: var(--text-secondary, #666); }
-.orders-pagination button { padding: 4px 12px; background: var(--card-bg, #fff); border: 1px solid var(--border-color, #ddd); border-radius: 4px; cursor: pointer; }
-.orders-pagination button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .orders-pagination { display: flex; justify-content: center; align-items: center; gap: 15px; margin-top: 16px; font-size: 13px; color: var(--text-secondary, #666); }
+  .orders-pagination button { padding: 4px 12px; background: var(--card-bg, #fff); border: 1px solid var(--border-color, #ddd); border-radius: 4px; cursor: pointer; }
+  .orders-pagination button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .orders-inline-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--warning-color, #9a6500) 40%, var(--card-bg, #fff)); border-radius: 6px; background: color-mix(in srgb, var(--warning-color, #9a6500) 13%, var(--card-bg, #fff)); color: var(--warning-color, #7a4b00); font-size: 12.5px; }
+  .orders-inline-error button { flex: none; padding: 3px 12px; border: 1px solid currentColor; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
 
 .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
 .upgrade-dialog { background: var(--card-bg, #fff); border-radius: 12px; width: 95%; max-width: 900px; max-height: 90vh; overflow-y: auto; }

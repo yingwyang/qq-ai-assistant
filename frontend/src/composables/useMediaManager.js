@@ -353,6 +353,7 @@ export function useMediaManager({ showSystemMsg, loadDiskUsage } = {}) {
     return Math.max(1, Math.ceil(previewTotalElements.value / previewPageSize.value));
   });
   const previewLoadingPage = ref(false);
+  let previewOpenSeq = 0;
 
   const selectedMediaFiles = computed(() =>
     Array.from(selectedMediaFileIds.value)
@@ -362,33 +363,55 @@ export function useMediaManager({ showSystemMsg, loadDiskUsage } = {}) {
 
   const currentPreviewFile = computed(() => previewFiles.value[currentPreviewIndex.value] || null);
 
-  const openPreview = (startFile) => {
+  const openPreview = async (startFile) => {
     const list = selectedMediaFiles.value.length > 0 ? selectedMediaFiles.value : mediaFiles.value;
     if (!list.length) return;
-    previewFiles.value = list;
     const startIndex = list.findIndex((f) => f.id === startFile.id);
-    currentPreviewIndex.value = startIndex >= 0 ? startIndex : 0;
-    previewMode.value = 'single';
-    showPreviewModal.value = true;
+    const safeStartIndex = startIndex >= 0 ? startIndex : 0;
+    previewFiles.value = list;
+    currentPreviewIndex.value = safeStartIndex;
 
     if (selectedMediaFiles.value.length > 0) {
       previewSource.value = 'selection';
       previewTotalElements.value = list.length;
       previewPage.value = 0;
+      previewMode.value = 'single';
+      showPreviewModal.value = true;
     } else {
       // 从表格某一行进入：算出这一行在「全部媒体」里的全局序号，
-      // 从而知道它属于第几个预览页，单张模式的「上一个/下一个」才能跨页继续。
+      // 再换算成预览相册自己的分页坐标。表格每页（默认 20）与预览相册每页（默认 40）可以不同，
+      // 不能直接拿表格这一页当预览页，否则「下一个」会跳过中间一批文件。
       previewSource.value = 'all';
       previewTotalElements.value = mediaFilesTotal.value || list.length;
-      const globalIndex = mediaFilePage.value * mediaFileSize.value
-        + (startIndex >= 0 ? startIndex : 0);
-      previewPage.value = Math.floor(globalIndex / previewPageSize.value);
+      const globalIndex = mediaFilePage.value * mediaFileSize.value + safeStartIndex;
+      const targetPreviewPage = Math.floor(globalIndex / previewPageSize.value);
+      const targetPreviewIndex = globalIndex - targetPreviewPage * previewPageSize.value;
+      const seq = ++previewOpenSeq;
+
+      if (previewPageSize.value === mediaFileSize.value && targetPreviewPage === mediaFilePage.value) {
+        // 分页粒度相同：当前表格页就是目标预览页，直接展示，零等待。
+        previewPage.value = targetPreviewPage;
+        currentPreviewIndex.value = targetPreviewIndex;
+      } else {
+        // 粒度不同：取以目标图片为坐标的预览页。请求失败时退回当前表格页，保持已点文件可看。
+        const loaded = await loadPreviewPage(targetPreviewPage);
+        if (seq !== previewOpenSeq) return;
+        if (loaded) {
+          currentPreviewIndex.value = Math.min(targetPreviewIndex, Math.max(0, previewFiles.value.length - 1));
+        } else {
+          previewFiles.value = list;
+          previewPage.value = mediaFilePage.value;
+          currentPreviewIndex.value = safeStartIndex;
+        }
+      }
+      previewMode.value = 'single';
+      showPreviewModal.value = true;
     }
   };
 
   const loadPreviewPage = async (page) => {
-    if (previewSource.value === 'selection') return;   // 勾选预览不翻页
-    if (page < 0 || page >= previewTotalPages.value) return;
+    if (previewSource.value === 'selection') return false;   // 勾选预览不翻页
+    if (page < 0 || page >= previewTotalPages.value) return false;
     previewLoadingPage.value = true;
     try {
       const res = await messageApi.getMediaFiles({ ...mediaQuery.value, page, size: previewPageSize.value });
@@ -403,9 +426,12 @@ export function useMediaManager({ showSystemMsg, loadDiskUsage } = {}) {
         mediaFileCache.value = newCache;
         previewPage.value = page;
         currentPreviewIndex.value = 0;
+        return true;
       }
+      return false;
     } catch (error) {
       logger.error('加载预览页失败:', error);
+      return false;
     } finally {
       previewLoadingPage.value = false;
     }
@@ -482,6 +508,7 @@ export function useMediaManager({ showSystemMsg, loadDiskUsage } = {}) {
   };
 
   const closePreview = () => {
+    previewOpenSeq++;
     showPreviewModal.value = false;
     previewMode.value = 'single';
     previewFiles.value = [];

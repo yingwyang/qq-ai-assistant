@@ -35,7 +35,7 @@
 **限制**
 
 - 单 active 机器人、单 WebSocket；`msg_seq` 计数默认 Redis 共享（`qqai:official:seq:*`，故障回退进程内）
-- 无 session resume，断线期间事件丢失
+- 断线重连优先 session resume（`op=6`，保存 `session_id + lastSeq`；6 秒内没有 READY/RESUMED 则回退 Identify，`op=9` 清空会话）。只能恢复官方保留窗口内的事件；回退 Identify 后的缺口不会自动回补
 - 官方出站图片/文件已接线但本机未做真实官方群发送：验证止于单测/mock HTTP/只读浏览器夹具；需线上凭据与出口 IP 白名单做实机回归
 - 群名不随机器人改名自动更新，使用 `previous_bot_name` 旧名替换
 - 主动配额为进程内本地建模，多实例不共享；被动窗口过期直接拒发并提示（不会自动降级为主动）；NapCat/SnowLuma 单文件上限 20MB、官方 5MB，由 `capabilities.maxUploadMb` 下发

@@ -270,8 +270,8 @@ export default {
 <style scoped>
 .admin-im-channel { max-width: 980px; }
 .im-alert { margin: 0 0 16px; padding: 12px 14px; border-radius: 6px; font-size: 13px; line-height: 1.6; }
-.im-alert.ok { background: #eef8f2; color: #1e7e4a; border: 1px solid #c7ead7; }
-.im-alert.warn { background: #fff8e6; color: #8a5a00; border: 1px solid #f0d58a; }
+  .im-alert.ok { background: color-mix(in srgb, var(--success-color, #2f7d5c) 13%, var(--card-bg, #fff)); color: var(--success-color, #2f7d5c); border: 1px solid color-mix(in srgb, var(--success-color, #2f7d5c) 38%, var(--card-bg, #fff)); }
+  .im-alert.warn { background: color-mix(in srgb, var(--warning-color, #9a6500) 13%, var(--card-bg, #fff)); color: var(--warning-color, #9a6500); border: 1px solid color-mix(in srgb, var(--warning-color, #9a6500) 38%, var(--card-bg, #fff)); }
 .im-card { background: var(--card-bg, #fff); border: 1px solid var(--border-color, #e8e8e8); border-radius: 8px; padding: 18px; margin-bottom: 16px; }
 .im-card h3 { margin: 0 0 6px; font-size: 15px; }
 .im-hint { margin: 6px 0; font-size: 12px; color: var(--text-muted, #888); line-height: 1.6; }
@@ -281,8 +281,8 @@ export default {
 .provider-card.disabled { opacity: 0.55; cursor: not-allowed; }
 .provider-name { display: block; font-weight: 600; color: var(--text-primary, #333); }
 .provider-desc { display: block; margin-top: 6px; font-size: 12px; color: var(--text-muted, #888); line-height: 1.5; }
-.provider-badge { position: absolute; top: 10px; right: 10px; font-size: 11px; padding: 2px 6px; border-radius: 10px; background: #f0f0f0; color: #777; }
-.provider-badge.selected { background: #e8f4fd; color: #2471a3; }
+  .provider-badge { position: absolute; top: 10px; right: 10px; font-size: 11px; padding: 2px 6px; border-radius: 10px; background: var(--bg-tertiary, #f0f0f0); color: var(--text-secondary, #777); }
+  .provider-badge.selected { background: color-mix(in srgb, var(--info-color, #2a6fc4) 16%, var(--card-bg, #fff)); color: var(--info-color, #2a6fc4); }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 .form-grid label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-secondary, #555); }
 .form-grid input { padding: 8px 10px; border: 1px solid var(--border-color, #ddd); border-radius: 4px; background: var(--input-bg, #fff); color: var(--text-primary, #333); }
@@ -292,7 +292,7 @@ export default {
 .official-bot-list { margin-top: 14px; border-top: 1px solid var(--border-color, #eee); }
 .official-bot-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 0; border-bottom: 1px solid var(--border-color, #eee); font-size: 12px; }
 .bot-appid { color: var(--text-muted, #888); font-family: ui-monospace, monospace; }
-.bot-active { color: #2471a3; background: #e8f4fd; border-radius: 10px; padding: 2px 7px; }
+  .bot-active { color: var(--info-color, #2471a3); background: color-mix(in srgb, var(--info-color, #2a6fc4) 16%, var(--card-bg, #fff)); border-radius: 10px; padding: 2px 7px; }
 .im-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .im-actions .btn-action { padding: 8px 16px; }
 .official-capability-note {

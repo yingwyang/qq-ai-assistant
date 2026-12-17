@@ -33,7 +33,7 @@
 - **AppSecret 静态加密**：新增 `security/SecretCipher`（AES-GCM，密文前缀 `enc:v1:`），保存即加密、读取即解密，启动时 `OfficialSecretMigration` 把历史明文就地加密（实测加密 1 条，接口掩码仍为明文前后 4 位）。
 - **JWT 黑名单持久化**：新增 `token_blacklist` 表，登出写库，启动时载入内存；实测「登出 401 → 重启后仍 401」，日志 `JWT 黑名单已从数据库恢复 1 条`。
 - **官方网关 session resume**：保存 `session_id + lastSeq`，重连先发 op=6，6 秒无 READY/RESUMED 回退 Identify；op=9 清空 session。
-- **TTS 串行重新定性**：GPT-SoVITS 权重是服务端全局状态，按角色分锁会导致声音串台，因此保持全局串行；真正的并发提升需要「每请求带权重」或独立 TTS 实例。
+- **TTS 端点池（2026-12-17 复核）**：`GptSovitsService` 已支持从 `gpt-sovits.api-urls` 构建多端点池，每个端点独立加锁并带排队超时；角色固定分配到端点，避免在同一 GPT-SoVITS 进程里并发切换权重导致串音。只配置一个端点时仍等价于全局串行；多个端点需要各自可独立运行 GPT-SoVITS 的实例，不能把多个 URL 指向同一共享权重的进程。
 
 ## 一、安全（P0）
 
@@ -105,10 +105,10 @@
 - 复验：把 `astrbot.api-url` 指向 `127.0.0.1:1`（连接拒绝）→ 兜底应答；AstrBot 在线但供应商 402 → 同样兜底；同一请求在兜底关闭的实例上仍显示 AstrBot 原始错误。测试 `FallbackChatProviderTest`(10) + `OpenAiCompatChatProviderTest`(6)，其中一条用 JDK `HttpServer` 起本地 OpenAI 兼容端点跑通整条链。
 - 剩余风险：兜底模型与主模型答案质量/价格不同，用户只会在回复里看到内容变化（日志有 `兜底模型已应答 … tokens=`）；多个实例各自计数，没有全局「AstrBot 熔断」；兜底不参与积分计价（当前 `cost=0`，因为拿不到 AstrBot 的 token 计价口径，需按实际情况补）。
 
-### 11. TTS 全局串行（正确性约束，不是锁粒度问题）
-- 位置：`service/GptSovitsService.java` 的 `ttsLock`。
-- 原因：GPT-SoVITS 的 `/set_gpt_weights`、`/set_sovits_weights` 是**服务端全局状态**，切换权重与合成是两步；按角色分锁会让不同角色并发时声音串台（本项目已明确验证过这个风险）。
-- 正确改法：让 TTS 服务支持每请求带权重（或多实例/每角色一进程），而不是换锁粒度。
+### 11. TTS 单端点内串行、按端点池并发（2026-12-17 复核）
+- 位置：`service/GptSovitsService.java` 的 `TtsEndpoint` / `endpointFor` / `awaitEndpoint` 相关实现与 `service/TtsEndpointPoolTest.java`。
+- 现状：`gpt-sovits.api-urls` 可配置多个独立 GPT-SoVITS 端点，角色按配置顺序轮转固定分配到端点，每个端点各自持有 `ReentrantLock`，排队争取锁带超时，避免单个朗读高峰无限堆积。单端点部署或全部 URL 指向同一进程时仍是全局串行。
+- 原因：GPT-SoVITS 的 `/set_gpt_weights`、`/set_sovits_weights` 是**单进程全局状态**，切换权重与合成必须成组互斥；因此不能把同一端点简单改成按角色分锁，并发收益来自真正独立的多个端点而非缩小锁粒度。
 
 ### 12. 长驻进程靠人工托管（**已补看门狗自愈，2026-12-13**）
 - 现状：`qqai-launcher/start-qqai.ps1` 一键起前后端并自动巡检；`check-qqai.ps1` 只读体检（有 FAIL 退出码 1）。

@@ -41,15 +41,17 @@
         <nav class="admin-nav">
           <template v-for="item in navItems" :key="item.key">
             <div v-if="item.isGroup" class="nav-group-title">{{ item.label }}</div>
-            <div
+            <button
               v-else
+              type="button"
               class="nav-item"
               :class="{ active: activeTab === item.key }"
+              :aria-current="activeTab === item.key ? 'page' : undefined"
               @click="setActiveTab(item.key); sidebarOpen = false"
             >
               <Icon :name="item.icon" :size="18" />
               <span>{{ item.label }}</span>
-            </div>
+            </button>
           </template>
         </nav>
       </aside>
@@ -1175,7 +1177,7 @@ export default {
   height: 100%;
   background: var(--sidebar-bg, #2c3e50);
   border-right: 1px solid var(--border-color, #34495e);
-  padding: 16px 0;
+  padding: 12px 0;
   overflow-y: auto;
   transition: transform 0.25s ease;
 }
@@ -1215,10 +1217,16 @@ export default {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
   border-radius: 6px;
+  background: transparent;
   cursor: pointer;
+  font-family: inherit;
   font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
   color: var(--sidebar-text, #ecf0f1);
   transition: all 0.2s;
 }
@@ -1232,6 +1240,17 @@ export default {
   background: var(--accent-color, #3498db);
   color: #fff;
   font-weight: 600;
+}
+
+.nav-item:focus-visible {
+  outline: 2px solid var(--sidebar-text, #ecf0f1);
+  outline-offset: -2px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.nav-item.active:focus-visible {
+  outline-offset: 2px;
+  background: var(--accent-color, #3498db);
 }
 
 .nav-group-title {

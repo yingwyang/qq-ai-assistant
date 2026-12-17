@@ -49,7 +49,7 @@
             <Icon name="list" :size="16" />
           </button>
           <span class="action-divider"></span>
-          <button class="action-btn" @click="createNewConversation" title="新对话">
+          <button class="action-btn" @click="createNewConversation()" title="新对话">
             <Icon name="add" :size="16" />
           </button>
           <!-- 设置入口：提供商配置 + 「人格与状态」（双层提示词的人层） -->
@@ -77,6 +77,18 @@
         </div>
       </div>
       <div class="conversation-list">
+        <div v-if="conversationsLoading && conversations.length === 0" class="conversations-state" role="status">
+          正在加载对话历史…
+        </div>
+        <div v-else-if="conversationsError && conversations.length === 0" class="conversations-state is-error" role="alert">
+          <span>{{ conversationsError }}</span>
+          <button type="button" class="conversations-retry-btn" @click="loadConversations()">重试</button>
+        </div>
+        <template v-else>
+        <div v-if="conversationsError" class="conversation-inline-error" role="alert">
+          <span>刷新失败，以下为上次成功加载的记录。</span>
+          <button type="button" @click="loadConversations()">重试</button>
+        </div>
         <!-- 分组模式 -->
         <template v-if="showGrouping">
           <div
@@ -142,6 +154,7 @@
         <div v-if="conversations.length === 0" class="empty-conversations">
           暂无对话历史
         </div>
+        </template>
       </div>
     </div>
 
@@ -524,6 +537,11 @@
     </div>
 
     <div class="chat-messages" ref="messagesContainer">
+      <div v-if="conversationError" class="chat-inline-error" role="alert">
+        <span>{{ conversationError }}</span>
+        <button type="button" class="chat-inline-retry" @click="retryConversationAction()">重试</button>
+        <button type="button" class="chat-inline-dismiss" aria-label="关闭提示" @click="dismissConversationError()">×</button>
+      </div>
       <div v-if="messages.length === 0" class="empty-chat">
         <div class="empty-icon"><Icon name="chat" :size="48" /></div>
         <p>开始对话</p>
@@ -867,6 +885,20 @@ export default {
     const currentConversationId = ref(null);
     const currentConversationTitle = ref('');
     const showConversationList = ref(false);
+    const conversationsLoading = ref(false);
+    const conversationsError = ref('');
+    let conversationsRequestSeq = 0;
+    // 切换/新建失败的提示与可重试动作；原会话内容保持不变，直到目标会话完整加载成功。
+    const conversationError = ref('');
+    let retryConversationError = null;
+    const dismissConversationError = () => {
+      conversationError.value = '';
+      retryConversationError = null;
+    };
+    const retryConversationAction = () => {
+      const retry = retryConversationError;
+      if (retry) retry();
+    };
 
     // 分组相关状态
     const showGrouping = ref(true);
@@ -1714,14 +1746,22 @@ export default {
 
     // 加载对话列表
     const loadConversations = async () => {
+      const seq = ++conversationsRequestSeq;
+      conversationsLoading.value = true;
+      conversationsError.value = '';
       try {
         const response = await astrBotApi.getConversations({});
         // 兼容多种响应结构：直接数组、{ data: [...] }、{ status: 'ok', data: [...] }
         const list = response?.data !== undefined ? response.data : (response || []);
+        if (seq !== conversationsRequestSeq) return;
         conversations.value = Array.isArray(list) ? list : [];
       } catch (error) {
+        if (seq !== conversationsRequestSeq) return;
         logger.error('加载对话列表失败:', error);
-        conversations.value = [];
+        // 初次失败：显示错误态而不是空态；已有成功列表：保留旧记录并明确标注刷新失败。
+        conversationsError.value = '对话历史加载失败，请检查网络后重试。';
+      } finally {
+        if (seq === conversationsRequestSeq) conversationsLoading.value = false;
       }
     };
 
@@ -1735,6 +1775,9 @@ export default {
         showToast('请选择或新建一个对话', 'warning');
         return;
       }
+      dismissConversationError();
+      // 选中会话后先收起历史浮层：即使读取失败，主消息区的错误与重试也不会被浮层遮住。
+      showConversationList.value = false;
       try {
         isLoading.value = true;
 
@@ -1797,6 +1840,9 @@ export default {
           showToast('当前对话已失效，请新建对话', 'warning');
         } else {
           logger.error('加载对话失败:', error);
+          // 在两次读取都成功前不会覆盖当前标题/消息，因此这里只需保留现场并给出可重试入口。
+          conversationError.value = '对话加载失败，已保留当前对话。请检查网络后重试。';
+          retryConversationError = () => loadConversation(conversationId);
         }
       } finally {
         isLoading.value = false;
@@ -1805,24 +1851,31 @@ export default {
 
     // 创建新对话（可选传入自定义标题，用于 AI 分析场景带群名）
     const createNewConversation = async (titleOverride = null) => {
+      // 模板按钮不传参；若收到 DOM 事件等非字符串值，不能把它当作标题序列化进请求体。
+      const customTitle = typeof titleOverride === 'string' && titleOverride.trim() ? titleOverride.trim() : null;
+      dismissConversationError();
       try {
         const request = {};
         if (props.groupId) request.groupId = props.groupId;
         if (props.userId) request.userId = props.userId;
         if (props.userNickname) request.userNickname = props.userNickname;
-        if (titleOverride) request.title = titleOverride;
+        if (customTitle) request.title = customTitle;
 
         const response = await astrBotApi.createConversation(request);
         const newConv = response && response.status === 'ok' ? response.data : response;
         if (newConv) {
           conversations.value.unshift(newConv);
           currentConversationId.value = newConv.conversationId;
-          currentConversationTitle.value = String(newConv.title || titleOverride || '新对话');
+          currentConversationTitle.value = String(newConv.title || customTitle || '新对话');
           messages.value = [];
           localStorage.setItem('astrbot_current_conversation', newConv.conversationId);
+        } else {
+          throw new Error('服务端未返回新对话信息');
         }
       } catch (error) {
         logger.error('创建新对话失败:', error);
+        conversationError.value = '新建对话失败，当前页面内容未变。请检查网络后重试。';
+        retryConversationError = () => createNewConversation(customTitle);
       }
     };
 
@@ -2535,6 +2588,12 @@ export default {
       jumpToCitation,
       isOnline,
       conversations,
+      conversationsLoading,
+      conversationsError,
+      loadConversations,
+      conversationError,
+      retryConversationAction,
+      dismissConversationError,
       currentConversationId,
       currentConversationTitle,
       showConversationList,
@@ -4200,6 +4259,69 @@ export default {
   padding: 20px;
   color: #95a5a6;
   font-size: 14px;
+}
+.conversations-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--text-muted, #7f8c8d);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.conversations-state.is-error { color: var(--danger-color, #c0392b); }
+.conversations-retry-btn,
+.conversation-inline-error button,
+.chat-inline-retry {
+  padding: 4px 12px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.conversation-inline-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--warning-color, #9a6500) 40%, var(--card-bg, #fff));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--warning-color, #9a6500) 13%, var(--card-bg, #fff));
+  color: var(--warning-color, #7a4b00);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.chat-inline-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning-color, #9a6500) 40%, var(--card-bg, #fff));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warning-color, #9a6500) 13%, var(--card-bg, #fff));
+  color: var(--warning-color, #7a4b00);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.chat-inline-error > span { flex: 1; }
+.chat-inline-dismiss {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
 }
 
 /* 对话分组样式 */

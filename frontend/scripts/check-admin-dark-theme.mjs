@@ -1,5 +1,5 @@
 /**
- * 管理后台暗色主题体检：逐个打开 15 个页面，在 theme-dark 下扫描真实的计算样式，
+ * 管理后台暗色主题体检：逐个打开 17 个页面，在 theme-dark 下扫描真实的计算样式，
  * 报告「低对比度文本」与「近白底色块」，并把每页整屏截图保存下来人工复核。
  *
  * 用法: node scripts/check-admin-dark-theme.mjs <JWT> [baseUrl] [outDir]
@@ -23,7 +23,9 @@ const TABS = [
   ['users', '用户管理', '.admin-users'],
   ['invite-codes', '邀请码管理', '.admin-invite-codes'],
   ['components', '组件控制', '.admin-components'],
+  ['im-channel', 'IM 接入', '.admin-im-channel'],
   ['config', '配置管理', '.admin-config'],
+  ['astrbot-config', 'AstrBot 配置', '.admin-astrbot-config'],
   ['log', '系统日志', '.admin-logs'],
   ['media', '媒体管理', '.admin-media'],
   ['maintenance', '数据维护', '.admin-backup'],

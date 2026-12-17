@@ -3,12 +3,13 @@
  *
  * 断言（对应需求「支付用的二维码替换成按钮」）：
  *  1. 订阅页套餐卡片可点，弹出「确认订单」弹窗（不是浏览器原生 confirm）
- *  2. 弹窗含步骤条：确认订单 → 完成付款 → 管理员确认到账
+ *  2. 弹窗含步骤条：确认订单 → 提交购买申请 → 管理员确认到账
  *  3. 支付方式是按钮组：人工确认收款（默认选中）/ 在线支付（未开通、禁用）
  *  4. 弹窗内不存在任何二维码元素，也没有「二维码」字样
- *  5. 未勾选协议时「确认支付」按钮禁用；勾选后可用且文案带金额
- *  6. 点击确认支付只提交一次，请求体为 { planCode, paymentMethod: 'MANUAL' }
+ *  5. 未勾选协议时「提交购买申请」按钮禁用；勾选后可用且文案带金额
+ *  6. 点击提交只创建一次待确认订单，请求体为 { planCode, paymentMethod: 'MANUAL' }
  *  7. 弹窗第二步显示订单号 + 状态「待确认收款」+ 查看订单详情/完成 按钮
+ *    且明确告知不会在线扣款、需先联系管理员确认收款方式
  *  8. 订单状态筛选下拉与状态列同源，不再出现旧的「待支付」文案
  *  9. 全流程无 JS 报错
  *
@@ -73,11 +74,13 @@ const planBtn = page.locator('.upgrade-dialog .plan-card-btn:not([disabled])').f
 const planName = (await page.locator('.upgrade-dialog .plan-card').first().locator('.plan-card-name').innerText()).trim();
 await planBtn.click();
 await page.waitForSelector('.pay-dialog', { timeout: 8000 });
-check('点击「立即购买」弹出确认订单弹窗（非原生 confirm）', await page.locator('.pay-dialog').isVisible());
+check('点击「申请购买」弹出确认订单弹窗（非原生 confirm）', await page.locator('.pay-dialog').isVisible());
 
 // 2. 步骤条
 const stepLabels = await page.locator('.pay-dialog .pay-step-label').allInnerTexts();
 check('弹窗含三步流程', stepLabels.length === 3, stepLabels.join(' → '));
+check('步骤文案如实区分提交申请与管理员确认，不声称已付款',
+  stepLabels.join('|') === '确认订单|提交购买申请|管理员确认到账', stepLabels.join(' → '));
 
 // 3. 支付方式按钮组：无二维码、按钮驱动
 const methods = page.locator('.pay-dialog .pay-method');
@@ -97,11 +100,12 @@ check('弹窗内无「二维码」字样', !dialogText.includes('二维码'));
 
 // 5. 协议勾选门禁
 const confirmBtn = page.locator('.pay-dialog .pay-btn.is-primary');
-check('未勾选协议时「确认支付」禁用', await confirmBtn.isDisabled());
+check('未勾选协议时「提交购买申请」禁用', await confirmBtn.isDisabled());
 await page.locator('.pay-dialog .pay-agreement input[type="checkbox"]').check();
 await page.waitForTimeout(200);
 const confirmText = (await confirmBtn.innerText()).trim();
-check('勾选协议后可提交且按钮文案带金额', !(await confirmBtn.isDisabled()) && /^确认支付 ¥\d+\.\d{2}$/.test(confirmText), confirmText);
+check('勾选协议后可提交且按钮文案带金额', !(await confirmBtn.isDisabled()) && /^提交购买申请 ¥\d+\.\d{2}$/.test(confirmText), confirmText);
+check('提交前不再声称已付款或已有付款指引', !dialogText.includes('确认支付') && !dialogText.includes('立即到账') && !dialogText.includes('按管理员指引完成付款'));
 
 // 6. 提交订单
 await confirmBtn.click();
@@ -111,8 +115,13 @@ check('请求体为人工确认收款通道', purchaseCalls[0]?.paymentMethod ==
 
 // 7. 第二步：订单号 + 状态 + 后续动作
 const resultText = (await page.locator('.pay-dialog .pay-result').innerText()).replace(/\s+/g, ' ');
+const resultDialogText = (await page.locator('.pay-dialog').innerText()).replace(/\s+/g, ' ');
 check('第二步展示订单号', resultText.includes(FAKE_ORDER_NO));
 check('第二步状态为「待确认收款」', resultText.includes('待确认收款'));
+check('第二步明确需先联系管理员确认收款方式',
+  resultDialogText.includes('请先联系管理员确认收款方式') && resultDialogText.includes('本页不会发起在线扣款'),
+  `联系指引=${resultDialogText.includes('请先联系管理员确认收款方式')} 不下单扣款说明=${resultDialogText.includes('本页不会发起在线扣款')}`);
+check('第二步不再声称订单号已自动复制', !resultDialogText.includes('订单号已复制'));
 const resultActions = await page.locator('.pay-dialog .pay-footer .pay-btn').allInnerTexts();
 check('第二步提供查看订单详情/完成按钮',
   resultActions.some((t) => t.includes('查看订单详情')) && resultActions.some((t) => t.includes('完成')),

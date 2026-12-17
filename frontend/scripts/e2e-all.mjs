@@ -27,7 +27,7 @@ const FRONTEND = path.resolve(HERE, '..');
 /** 用例清单：needs=admin 只需 ADMIN 令牌；admin+user 额外需要普通用户令牌 */
 const CASES = [
   { file: 'check-security-hardening.mjs', needs: 'admin+user', base: 'api', label: '安全收口：匿名 401 / 媒体归属 / 越权 403' },
-  { file: 'check-admin-shell.mjs', needs: 'admin', label: '管理后台外壳：14 页可开 / 深链接 / 按需加载' },
+{ file: 'check-admin-shell.mjs', needs: 'admin', label: '管理后台外壳：17 页可开 / 深链接 / 按需加载' },
   { file: 'check-admin-dark-theme.mjs', needs: 'admin', label: '管理后台暗色主题对比度扫描' },
   { file: 'e2e-admin-export.mjs', needs: 'admin', label: '四类导出（含资金流水 CSV/JSON）' },
   { file: 'check-admin-last-admin.mjs', needs: 'admin', label: '最后一位可用管理员守卫' },

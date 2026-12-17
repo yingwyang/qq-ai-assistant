@@ -193,7 +193,7 @@
         <section id="sec-plan" class="section-card">
           <div class="section-head">
             <h4>直购积分</h4>
-            <span class="section-desc">客户端订阅页「直购积分」分组：按档购买，立即到账（名称按积分数展示）</span>
+                <span class="section-desc">客户端订阅页「直购积分」分组：按档申请购买，管理员确认收款后发放积分（名称按积分数展示）</span>
           </div>
           <div class="plans-grid">
             <div v-for="plan in planMeta" :key="plan.key" class="plan-card">
