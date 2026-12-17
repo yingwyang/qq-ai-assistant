@@ -795,13 +795,12 @@ html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-panel
   gap: 28px;
 }
 html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-logo {
-  width: 54px;
-  height: 54px;
-  border-radius: var(--radius-md);
-  background: var(--accent-tint);
-  border: 1px solid var(--border-1);
-  color: var(--accent-ink);
-  backdrop-filter: none;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: var(--shadow-2);
 }
 html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-name {
   font-family: var(--font-display);
@@ -869,8 +868,8 @@ html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-icon-
   justify-content: flex-start;
 }
 html[data-skin="claude"] :is(.theme-light, .theme-dark) .login-page .brand-icon {
-  width: 46px; height: 46px;
-  border-radius: var(--radius-md);
+  width: 62px; height: 62px;
+  border-radius: var(--radius-lg);
   background: var(--accent-tint);
   color: var(--accent-ink);
   box-shadow: none;

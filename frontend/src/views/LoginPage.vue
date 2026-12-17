@@ -20,7 +20,9 @@
       <!-- 左侧信息区（仅 >=1024px 显示） -->
       <section class="brand-panel">
         <div class="brand-head">
-          <div class="brand-logo"><Icon name="robot" :size="34" /></div>
+          <div class="brand-logo">
+            <img src="/brand/xiaoyin-icon-256.png" alt="" width="64" height="64" draggable="false" />
+          </div>
           <div>
             <h1 class="brand-name">铃音 QQ 对话</h1>
             <p class="brand-tag">QQ AI 助手 · 智能群聊管理与对话平台</p>
@@ -69,7 +71,9 @@
       
       <div class="login-brand">
         <div class="brand-icon-wrapper">
-          <div class="brand-icon"><Icon name="robot" :size="56" /></div>
+          <div class="brand-icon">
+            <img src="/brand/xiaoyin-icon-256.png" alt="" width="92" height="92" draggable="false" />
+          </div>
           <div class="icon-ring"></div>
         </div>
         <h1 class="brand-title">QQ AI 助手</h1>
@@ -864,11 +868,22 @@ export default {
 }
 
 .brand-icon {
-  font-size: 56px;
-  color: white;
+  width: 92px;
+  height: 92px;
   position: relative;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   animation: iconFloat 3s ease-in-out infinite;
+}
+
+.brand-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 @keyframes iconFloat {
@@ -882,8 +897,8 @@ export default {
 
 .icon-ring {
   position: absolute;
-  width: 80px;
-  height: 80px;
+  width: 108px;
+  height: 108px;
   border: 2px solid rgba(255, 255, 255, 0.3);
   border-radius: 50%;
   animation: ringRotate 8s linear infinite;
@@ -1213,12 +1228,12 @@ export default {
 
 .brand-head { display: flex; align-items: center; gap: 16px; }
 .brand-logo {
-  width: 62px; height: 62px; border-radius: 16px; flex-shrink: 0;
+  width: 64px; height: 64px; border-radius: 18px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  backdrop-filter: blur(6px);
+  overflow: hidden;
+  box-shadow: 0 10px 24px rgba(3, 18, 59, 0.22);
 }
+.brand-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .brand-name { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: 0.5px; }
 .brand-tag { margin: 6px 0 0; font-size: 15.5px; color: rgba(255, 255, 255, 0.84); }
 

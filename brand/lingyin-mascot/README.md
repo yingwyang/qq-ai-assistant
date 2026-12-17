@@ -39,4 +39,10 @@
   若要正式注册为商标，建议再由画师据此清稿、统一线宽与头饰，并完成近似商标检索。
 
 `generate-candidates.mjs` 是本地采样脚本（依赖 `http://127.0.0.1:8188`），
-本地初稿选中 seed `2026121701`。素材目前存放在品牌资料目录，未改写应用正在使用的图标。
+本地初稿选中 seed `2026121701`。用户确认精修版为正式角色后，系统已接入：
+
+- `frontend/public/brand/xiaoyin-icon-*.png`：16／32／48／64／128／192／256／512 px 浏览器与主屏图标；
+- `frontend/public/brand/apple-touch-icon.png`：180 px 不透明 iOS 图标；
+- `frontend/public/favicon.ico`：16／32／48 多尺寸 favicon；
+- `frontend/public/site.webmanifest`：名称、主题色与 192／512 图标清单；
+- 登录页宽屏左上品牌位与窄屏登录卡头像位改用小音圆角图标，原先的通用机器人占位图和旧紫色 favicon 已移除；暖砂皮肤下也保留小音原本的冷色，不再套陶土色底。
