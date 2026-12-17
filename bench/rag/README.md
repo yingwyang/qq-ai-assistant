@@ -57,3 +57,45 @@ python bench/rag/eval_answer.py --limit 100 --workers 6 --out bench/rag/results/
 - `full`：与 gold 同一天的群消息全量拼接（12000 字上限）
 - `rag`：`/api/kb/search` Top-5 证据块
 - 由 AstrBot 模型作答、同模型做 1–5 分裁判；需要 `backend/.env` 的 `ASTRBOT_TOKEN` 与 MySQL 客户端
+
+### 独立裁判、重复采样与统计区间
+
+`eval_answer.py` 保留 `none` / `full` / `rag` 三组，默认仍为原来的
+`opencodego/deepseek-v4.1-flash` 单次作答与同源裁判。可在下一次实跑时显式配置
+不同裁判模型和独立重复，CSV 会带 `run`、`answer_model`、`judge_model`：
+
+```powershell
+python bench/rag/eval_answer.py --limit 100 --workers 6 --repeats 3 --answer-model opencodego/deepseek-v4.1-flash --judge-model other-provider/independent-judge --out bench/rag/results/answer-eval-independent.csv
+```
+
+模型引用格式为 `provider/model`（仅按第一个 `/` 拆分，后续斜线属于模型名）。
+`score=0` 或异常行不会在统计时被静默剔除；失败单列计数并按 0 分保守计入。
+
+```powershell
+# 现有 2026-12-15 单次数据的统计复核，不调用模型；固定 seed 可复现
+python bench/rag/eval_stats.py --file bench/rag/results/answer-eval-100-v2.csv --out-json bench/rag/results/answer-eval-100-v2.stats.json --out-md bench/rag/results/answer-eval-100-v2.stats.md
+
+# 结构/统计纯单测（12 项，标准库）
+python -m unittest discover -s bench/rag -p "test_eval_*.py" -v
+```
+
+`eval_stats.py` 输出各方案平均分/良好率的 95% bootstrap CI，以及相对于 `rag`
+的同题配对差 CI 与配对符号翻转随机化 p 值；带 `run` 时先在题内汇总，再按题重采样。
+区间只反映这 100 题的抽样稳定性，不消除同源裁判偏差。独立模型实跑是后续工作，
+现有论文表仍是单次同源结果。
+
+### 邻域证据覆盖（只读，不生成）
+
+`eval_neighbors.py` 调真实 `/api/kb/search?...&neighbors=true`，Top-K 行数和锚点
+排名不变，邻域嵌在每个锚点的 `neighbors` 中。生成链路把全部锚点优先编号 `1..K`，
+再追加去重邻域；`KbContextBuilder` 与响应的 `citations` 共用同一扁平序列。
+
+```powershell
+python bench/rag/eval_neighbors.py --token <ADMIN_JWT> --out-json bench/rag/results/neighbor-coverage-100.json --out-csv bench/rag/results/neighbor-coverage-100.csv
+```
+
+报告 `anchorRecall`（原 Top-K 锚点命中）与 `evidenceRecall`（加去重邻域后的证据
+包含），差值只代表邻域作为背景带入的 gold，不是排序 Recall 提升。2026-12-17 在
+已增长到 46,710 条有效群消息、38,835 行向量的真实快照上复测：100 题锚点命中
+93，邻域命中同为 93（0 题仅靠邻域救回），平均每题 24.83 条证据（新增邻域 19.83），
+证据正文均值 608.4 字、最大 1330 字。结论是补充对话语境，未观察到检索覆盖增益。

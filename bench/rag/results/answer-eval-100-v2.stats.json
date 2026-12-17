@@ -1,0 +1,96 @@
+{
+  "schema": "qqai.rag.eval-stats.v1",
+  "rows": 300,
+  "resamples": 20000,
+  "permutations": 20000,
+  "seed": 20261217,
+  "confidence": 0.95,
+  "reference": "rag",
+  "errorsIncludedAsZero": true,
+  "modes": {
+    "none": {
+      "n": 100,
+      "observations": 100,
+      "errors": 0,
+      "meanScore": 1.49,
+      "scoreCI95": [
+        1.32,
+        1.69
+      ],
+      "goodRate": 0.06,
+      "goodRateCI95": [
+        0.02,
+        0.11
+      ]
+    },
+    "full": {
+      "n": 100,
+      "observations": 100,
+      "errors": 0,
+      "meanScore": 3.13,
+      "scoreCI95": [
+        2.78,
+        3.46
+      ],
+      "goodRate": 0.51,
+      "goodRateCI95": [
+        0.41,
+        0.61
+      ]
+    },
+    "rag": {
+      "n": 100,
+      "observations": 100,
+      "errors": 0,
+      "meanScore": 4.39,
+      "scoreCI95": [
+        4.17,
+        4.59
+      ],
+      "goodRate": 0.85,
+      "goodRateCI95": [
+        0.78,
+        0.92
+      ]
+    }
+  },
+  "comparisons": [
+    {
+      "mode": "none",
+      "reference": "rag",
+      "pairedQuestions": 100,
+      "meanDelta": -2.9,
+      "meanDeltaCI95": [
+        -3.15,
+        -2.63
+      ],
+      "randomizationP": 5e-05,
+      "alpha": 0.05,
+      "meanDeltaExcludesZero": true,
+      "goodRateDelta": -0.79,
+      "goodRateDeltaCI95": [
+        -0.87,
+        -0.71
+      ]
+    },
+    {
+      "mode": "full",
+      "reference": "rag",
+      "pairedQuestions": 100,
+      "meanDelta": -1.26,
+      "meanDeltaCI95": [
+        -1.65,
+        -0.87
+      ],
+      "randomizationP": 5e-05,
+      "alpha": 0.05,
+      "meanDeltaExcludesZero": true,
+      "goodRateDelta": -0.34,
+      "goodRateDeltaCI95": [
+        -0.46,
+        -0.22
+      ]
+    }
+  ],
+  "input": "answer-eval-100-v2.csv"
+}

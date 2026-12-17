@@ -399,7 +399,8 @@ public class AstrBotController {
         try {
             String sample = messageContents.substring(0, Math.min(300, messageContents.length()));
             String query = (analysisType == null ? "" : analysisType + " ") + sample;
-            java.util.List<com.qqai.kb.KbSnippet> hits = kbSearchService.search(groupId, query, 3);
+            java.util.List<com.qqai.kb.KbSnippet> hits = com.qqai.kb.KbSearchService.evidenceForPrompt(
+                    kbSearchService.searchWithNeighbors(groupId, query, 3));
             if (hits == null || hits.isEmpty()) {
                 return prompt;
             }
@@ -1193,7 +1194,9 @@ public class AstrBotController {
             String modelInput = message;
             if (useKb && kbProperties.isEnabled() && groupId != null && !groupId.isBlank()) {
                 try {
-                    kbSnippets = kbSearchService.search(groupId, message, 0);
+                    // 先保留 Top-K 锚点排名，再将锚点与前后邻域扁平化为与 citations 一一对应的证据。
+                    kbSnippets = com.qqai.kb.KbSearchService.evidenceForPrompt(
+                            kbSearchService.searchWithNeighbors(groupId, message, 0));
                     if (!kbSnippets.isEmpty()) {
                         modelInput = kbContextBuilder.build(
                                 message, kbSnippets, kbProperties.getRetrieval().getMaxChars());

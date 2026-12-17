@@ -67,6 +67,7 @@ Copy-Item .env.example .env
 - `SNOWLUMA_HOME` 默认示例为 `D:/SnowLuma-v2.2.1-win-x64`，应改成自己的发行版目录并避免放在低完整性权限目录；`SNOWLUMA_AUTO_START` 默认 `true`；`SNOWLUMA_WEBUI_URL` 默认 `http://127.0.0.1:5099`。未配置 `im.snowluma.vnc-url` 时登录入口落到本机 WebUI 进程注入，配置了才走 noVNC。
 - `ASTRBOT_HOME` 默认 `../../Astrbot`；`GPT_SOVITS_INSTALL_DIR`、`GPT_SOVITS_INFER_CONFIG` 与 `GPT_SOVITS_*` 指向实际解释器、安装目录和推理配置；TTS 端点池与角色由后台语音配置或环境变量管理。
 - Embedding：后端 `KB_EMBEDDING_BASE_URL` 默认 `http://127.0.0.1:8099/v1`，`KB_EMBEDDING_MODEL` 默认 `BAAI/bge-small-zh-v1.5`，`KB_EMBEDDING_DIM=512`；组件工作目录 `EMBEDDING_HOME` 默认 `../embedding`，解释器 `EMBEDDING_PYTHON` 默认 `python`，`EMBEDDING_AUTO_START` 默认 `true`。模型文件不随仓库分发，首次使用按 `embedding/README.md` 运行 `embedding/download-model.ps1` 下载到 `embedding/models/bge-small-zh-v1.5`，安装 `embedding/requirements.txt`。`/health` 的 `not_loaded` 是模型尚未懒加载，不等同于 sidecar 进程不可用。
+- RAG 邻域背景（需重启，默认开启）：`KB_NEIGHBOR_EXPANSION_ENABLED=true`，`KB_NEIGHBOR_BEFORE=2`、`KB_NEIGHBOR_AFTER=2`，单条邻域最多 `KB_NEIGHBOR_MAX_CHARS=120` 字，每个锚点邻域合计最多 `KB_NEIGHBOR_TOTAL_CHARS=240` 字（省略号计入预算，按离锚点由近到远分配）。只取同群未删除/未撤回/未归档且有发送时间的有效消息；某锚点查询失败仅保留原锚点，不阻断检索。邻域只用于生成上下文，召回评测仍按原 Top-K 锚点 ID 计分；当前真实 100 题复测锚点 93/100、邻域未救回额外 gold，不宣称提升召回。
 
 ## 启动顺序与本机运行
 

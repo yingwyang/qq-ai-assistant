@@ -143,6 +143,26 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
     @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.archived = false AND m.deleted = false ORDER BY m.serverRecvMs DESC, m.id DESC")
     List<Message> findMessagesByGroupIdWithLimit(@Param("groupId") String groupId, org.springframework.data.domain.Pageable pageable);
 
+    /** 邻域扩展：按稳定顺序 (sendTime,id) 取锚点之前的有效同群消息，最近的在最前。 */
+    @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.deleted = false "
+            + "AND m.recalled = false AND m.archived = false AND m.sendTime IS NOT NULL "
+            + "AND (m.sendTime < :anchorTime OR (m.sendTime = :anchorTime AND m.id < :anchorId)) "
+            + "ORDER BY m.sendTime DESC, m.id DESC")
+    List<Message> findValidNeighborsBefore(@Param("groupId") String groupId,
+                                           @Param("anchorTime") LocalDateTime anchorTime,
+                                           @Param("anchorId") Long anchorId,
+                                           Pageable pageable);
+
+    /** 邻域扩展：按稳定顺序 (sendTime,id) 取锚点之后的同群有效消息，最近的在前。 */
+    @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.deleted = false "
+            + "AND m.recalled = false AND m.archived = false AND m.sendTime IS NOT NULL "
+            + "AND (m.sendTime > :anchorTime OR (m.sendTime = :anchorTime AND m.id > :anchorId)) "
+            + "ORDER BY m.sendTime ASC, m.id ASC")
+    List<Message> findValidNeighborsAfter(@Param("groupId") String groupId,
+                                          @Param("anchorTime") LocalDateTime anchorTime,
+                                          @Param("anchorId") Long anchorId,
+                                          Pageable pageable);
+
     /**
      * keyset 分页：按 (serverRecvMs, id) 游标取更早的一页。
      * 相比 OFFSET，深度翻页始终是索引范围扫描 O(log N + k)。

@@ -38,6 +38,7 @@ public class KbSearchService {
     private final MessageEmbeddingRepository embeddingRepository;
     private final MessageRepository messageRepository;
     private final KbVectorCache vectorCache;
+    private KbNeighborhoodExpander neighborhoodExpander;
 
     /** 兼容旧测试的构造器：不启用向量缓存。 */
     public KbSearchService(MessageService messageService, KbProperties properties,
@@ -63,6 +64,26 @@ public class KbSearchService {
 
     public boolean isEnabled() {
         return properties.isEnabled();
+    }
+
+    /** Spring 运行时注入；直接构造服务的单测无扩展器时保持纯锚点行为。 */
+    @Autowired(required = false)
+    public void setNeighborhoodExpander(KbNeighborhoodExpander neighborhoodExpander) {
+        this.neighborhoodExpander = neighborhoodExpander;
+    }
+
+    /**
+     * 生成链路使用：在普通检索结果上补充同群邻域，Top-K 锚点排名不变。
+     * 邻域只读、失败不影响锚点；随后用 {@link #evidenceForPrompt(List)} 展开编号。
+     */
+    public List<KbSnippet> searchWithNeighbors(String groupId, String query, int topK) {
+        List<KbSnippet> anchors = search(groupId, query, topK);
+        return neighborhoodExpander == null ? anchors : neighborhoodExpander.expand(groupId, anchors);
+    }
+
+    /** 将带邻域的锚点扁平化为与 citations 一一对应的证据序列。 */
+    public static List<KbSnippet> evidenceForPrompt(List<KbSnippet> anchors) {
+        return KbNeighborhoodExpander.flattenEvidence(anchors);
     }
 
     /**

@@ -75,7 +75,8 @@ public class KbController {
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> search(
             @RequestParam String q,
             @RequestParam String groupId,
-            @RequestParam(required = false, defaultValue = "0") int topK) {
+            @RequestParam(required = false, defaultValue = "0") int topK,
+            @RequestParam(required = false, defaultValue = "false") boolean neighbors) {
 
         Long userId = securityHelper.getCurrentUserId();
         if (userId == null) {
@@ -91,8 +92,11 @@ public class KbController {
             }
         }
 
-        List<Map<String, Object>> data = searchService.search(groupId, q, topK).stream()
-                .map(KbController::toView)
+        List<com.qqai.kb.KbSnippet> snippets = neighbors
+                ? searchService.searchWithNeighbors(groupId, q, topK)
+                : searchService.search(groupId, q, topK);
+        List<Map<String, Object>> data = snippets.stream()
+                .map(snippet -> KbController.toView(snippet, neighbors))
                 .toList();
         return ResponseEntity.ok(ApiResponse.success(data));
     }
@@ -108,13 +112,27 @@ public class KbController {
         return ResponseEntity.ok(ApiResponse.success(data));
     }
 
-    private static Map<String, Object> toView(KbSnippet snippet) {
+    private static Map<String, Object> toView(KbSnippet snippet, boolean includeNeighbors) {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("messageId", snippet.messageId());
         view.put("sendTime", snippet.sendTime() == null ? null : TIME_FORMAT.format(snippet.sendTime()));
         view.put("sender", snippet.sender());
         view.put("content", snippet.content());
         view.put("score", Math.round(snippet.score() * 100) / 100.0);
+        if (includeNeighbors) {
+            List<Map<String, Object>> expanded = new java.util.ArrayList<>();
+            for (com.qqai.kb.KbNeighbor neighbor : snippet.neighbors() == null
+                    ? java.util.List.<com.qqai.kb.KbNeighbor>of() : snippet.neighbors()) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("messageId", neighbor.messageId());
+                item.put("sendTime", neighbor.sendTime() == null ? null : TIME_FORMAT.format(neighbor.sendTime()));
+                item.put("sender", neighbor.sender());
+                item.put("content", neighbor.content());
+                item.put("offset", neighbor.offset());
+                expanded.add(item);
+            }
+            view.put("neighbors", expanded);
+        }
         return view;
     }
 }

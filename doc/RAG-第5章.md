@@ -163,6 +163,26 @@
 3. 无检索时模型只能凭常识回答或拒答，无法回答群内特定事实。
 4. multi-hop 与 timeline 样本量很小（3 和 1），平均分低于整体，仅作观察、不作统计结论。
 
+### 5.3.2 统计稳健性复核（2026-12-17，复用已有评分，不新增模型调用）
+
+对 `answer-eval-100-v2.csv` 的 300 条既有评分做可复现复核：`eval_stats.py` 以题为单位
+做 20,000 次 bootstrap（seed `20261217`）给出 95% 百分位置信区间，并对同题三组的
+平均分差做 20,000 次配对符号翻转随机化检验。`score=0` 的失败记录单列计数并保守按 0
+分留在均值中；本次数据 0 失败。
+
+| 方案 | 题数 | 平均分 [95% CI] | 良好率 [95% CI] |
+|---|---:|---|---|
+| 无检索 | 100 | 1.49 [1.32, 1.69] | 6.0% [2.0%, 11.0%] |
+| 全量拼接 | 100 | 3.13 [2.78, 3.46] | 51.0% [41.0%, 61.0%] |
+| **RAG** | 100 | **4.39 [4.17, 4.59]** | **85.0% [78.0%, 92.0%]** |
+
+以 RAG 为参照的同题配对差：RAG − 无检索平均分 **+2.90**，95% CI **[+2.63, +3.15]**；
+RAG − 全量拼接 **+1.26**，95% CI **[+0.87, +1.65]**。两项配对随机化 p 均为
+**0.00005**（20,000 次重排可达到的最小分辨率）。区间只衡量这 100 题上的抽样稳定性，
+**不消除同源裁判偏差，也不把单次采样变成多轮独立采样**。`eval_answer.py` 已支持
+`--answer-model` / `--judge-model` 分离与 `--repeats`，并写入模型和 run 元数据；
+实际独立裁判复测仍属后续实验，论文不得把本节写成已用独立裁判验证。
+
 ## 5.4 检索延迟
 
 对 100 题各请求 `/api/kb/search` 3 次（先预热 3 次），共 **300 次**采样：
@@ -217,12 +237,14 @@
 ## 5.7 局限性
 
 1. **自动出题偏差**：评测题由已索引消息自动构造；人工抽检 20 题发现 4 题存在 gold 相关性弱、题干残缺或指代不明，已修订并复测。其余 96 题未逐题人工复核，仍可能有同类噪声。
-2. **同源裁判偏差**：答案裁判与作答模型同源（`deepseek-v4.1-flash`），存在自评偏置；后续应引入人工评分或独立裁判模型。
+2. **同源裁判偏差**：答案裁判与作答模型同源（`deepseek-v4.1-flash`），存在自评偏置。5.3.2 的 bootstrap 区间与配对 p 值只说明表内差异超出本批题的抽样波动，不能消除自评偏置；`eval_answer.py` 已提供独立 `--judge-model` 与 `--repeats` 参数，仍需实跑人工评分或独立裁判模型后才能报告消除偏差后的质量分。
 3. **单群、单时间点**：评测仅在群 `1121567934` 上完成，不能直接外推到其他群或更长的历史范围。评测期间新消息持续入库，索引增长会使不同轮次指标波动：混合检索在 1.15 万条与 2.43 万条两个规模下分别为 0.910 与 0.930。
 4. **样本不均衡**：multi-hop（3 题）、file（2 题）、timeline（1 题）样本过少，分题型结果仅作观察，不能作为统计结论。
 5. **延迟仍会随群规模增长**：向量检索为应用内全量余弦计算。2026-12-15 加入按群向量解析缓存（默认 LRU 2 群、TTL 300s、索引写入时失效）后，单群 2.43 万条语料的 P95 从 4164.74 ms 降到 499.59 ms（-88%），100 题 Recall/MRR 保持 0.940/0.861；但缓存是进程内的，每群约 50 MB 内存，超过 2 个活跃群会反复加载，更大规模仍需 ANN 索引或向量库。本文仅测单群。
 6. **关键词基线依赖候选上限参数**：每词候选默认已提到 200（`KB_RECALL_PER_TERM`），在 2.43 万条语料下关键词 Recall@5 为 0.780；原值 20 时会跌到 0.530（详见 5.2.2/5.2.3），继续提到 400 无增益。部署更大群时需沿用或重新评估该参数；“纯关键词”数字仍要标注语料规模与参数才能比较。
-7. **答案质量为单次采样**：5.3 已用 2026-12-15 修订题集全量重跑（RAG 4.39 / 85.0%，0 错误），但仍为单次运行、同源裁判；无检索与全量拼接较旧版变化（-0.12 / +0.02）说明存在采样/裁判波动，未做多次重复或人工复核。
+7. **答案质量为单次采样**：5.3 的 2026-12-15 全量复测（RAG 4.39 / 85.0%，0 错误）仍是单次运行、同源裁判，5.3.2 只补了统计区间；无检索与全量拼接较旧版变化（-0.12 / +0.02）说明存在采样/裁判波动。重复采样入口已实现并有元数据/错误计入测试，但尚未产生多轮独立实跑结果。
+
+8. **邻域证据未带来 gold 覆盖增益**：2026-12-17 在真实增长后的语料（目标群 46,710 条有效消息、38,835 行向量）对 100 题只读调用 `/api/kb/search?neighbors=true`：原 Top-5 锚点命中 **93/100**，加前后各最多 2 条邻域后包含 gold 的题数仍为 **93/100**，没有仅靠邻域救回的题；平均每题 24.83 条证据（新增邻域 19.83 条），证据正文均值 608.4 字、最大 1330 字，未调用生成模型。旧 0.940 快照约 2.43 万条且索引持续漂移，本轮 0.930 不用于宣称检索提升。邻域的作用是给命中消息补充对话语境，是否提升答案质量仍需独立配对 A/B 实跑；“新增邻域条数/字符预算”不是质量提升证据。
 
 ## 5.8 小结
 
@@ -241,6 +263,9 @@ $env:QQAI_TOKEN = "<ADMIN_JWT>"
 python bench/rag/eval.py --file bench/rag/questions.jsonl --out bench/rag/results/100-hybrid.csv
 python bench/rag/bench_latency.py --runs 3 --out bench/rag/results/latency.csv
 python bench/rag/eval_answer.py --limit 100 --workers 8 --out bench/rag/results/answer-eval-100-v2.csv
+python bench/rag/eval_stats.py --file bench/rag/results/answer-eval-100-v2.csv --out-json bench/rag/results/answer-eval-100-v2.stats.json --out-md bench/rag/results/answer-eval-100-v2.stats.md
+python bench/rag/eval_neighbors.py --token <ADMIN_JWT> --out-json bench/rag/results/neighbor-coverage-100.json --out-csv bench/rag/results/neighbor-coverage-100.csv
+python -m unittest discover -s bench/rag -p "test_eval_*.py" -v
 python bench/rag/make_charts.py
 ```
 
@@ -252,6 +277,8 @@ python bench/rag/make_charts.py
 - `bench/rag/results/100-hybrid-v3.csv`、`100-keyword-v3.csv`：修订题集与语料扩容后的复测逐题结果（2026-12-15）
 - `bench/rag/results/answer-eval-100.csv`：三组答案质量逐题结果（300 行，对应 2026-12-14 题集）
 - `bench/rag/results/answer-eval-100-v2.csv`：修订题集后的全量复测（300 行，2026-12-15，none 1.49 / full 3.13 / rag 4.39，0 错误）
+- `bench/rag/results/answer-eval-100-v2.stats.json`、`answer-eval-100-v2.stats.md`：上述既有评分的确定性 bootstrap 区间与配对随机化结果（2026-12-17）
+- `bench/rag/results/neighbor-coverage-100.json`、`neighbor-coverage-100.csv`：真实增长语料上的锚点/邻域证据覆盖只读复测（2026-12-17，无生成调用，93/100，无邻域救回）
 - `bench/rag/results/latency.csv`、`latency-summary.json`：延迟采样
 - `bench/rag/results/summary-100-hybrid.json`、`summary-100-keyword.json`：初版汇总指标
 - `bench/rag/results/summary-100-hybrid-v3.json`、`summary-100-keyword-v3.json`：复测汇总指标

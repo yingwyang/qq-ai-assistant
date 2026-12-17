@@ -323,6 +323,12 @@ kb:
     vector-cache-enabled: ${KB_VECTOR_CACHE_ENABLED:true}
     vector-cache-ttl-seconds: ${KB_VECTOR_CACHE_TTL_SECONDS:300}
     vector-cache-max-groups: ${KB_VECTOR_CACHE_MAX_GROUPS:2}
+    # 命中锚点前后各取最多 2 条有效同群消息作为背景；检索 Top-K/召回指标仍按锚点原 ID 计算。
+    neighbor-expansion-enabled: ${KB_NEIGHBOR_EXPANSION_ENABLED:true}
+    neighbor-before: ${KB_NEIGHBOR_BEFORE:2}
+    neighbor-after: ${KB_NEIGHBOR_AFTER:2}
+    neighbor-max-chars: ${KB_NEIGHBOR_MAX_CHARS:120}
+    neighbor-total-chars: ${KB_NEIGHBOR_TOTAL_CHARS:240}
 
 # QQ 私聊 AI 自动回复的回复长度上限（开关与白黑名单在 ai.reply.* / 后台「AI 回复」页）
 qqai:

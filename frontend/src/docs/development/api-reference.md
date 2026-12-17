@@ -187,7 +187,7 @@ updated: 2026-12-17
 
 | 方法与路径 | 权限 | 请求与返回 |
 | --- | --- | --- |
-| `GET /api/kb/search?q=&groupId=&topK=5` | 登录 + 群可见性 | `q` 与 `groupId` 必填；`topK` 传 0 使用配置 `finalK`（默认 5）。非管理员要求至少一个绑定 QQ，并要求该群对绑定可见。返回数组，每项含 `messageId`、`sendTime`、`sender`、`content`、`score`。分数是关键词路径得分或混合路径的 RRF 值，含义随路径不同。 |
+| `GET /api/kb/search?q=&groupId=&topK=5&neighbors=false` | 登录 + 群可见性 | `q` 与 `groupId` 必填；`topK` 传 0 使用配置 `finalK`（默认 5）。非管理员要求至少一个绑定 QQ，并要求该群对绑定可见。默认返回原 Top-K 锚点数组，每项含 `messageId`、`sendTime`、`sender`、`content`、`score`；分数是关键词路径得分或混合路径 RRF 值。显式 `neighbors=true` 时锚点行数与排名不变，每项额外带 `neighbors` 数组（`messageId`/`sendTime`/`sender`/`content`/`offset`，offset 为相对锚点的前后位置，严格受单条与总字符预算约束）；邻域仅补充语境，不是新的排序命中。 |
 | `GET /api/kb/status?groupId=` | 登录 | 返回 `enabled`、`model`、`dim`、`chunks`，带 `groupId` 时还返回该群 `eligible`、`indexed`、`pending`、`chunks`；控制器另外固定附带 `mode:"hybrid"`、`vector:true`、`finalK`。`vector:true` 是期望能力描述，不是实时健康探针，需结合组件 `embedding` 的运行态与前端“关键词兜底”提示解读。 |
 | `POST /api/kb/reindex?groupId=&start=&end=&limit=1000` | ADMIN | `groupId` 必填；`start`、`end` 为 ISO 本地时间，例如 `2026-12-01T00:00:00`；`limit` 收敛到 1 至 5000。按时间范围选有效消息并投递 `kb.index.queue`，只返回 `queued` 条数，不等待向量全部生成。知识库关闭时返回 0。 |
 

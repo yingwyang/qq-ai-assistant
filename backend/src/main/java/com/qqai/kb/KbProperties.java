@@ -77,6 +77,16 @@ public class KbProperties {
         private int vectorCacheTtlSeconds = 300;
         /** 最多缓存多少个群的向量（LRU）。 */
         private int vectorCacheMaxGroups = 2;
+        /** 是否给生成链路补充命中消息前后的同群邻域背景；检索排名与评测锚点保持不变。 */
+        private boolean neighborExpansionEnabled = true;
+        /** 命中消息之前最多带入几条有效邻域消息（默认与开题「前后各 2 条」一致）。 */
+        private int neighborBefore = 2;
+        /** 命中消息之后最多带入几条有效邻域消息。 */
+        private int neighborAfter = 2;
+        /** 单条邻域消息的字符上限，避免一条长消息独占预算。 */
+        private int neighborMaxChars = 120;
+        /** 每个命中锚点的邻域消息合计字符预算（不含锚点正文），按离锚点由近到远分配。 */
+        private int neighborTotalChars = 240;
 
         public int getFinalK() { return finalK; }
         public void setFinalK(int finalK) { this.finalK = finalK; }
@@ -98,5 +108,15 @@ public class KbProperties {
         public void setVectorCacheTtlSeconds(int vectorCacheTtlSeconds) { this.vectorCacheTtlSeconds = vectorCacheTtlSeconds; }
         public int getVectorCacheMaxGroups() { return vectorCacheMaxGroups; }
         public void setVectorCacheMaxGroups(int vectorCacheMaxGroups) { this.vectorCacheMaxGroups = vectorCacheMaxGroups; }
+        public boolean isNeighborExpansionEnabled() { return neighborExpansionEnabled; }
+        public void setNeighborExpansionEnabled(boolean neighborExpansionEnabled) { this.neighborExpansionEnabled = neighborExpansionEnabled; }
+        public int getNeighborBefore() { return neighborBefore; }
+        public void setNeighborBefore(int neighborBefore) { this.neighborBefore = neighborBefore; }
+        public int getNeighborAfter() { return neighborAfter; }
+        public void setNeighborAfter(int neighborAfter) { this.neighborAfter = neighborAfter; }
+        public int getNeighborMaxChars() { return neighborMaxChars; }
+        public void setNeighborMaxChars(int neighborMaxChars) { this.neighborMaxChars = neighborMaxChars; }
+        public int getNeighborTotalChars() { return neighborTotalChars; }
+        public void setNeighborTotalChars(int neighborTotalChars) { this.neighborTotalChars = neighborTotalChars; }
     }
 }

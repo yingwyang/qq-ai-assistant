@@ -1,0 +1,48 @@
+{
+  "schema": "qqai.rag.neighbor-coverage.v1",
+  "topK": 5,
+  "questions": 100,
+  "anchorHits": 93,
+  "anchorRecall": 0.93,
+  "evidenceHits": 93,
+  "evidenceRecall": 0.93,
+  "rescuedByNeighborhood": 0,
+  "rescuedIds": [],
+  "coverageGain": 0.0,
+  "avgEvidenceItems": 24.83,
+  "avgNewNeighborItems": 19.83,
+  "avgEvidenceChars": 608.4,
+  "maxEvidenceChars": 1330,
+  "byType": {
+    "decision": {
+      "n": 27,
+      "anchorHits": 27,
+      "evidenceHits": 27,
+      "rescuedByNeighbor": 0
+    },
+    "fact": {
+      "n": 67,
+      "anchorHits": 61,
+      "evidenceHits": 61,
+      "rescuedByNeighbor": 0
+    },
+    "file": {
+      "n": 2,
+      "anchorHits": 2,
+      "evidenceHits": 2,
+      "rescuedByNeighbor": 0
+    },
+    "multi-hop": {
+      "n": 3,
+      "anchorHits": 2,
+      "evidenceHits": 2,
+      "rescuedByNeighbor": 0
+    },
+    "timeline": {
+      "n": 1,
+      "anchorHits": 1,
+      "evidenceHits": 1,
+      "rescuedByNeighbor": 0
+    }
+  }
+}
