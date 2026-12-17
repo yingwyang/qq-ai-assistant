@@ -1,182 +1,52 @@
 ---
 title: 组件启动失败
-description: 各组件自检命令、日志与常见误判
-updated: 2026-09-16
+description: 五组件、运行状态、自动启动与 QQ 渠道自检
+updated: 2026-12-17
 ---
 
-系统由 7 个部件组成：NapCat（6099 / 6100）、后端（8081）、MySQL（3306）、RabbitMQ（5672）、AstrBot（6185）、GPT-SoVITS（8000）、网页前端（5173）。
-本页给每个部件一条**自检命令**与**日志位置**，并说明最容易误判的情况——「进程活着但功能不可用」。
+「组件控制」是管理后台的顶层页面，统一管理 NapCat、SnowLuma、AstrBot、GPT-SoVITS、Embedding 五个外部组件。后端、MySQL、RabbitMQ 是系统运行的基础设施，不在这五张组件卡里。状态以组件控制页为准，官方群机器人的网关则在后端进程内运行，没有单独的组件卡片。
 
-## 组件显示「已停止」/「未运行」
+## 五种状态怎么看
 
-**现象**：「组件控制」里 AstrBot / NapCat / GPT-SoVITS 显示「已停止」；点「启动」后仍是停止，或提示启动失败。
+| 状态 | 含义 | 处理 |
+| --- | --- | --- |
+| 已停止 `STOPPED` | 当前未运行 | 需要使用时手动启动；设为自动且已启用的组件会在后端登录后尝试拉起 |
+| 启动中 `STARTING` | 正在拉起，等待完成 | 等结果，不要连续点启动 |
+| 运行中 `RUNNING` | 进程和探测通过 | 只证明该组件这一层正常，还要做实际功能验证 |
+| 降级 `DEGRADED` | 运行中的受管组件连续 3 次健康探测失败 | 可能进程或端口异常，但不等同于完全停止；恢复一次探测成功就回到运行中 |
+| 停止中 `STOPPING` | 正在结束进程 | 等操作完成 |
+| 失败 `FAILED` | 最近一次启动、停止或重启未成功 | 看卡片错误或对应操作日志里的具体原因 |
+| 被阻止 `BLOCKED` | 启动条件或操作被前置限制挡住 | 看卡片提示缺少的前置条件或当前禁止的操作 |
 
-**原因**：后台判断组件状态靠**检测端口是否监听**（AstrBot 6185、NapCat 6100、GPT-SoVITS 8000）。所以「显示未运行」只有三种可能：进程真的没起来；**端口被别的程序占用**导致起不来；起来了但监听在别的地址/端口。启动失败还有两类硬性前置条件——**依赖未装**（GPT-SoVITS 缺 `runtime\python.exe`、NapCat 缺 `launcher.bat`、AstrBot 目录不存在，后端会直接报「… not found at: …」），以及**运行环境版本不满足**：后端需 **JDK 17+**，前端需 **Node.js 18+**，另需 **MySQL 8.0+**、**RabbitMQ 3.12+**、Maven 3.8+。
+运行中的组件不会因为一次探测抖动马上判死，也不会自动重启。健康检查只反映探测结果，不代表 QQ 已登录、模型服务可用或知识索引就绪。按钮置灰时把鼠标停在按钮上看原因，常见是组件仍在处理另一个操作、操作被当前状态禁止，或配置要求该组件只手动启动。
 
-**处理步骤**
+## 五个组件分别验证什么
 
-1. 先看端口到底有没有监听（比后台状态更可信）：
+| 组件 | 默认探测 | 自动启动与入口 | 真正可用还要确认 |
+| --- | --- | --- | --- |
+| NapCat | 6099 端口可连；OneBot 也使用 6100 端口 | 登录后可自动拉起；有 WebUI 入口，管理员打开时自动带凭据 | 运行中不等于 QQ 在线。看 NapCat 登录卡是否已登录、二维码是否需刷新；管理员可打开 NapCat WebUI 核对。需要自动登录时选好对应选项，换号走管理员操作 |
+| SnowLuma | 默认使用 3000、3001、5099 端口，探测 5099 端口 | 可设为手动；默认允许自动，但只有当前渠道为 SnowLuma 时后端登录才会自动拉起，其他渠道需要手动启动 | Windows 先登录 QQ，再在 SnowLuma 控制台执行「进程注入」并等 OneBot 上线；Docker 从 noVNC 操作。还要确认「IM 接入」当前渠道、后端已重启、上报地址和 Token 正确 |
+| AstrBot | 6185 端口可连 | 登录后可自动拉起；有 WebUI 入口 | 端口通只说明进程在。核对后端配置的 API 地址、Token、摘要模型以及 AstrBot 内实际可用的模型提供方；聊天、摘要和群分析都要走模型调用 |
+| GPT-SoVITS | 8000 端口可连 | 登录后可自动拉起；有 WebUI 入口 | 服务起来不代表所选角色、参考音频和推理模型可正常合成。用对应语音入口实际生成或发送一条短语音，失败时看组件与后端返回的合成错误 |
+| Embedding | 对 HTTP 8099 的 `/health` 发探测请求 | 默认允许自动拉起，部署方可用 `EMBEDDING_AUTO_START` 关闭；没有 WebUI 入口 | 服务健康不代表知识库已经完成索引。知识库未就绪时需看索引任务与向量服务日志；卡片不会提供“打开 WebUI”按钮 |
 
-```powershell
-foreach ($p in 6099,6100,8081,3306,5672,6185,8000,5173,15672) {
-  $c = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue
-  "{0,-6} {1}" -f $p, ($(if ($c) { "LISTENING (PID " + $c[0].OwningProcess + ")" } else { "DOWN" }))
-}
-```
+前两类 QQ 渠道的登录和上报排查分别在[收不到 QQ 消息](messages-not-arriving)中按渠道展开。NapCat 和 SnowLuma 都可能显示运行中，但消息入站只认当前渠道；切换渠道不是换个扫码窗口。
 
-2. 端口被别的进程占用时，查出是谁并处置（确认不是生产关键进程）：
+## 启动失败、降级时怎么办
 
-```powershell
-netstat -ano | findstr ":8000"
-Get-Process -Id <PID> | Select-Object Id,ProcessName,Path
-```
+1. **先读卡片提示。** 失败项看最近一次操作原因，例如程序或资源文件缺失、启动超时、停止超时、端口已被占用或进程仍在。降级项等待下一轮探测，确认服务是否恢复；它不会自行重启，必要时在按钮允许时手动重启并追查为什么探测失败。
+2. **确认启动条件与端口归属。** 启动时若配置端口已经由陌生程序监听，系统会拒绝并把冲突报出来，避免误认启动成功。先由服务器管理员确认占用进程是不是旧实例或其他服务，再决定清理还是修改部署端口；组件页反复点启动不会解决端口冲突。检查对应安装目录、运行依赖、日志磁盘空间和后端启动日志中的组件错误。
+3. **按卡片允许的动作操作。** 前台按钮禁用代表该动作当前不适用于这个组件，按悬停原因处理；需要手动启动时，即使组件被配置为登录后自动，也可手动启停。停止或启动超时后先看实际状态是否已变化，不要并发重复点击。重启用在状态更新后可能短暂显示旧状态，按页面提示刷新或稍等。
+4. **功能级验证。** NapCat 或 SnowLuma 要实际收发一条新文字；AstrBot 用一条消息实际触发 AI 对话或摘要；GPT-SoVITS 生成后能播放或成功发出；Embedding 需在知识库功能里验证检索或索引结果，而不是仅凭健康检查通过。
+5. **查看日志。** 到「系统日志 → 应用日志」按组件名、时间范围和错误级别筛选，结合管理员操作审计确认是启动失败还是运行中退化。不要只把“端口能连上”当作恢复；能返回有效业务结果才算完成验证。
 
-3. 检查组件目录与启动文件是否齐全：
+## 自动启动的边界
 
-```powershell
-Test-Path "D:\ai\Documents\qq-web\napcat\NapCat.Shell\launcher.bat"
-Test-Path "D:\ai\Documents\qq-web\astrbot"
-Test-Path "D:\ai\Documents\qq-web\GPT-SoVITS-v2pro-20250604-nvidia50\runtime\python.exe"
-```
+- 只有在组件本身已启用且开启登录后自动启动时，后端才会在启动阶段尝试自动拉起；卡片会显示当前是“登录后自动启动”还是“仅手动启动”。被设为仅手动的组件仍可按需手动启停。
+- SnowLuma 的后端自动拉起还要求当前渠道已经是 SnowLuma。其他渠道下它可以手动运行，但不会被后端自动启动；要让它接管入站，先在「IM 接入」切换渠道并重启后端。
+- Embedding 默认自动但可由部署环境关闭，卡片没有 WebUI 属于正常设计。
+- 这套机制是一次性的启动编排，不是进程守护。组件异常退出、探测失败或处于降级状态时，系统不会承诺自动拉起，管理员需要查清原因后手动处理。
 
-4. 核对环境版本：`java -version`（17+）、`node -v`（18+）、`mvn -v`（3.8+）、`docker --version`（MySQL/RabbitMQ 用容器启动时）；版本不符先升级环境再重启组件。
+## 改设置后先确认何时生效
 
-**验证**：端口一览中目标端口变为 `LISTENING`；后台状态变为「运行中」；WebUI 能打开（AstrBot <http://localhost:6185>、NapCat `http://127.0.0.1:6099/webui?token=<NAPCAT_TOKEN>`）。
-
-> 提示：后端对组件启动做了幂等处理——**端口已监听就跳过启动**。所以点了「启动」没反应、日志写「端口 … 已监听，跳过启动」是正常行为。
-
-## AstrBot（6185）
-
-**现象**：组件显示已停止；摘要/对话报 `Connection refused`；或端口在监听但摘要/对话返回空。
-
-**原因**：进程没启动，或启动了但模型未配置、API Key 不对。后端调用地址由 `ASTRBOT_API_URL` 决定（默认 `http://localhost:6185`）。
-
-**处理步骤**
-
-1. 自检端口与 WebUI：
-
-```powershell
-Get-NetTCPConnection -LocalPort 6185 -State Listen -ErrorAction SilentlyContinue | Select-Object LocalPort,OwningProcess
-curl.exe -s -o NUL -w "%{http_code}`n" http://localhost:6185
-```
-
-2. 启动：后台「组件控制 → AstrBot → 启动」，或到 AstrBot 目录手工执行 `astrbot run`；
-3. 报「AstrBot directory not found」→ 确认目录存在（后端按 `<backend>\..\..\astrbot` 解析，即 `D:\ai\Documents\qq-web\astrbot`）；
-4. 端口在监听但功能异常 → 用《AI 摘要为空》里的 `/api/v1/chat` 直接测；
-5. 日志：AstrBot 自身日志在启动它的控制台窗口；后端侧错误看 `backend/logs/application.log`。
-
-**验证**：`curl.exe` 返回 200；后端日志不再出现 `HttpHostConnectException: Connect to http://localhost:6185 … Connection refused`；触发一次摘要或对话能正常出结果。
-
-## GPT-SoVITS（8000）
-
-**现象**：组件显示已停止；语音合成（TTS）失败或没有声音；启动报 `GPT-SoVITS python.exe not found at: …`。
-
-**原因**：启动依赖自带 Python 运行时与 API 脚本。当前运行时是 **v5**，启动命令由配置拼装
-（`<GPT-SoVITS 目录>\runtime\python.exe api_v2.py -c <infer-config> -a 127.0.0.1 -p 8000`）。
-**注意不要再加 `-I`**：v5 的 api_v2.py 依赖脚本目录下的 tools 包，隔离模式不会把它加进 sys.path，
-会直接报 `ModuleNotFoundError: No module named tools.portable_runtime`。
-目录/文件缺失、CUDA 环境异常、音色权重路径不对都会导致起不来或合成无响应。
-安装目录由 `GPT_SOVITS_INSTALL_DIR` 决定，推理配置由 `GPT_SOVITS_INFER_CONFIG` 决定，
-后端地址由 `GPT_SOVITS_API_URL` 决定（默认 `http://localhost:8000`）。
-
-**处理步骤**
-
-1. 自检端口：`Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue | Select-Object LocalPort,OwningProcess`；
-2. 确认运行时与脚本存在（见上一节第 3 步）；
-3. 启动：后台「组件控制 → GPT-SoVITS → 启动」，或手工在组件目录执行上面的命令并观察控制台报错（多为显存不足或权重路径不存在）；
-4. 核对音色权重是否真实存在（根目录由 `GPT_SOVITS_MODEL_ROOT` 指定）：
-
-```powershell
-Test-Path "D:\ai\Documents\qq-web\GPT-SoVITS-v5\GPT_weights_v2Pro\Kisaki-e15.ckpt"
-Test-Path "D:\ai\Documents\qq-web\GPT-SoVITS-v5\SoVITS_weights_v2Pro\Kisaki_e8_s5104.pth"
-Test-Path "D:\ai\Documents\qq-web\GPT-SoVITS-v5\SoVITS_weights_v5turbo\kago_e2_s2414_l32.pth"  # v5 LoRA 音色
-```
-
-5. 日志：组件控制台窗口（用 `cmd /k` 启动，窗口不关就能看到）；后端 `backend/logs/application.log` 有 TTS 调用失败记录。
-
-**验证**：端口 8000 为 LISTENING；后台 TTS 试听或网页语音合成能生成音频（输出目录 `GPT_SOVITS_OUTPUT_DIR`，默认 `backend/uploads/tts`）。
-
-## NapCat（6099 WebUI / 6100 OneBot）
-
-**现象**：组件显示已停止、消息完全收不到；或显示运行中但群里消息进不来。
-
-**原因**：进程没启动，或者**启动了但 QQ 未登录**（最常见的伪故障）。启动依赖 `launcher.bat`；上报配置在 `onebot11_<QQ>.json` 里。
-
-**处理步骤**
-
-1. 自检两个端口：`Get-NetTCPConnection -LocalPort 6099,6100 -State Listen -ErrorAction SilentlyContinue | Select-Object LocalPort,OwningProcess`；
-2. 自检**登录状态**（比端口重要）：
-
-```powershell
-curl.exe -s -X POST "http://127.0.0.1:6100/get_login_info" `
-  -H "Authorization: Bearer <NAPCAT_TOKEN>" -H "Content-Type: application/json" -d '{}'
-```
-
-   `retcode:0` 且带 `user_id` = 已登录；否则去 WebUI 重新扫码；
-3. 启动：后台「组件控制 → NapCat → 启动」；报「NapCat launcher.bat not found」→ 检查 `napcat\NapCat.Shell\launcher.bat`；
-4. 日志与配置目录：
-
-```
-D:\ai\Documents\qq-web\napcat\NapCat.Shell\
-  ├─ config\onebot11_<QQ号>.json   # 上报地址与 token
-  ├─ cache\qrcode.png              # 登录二维码
-  └─ （launcher 窗口的控制台输出）
-```
-
-**验证**：6099 与 6100 均 LISTENING；`get_login_info` 返回 `retcode:0`；群里发消息后后端日志出现「【根路径】收到NapCat消息」。
-
-## RabbitMQ（5672 / 15672）与 MySQL（3306）
-
-**现象**：后端启动直接失败（MQ 连不上会**拒绝启动**，不静默降级）；或后端起来了但媒体不落盘、摘要不生成；或页面报数据库错误 500。
-
-**原因**：这两个组件通常由 `docker-compose.yml` 启动（容器名 `qqai-rabbitmq` / `qqai-mysql`）。容器没起、端口冲突、密码与 `.env` 不一致都会失败。
-
-**处理步骤**
-
-```powershell
-docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
-Get-NetTCPConnection -LocalPort 3306,5672,15672 -State Listen -ErrorAction SilentlyContinue | Select-Object LocalPort,OwningProcess
-cd D:\ai\Documents\qq-web\qq-ai-assistant ; docker compose up -d      # 没起来就拉起
-
-# MQ 管理台自检（账号密码见 .env 的 RABBITMQ_USERNAME / RABBITMQ_PASSWORD）
-curl.exe -s -u <MQ用户名>:<MQ密码> "http://127.0.0.1:15672/api/overview" | ConvertFrom-Json | Select-Object rabbitmq_version
-# 数据库连通自检
-docker exec -it qqai-mysql mysql -uroot -p -e "USE qq_chat; SELECT COUNT(*) FROM messages;"
-```
-
-密码不一致时以 `.env` 为准（`DB_PASSWORD` / `RABBITMQ_PASSWORD`），改完 `docker compose up -d` 重建容器。日志：`docker logs qqai-rabbitmq --tail 100`、`docker logs qqai-mysql --tail 100`；后端侧看 `backend/logs/application.log`。
-
-**验证**：两个容器状态为 `Up`；MQ 管理台 <http://127.0.0.1:15672> 能打开并看到队列；后端启动日志无 MQ / 数据源连接异常，页面能正常读消息。
-
-## 「进程活着但功能不可用」
-
-**现象**：所有端口都在监听、组件全显示「运行中」，但功能就是不行；重启组件后短暂恢复，过一会儿又不行。
-
-**原因**：**端口只能证明进程在跑，不能证明它可用。** 三个典型例子：
-
-| 组件 | 端口状态 | 实际状态 | 表现 |
-|---|---|---|---|
-| NapCat | 6100 在监听 | QQ 未登录 / 掉线 | 群里消息全部收不到（最常被误判成「后端坏了」） |
-| AstrBot | 6185 在监听 | 模型未配置 / API Key 错 | 摘要与对话返回空，日志出现「AstrBot 响应为空」 |
-| GPT-SoVITS | 8000 在监听 | 权重文件缺失 / 显存不足 | 语音合成超时或报错，进程没崩但出不了音频 |
-
-**处理步骤**
-
-1. 不看后台状态，**逐个做功能级自检**：
-
-```powershell
-# NapCat 是否真的登录
-curl.exe -s -X POST "http://127.0.0.1:6100/get_login_info" `
-  -H "Authorization: Bearer <NAPCAT_TOKEN>" -H "Content-Type: application/json" -d '{}'
-# AstrBot 是否能正常回话（应为 SSE 文本流）
-curl.exe -s -N -X POST "http://localhost:6185/api/v1/chat" `
-  -H "X-API-Key: <ASTRBOT_TOKEN>" -H "Content-Type: application/json" `
-  -d '{"message":"请回复两个字:成功","username":"summarizer","enable_streaming":false}'
-```
-
-2. 按结果分别处置：NapCat 去 WebUI 重新扫码；AstrBot 检查模型与 `ASTRBOT_TOKEN`；GPT-SoVITS 检查权重路径与显存；
-3. 处理完**回到业务侧复现一次**，而不是只看端口。
-
-**验证**：`get_login_info` 返回 `retcode:0`；AstrBot 返回 `data: {"type":"plain","data":"成功",...}`；群里发消息能在页面上看到（最直接的端到端验证）。
-
-> 提示：组件控制页的「运行中」只表示**端口存活**。判断「能不能用」永远要用业务请求验证，这也是本页把自检写成接口调用而不是只看端口的原因。
+「配置管理」保存后按页面提示判断是否需重启后端；带重启标记的项即使已保存，也要重启后才使用新值。隐藏配置不回显真实值，编辑时留空表示保持原值；修改登录令牌 Secret 会使已登录用户全部需要重新登录。渠道切换、更换当前官方机器人属于必须重启后重建入口的操作。积分规则和摘要设置保存即生效，但它们不负责重启组件进程，详见[订单与后台疑问](admin-orders)。

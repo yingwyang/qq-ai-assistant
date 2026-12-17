@@ -1,249 +1,246 @@
 ---
 title: API 接口文档
-description: 按模块列出主要接口、统一响应结构与错误码
-updated: 2026-09-16
+description: 认证、组件、摘要、RAG 与主要业务接口，含统一响应、错误码和权限边界
+updated: 2026-12-17
 ---
-
-这一页给二次开发和联调用：接口清单、鉴权方式、统一响应结构、错误码。路径与参数均取自 `backend/src/main/java/com/qqai/controller/` 下的实际注解。
 
 ## 通用约定
 
+接口前缀是 `/api`。开发时浏览器通过 Vite 代理访问 `5173`，生产环境由反向代理把 `/api`、`/images`、`/uploads` 和 `/ws/messages` 转到后端。项目没有单独部署的 Swagger 服务，本页与各模块文档是接口索引；控制器上的路径注解和 DTO 校验是最终依据。
+
 ### 认证方式
 
-| 项 | 说明 |
-|----|------|
-| 主方式 | 登录成功后下发 **HttpOnly Cookie `qqai_token`**（`SameSite=Lax`、`path=/`、`maxAge` 与令牌同长），同源请求由浏览器自动携带。**响应体不再回传 JWT 明文**（`AuthResponse` 已移除 `token` 字段），前端不持有令牌 |
-| 兼容方式 | `Authorization: Bearer <token>`（过滤器优先读 Header，再读 Cookie），便于 curl / 第三方客户端调试 |
-| 有效期 | 默认 24h；登录体带 `"rememberMe": true` 时为 30 天（`JWT_REMEMBER_ME_EXPIRATION`） |
-| 失效条件 | 令牌过期 / `jti` 在黑名单（登出）/ 用户被禁用 / `tokenVersion` 不一致（改密码、**管理员改角色**、禁用后自增） |
+登录成功后服务端写入 HttpOnly Cookie `qqai_token`，属性为 `Path=/`、`SameSite=Lax`、`Max-Age` 等于令牌有效期，HTTPS 部署由 `APP_COOKIE_SECURE=true` 增加 `Secure`。前端不需要也不应把令牌写入 localStorage。
 
-```bash
-# 登录并用 cookie 文件保存登录态（后续接口 -b cookie.txt）
-curl.exe -s -c cookie.txt -X POST "http://localhost:8081/api/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"<ADMIN_PASSWORD>"}'
-```
+接口也接受 `Authorization: Bearer <token>`。过滤器先读 Bearer，再读 Cookie。默认有效期为 24 小时，登录请求带 `rememberMe=true` 时默认 30 天。没有独立 refresh 接口；令牌过期、登出、改密或管理员重置后重新登录取得新 Cookie。
 
-### 统一响应结构
+除公开路径外，后端依次检查 JWT 签名与过期、`jti` 黑名单、数据库用户仍启用、令牌 `tokenVersion` 与数据库一致，再以数据库角色建立权限。前端收到 401 应回到登录入口或清除本地用户展示，不应无限重试。
 
-绝大多数接口返回 `ApiResponse<T>`（`dto/common/ApiResponse.java`，`@JsonInclude(NON_NULL)`，空字段不会出现）：
+### 响应结构
+
+多数控制器使用 `ApiResponse<T>`，HTTP 状态码与体中的 `code` 通常一致。成功体形如：
 
 ```json
 {
   "code": 200,
   "message": "ok",
-  "data": { "balance": 1200 },
+  "data": {},
   "status": "ok"
 }
 ```
 
-| 字段 | 含义 |
-|------|------|
-| `code` | 业务码，成功恒为 `200`，失败为对应 HTTP 语义码（400/401/403/404/429/500…） |
-| `message` | 人类可读信息，成功为 `ok` |
-| `data` | 业务数据（对象 / 数组 / `null`） |
-| `status` | `ok` \| `error`，前端据此判断，比 `code` 更直观 |
-| `errorCode` | 机器可读错误码（如 `INSUFFICIENT_CREDITS`、`ORDER_001`），仅错误时出现 |
-| `details` | 附加明细（如余额不足时的上下文） |
-| `traceId` | 链路追踪 ID，报错时把它和后端日志一起看最快 |
+失败体通常为 `{"code":400,"message":"...","status":"error"}`，参数校验、业务异常或带追踪的异常还可能包含 `errorCode`、`details`、`traceId`。`null` 字段默认不序列化。以下接口直接返回其他形态，调用方要按实际响应处理：
 
-### 错误码
+- 过滤器与 Spring Security 的 401、403 使用 `error`、`code`、`path` 等字段，不是 `ApiResponse`。典型 401 为 `{"error":"未登录或登录已过期","code":401,"path":"/api/..."}`，缺少有效令牌或被拒绝时前端要兼容。
+- `/api/astrbot/send` 成功时返回 AstrBot 结果对象，失败时可能是 `{"status":"error","message":"..."}`；它的约定与普通 CRUD 不同。
+- 备份文件、CSV、JSON 导出与头像上传分别返回文件流或原始 `Map`/`Resource`，不保证带 `data` 包装。
+- 知识库状态、摘要配置等接口的 `data` 已是业务对象，前端封装会自动拆包一次。
 
-HTTP 层（由 `SecurityConfig` 的 entry point / `GlobalExceptionHandler` 产生）：
+常见状态与机器码：
 
-| HTTP | 典型 `errorCode` | 触发场景 | 处理建议 |
-|------|------------------|----------|----------|
-| 400 | `VALIDATION_ERROR`、`BAD_ARGUMENT` | 参数校验失败、非法参数 | 修正请求体 |
-| 401 | `AUTH_401`、`INVALID_TOKEN`、`UNAUTHORIZED` | 未登录 / 令牌过期 / 令牌非法 / 用户被禁用 | 重新登录 |
-| 402 | `INSUFFICIENT_CREDITS` | 积分不足（当前见 `POST /api/groups/{groupId}/recognize-type`） | 签到或购买积分 |
-| 403 | `FORBIDDEN`、`ADMIN_REQUIRED`、`AUTH_403_ADMIN_REQUIRED` | 非管理员访问管理接口 | 用 ADMIN 账号 |
-| 404 | `NOT_FOUND`、`ORDER_001` | 资源/订单不存在 | 核对 ID |
-| 405 | `METHOD_NOT_ALLOWED` | 方法用错（如用 GET 调 POST） | 查本文档 |
-| 409 | —（`{"code":409}`） | `POST /api/messages/process` 已有任务在执行 | 等任务结束再调 |
-| 413 | `MEDIA_413` | 上传超限（默认 100MB） | 压缩或调大 `spring.servlet.multipart.*` |
-| 429 | —（`{"code":429}`） | 登录（IP+用户名 5 次/分）、注册（IP 5 次/分）被限流 | 1 分钟后再试 |
-| 500 | `SYSTEM_500`、`DATABASE_ERROR` | 未捕获异常 / 数据库异常 | 拿 `traceId` 查日志 |
-| 503 | —（`{"error":"ServiceUnavailable"}`） | `napcat.webhook-token` 未配置，Webhook 拒绝服务 | 配置令牌并重启 |
+| HTTP | 含义 | 常见 `errorCode` 或处理 |
+| --- | --- | --- |
+| 400 | 参数或业务规则不满足 | `VALIDATION_ERROR`、`BAD_ARGUMENT`、`TYPE_MISMATCH`、`MISSING_PARAMETER`；邀请码、密码强度等以 `message` 为准。 |
+| 401 | 未登录、令牌失效或旧密码错误 | 过滤器使用 `error`；业务接口如登录失败、改密旧密码错误返回通用 `ApiResponse`。 |
+| 403 | 已登录但角色或对象权限不足 | Security 入口多为 `error` 形态；方法级拒绝可能为 `ACCESS_DENIED`；控制器自行校验时常为 `ApiResponse`。 |
+| 404 | 消息、邀请码、订单或路由不存在 | `NOT_FOUND`，备份下载也可能是空响应。 |
+| 409 | 状态冲突 | 组件启停冲突、批量摘要已有任务等。 |
+| 413 | 上传超出限制 | 文件接口或全局异常处理返回 413，消息上传接口显式限制 50MB。 |
+| 429 | 触发限流或额度 | 登录、注册、找回、摘要、群发送、TTS 等都有各自限流键。 |
+| 500、502、503 | 内部错误或外部依赖不可用 | 常见 `INTERNAL_ERROR`、`EXTERNAL_SERVICE_ERROR`；以 `message` 的提示为准。 |
 
-> 401/403 由 Spring Security 直接写出，结构是 `{"error":"...","code":401,"path":"..."}`（不带 `data`/`status`），前端拦截器需同时兼容这两种形态。
+积分与订单还使用模块业务码。例如 `ErrorCode` 当前定义 `CREDIT_001`（积分不足）、`CREDIT_002`（重复签到）、`ORDER_001` 至 `ORDER_010`（订单不存在、状态非法、已退款、无权限、重复等）。这些码放在 `errorCode` 或业务异常体中，不等于单独的 HTTP 状态。
 
-业务错误码常量见 `exception/ErrorCode.java`：`AUTH_401`、`VALIDATION_ERROR`、`INSUFFICIENT_CREDITS`、`ALREADY_SIGNED_IN`、`ORDER_001`~`ORDER_010`、`FILE_TOO_LARGE`、`SYSTEM_500`。
+### 权限速查
 
-### 公开接口白名单
+- 公开：`POST /api/auth/login`、`/register`、`/logout`，`/api/auth/password-reset/**`，`GET /api/system/health`、`/api/system/napcat/login-status`、`/api/system/component-status`，OneBot Webhook `/`、`/webhook`、`/api/napcat/**`，上行 `/ws/**`，`GET /api/avatar/**` 与 `/uploads/avatars/**`。注意密码找回两个接口不在 JWT 过滤器的跳过名单中，带着失效旧 Cookie 调用会先得到过滤器的 401，清除旧 Cookie 后重试。
+- 登录后：`/api/system/components` 的读取、`/api/system/napcat/qrcode`、`qrcode-path`、`qrcode-image`、`webui-url`、`disk-usage`、`/api/system/tts/**` 与 `convert-voice`、`/api/kb/**`、`/api/astrbot/**` 的常规聊天与资料接口、`/api/messages/**`、`/api/groups/**`、`/api/credits/**`、`/api/subscriptions/**`、`/api/user/**`。群聊消息、RAG、发送和日报另有群可见性或绑定 QQ 的 403 校验，管理员通常豁免。二维码三接口还会限流，机器人已登录时普通用户重新取码换号会被拒绝，只有管理员可继续。
+- ADMIN：`/api/admin/**`、`/api/credits/admin/**`、`POST /api/system/components/**`、旧启停与 `auto-configure`、`/actuator/**`（`/actuator/prometheus` 另允许回环地址），以及 `POST/DELETE /api/avatar/**`。涉及批量摘要、摘要配置、群日报推送、模型来源、备份等写操作还有 `@PreAuthorize` 或服务层校验。
+- 头像目录公开；其他 `/images/**` 与 `/uploads/**` 需要登录并过对象级授权。`/images/<mediaType>/<groupId>/**` 校验当前用户的群绑定，`/uploads/tts/<ownerId>/**` 只允许本人，`/uploads/**` 中其他服务端中间产物只允许管理员。
 
-以下路径**无需登录**（`SecurityConfig` 放行 + `JwtAuthenticationFilter.PUBLIC_PATHS` 完全跳过过滤器）：
+## 认证与账号
 
-| 路径 | 说明 |
-|------|------|
-| `POST /api/auth/login`、`POST /api/auth/register`、`POST /api/auth/logout` | 认证入口（登出即使令牌已过期也应幂等成功） |
-| `GET /api/system/health` | 健康检查 |
-| `GET /api/system/component-status`、`GET /api/system/napcat/login-status` | 登录页状态灯；二维码接口不再公开（匿名 401，登录用户可读） |
-| `POST /`、`POST /webhook`、`POST /api/napcat`、`POST /api/napcat/webhook` | NapCat 上报（令牌在控制器内校验） |
-| `/ws`、`/ws/**` | WebSocket 握手（鉴权在拦截器） |
-| `GET /api/avatar/**`、`/uploads/avatars/**` | 头像展示 |
-| `/images/**`、`/uploads/**` | 聊天媒体（`<img>/<video>` 无法带 JWT Header，靠同源 Cookie） |
+路径前缀 `/api/auth`。
 
-## 认证 /api/auth/*
+| 方法与路径 | 权限 | 请求与行为 |
+| --- | --- | --- |
+| `POST /login` | 公开 | JSON：`username`、`password`、`rememberMe` 可选布尔。按 IP 与用户名组合每分钟最多 5 次，超限 429；失败 401。成功后写 Cookie，响应返回用户资料（`id`、`username`、`nickname`、`role`、`avatar`、`email`、`createdAt`、`lastLoginTime` 等），不返回令牌。 |
+| `POST /register` | 公开 | JSON：`username`、`password`、`nickname` 可选、`inviteCode` 可选。成功只返回通用成功，不自动登录。 |
+| `POST /password-reset/request` | 公开 | JSON：`email`。请求发送 6 位邮箱验证码；有频率限制。 |
+| `POST /password-reset/confirm` | 公开 | JSON：`email`、`code` 六位数字、`newPassword`。校验验证码后写入新密码并令旧登录态失效。 |
+| `POST /logout` | 公开 | 读取 Bearer 或 Cookie 中的当前令牌，将 `jti` 加入黑名单到自身过期时刻，清 `qqai_token` Cookie。过期令牌也按尽力而为处理。不会停止任何后台组件。 |
+| `GET /me` | 登录 | 返回当前用户资料，字段与登录响应相近。该接口会异步触发登录后组件启动检查。 |
+| `PUT /profile` | 登录 | JSON：`nickname`、`email`。更新个人资料；空白邮箱按未填写处理。 |
+| `POST /change-password` | 登录 | JSON：`oldPassword`、`newPassword`。旧密码错误返回 401；成功后 `tokenVersion` 加一，当前令牌和其他端旧令牌全部需要重新登录。 |
 
-| 方法 | 路径 | 权限 | 关键参数 | 返回关键字段 |
-|------|------|------|----------|--------------|
-| POST | `/api/auth/login` | 公开 | `username`、`password`、`rememberMe`(可选) | `id`、`token`、`username`、`nickname`、`role`、`avatar`、`email`、`createdAt`、`lastLoginTime` |
-| POST | `/api/auth/register` | 公开（受 `APP_REGISTRATION_ENABLED` 与限流控制） | `username`、`password`、`nickname` | 无（成功即 200）；密码需 8–64 位且含大小写+数字 |
-| GET | `/api/auth/me` | 登录 | — | 同上用户字段（自动登录场景会顺带触发组件幂等启动） |
-| PUT | `/api/auth/profile` | 登录 | `nickname`、`email` | 更新后的用户字段 |
-| POST | `/api/auth/change-password` | 登录 | `oldPassword`、`newPassword` | 无；成功后 `tokenVersion+1`，**其它端登录态全部失效** |
-| POST | `/api/auth/logout` | 公开 | — | 无；注销当前 `jti` 并清 Cookie（不会停共享组件） |
+### 密码规则
 
-## 消息 /api/messages/*
+注册、用户自助改密、邮箱验证码确认新密码与管理员重置用户密码统一为 8 至 64 个字符。密码同时包含小写字母、大写字母与数字，只允许 ASCII 字母、数字及 `@$!%*?&`。只满足长度或漏掉任一类会返回 400，提示可读但不代表规则只有长度要求。
 
-| 方法 | 路径 | 权限 | 关键参数 | 说明 |
-|------|------|------|----------|------|
-| POST | `/api/messages` | 登录 | `Message` 实体 JSON | 手工入库（一般由 Webhook 调用） |
-| GET | `/api/messages/group/{groupId}` | 登录 | `selfQq`(可选) | 群消息全量（前端首屏） |
-| GET | `/api/messages/group/{groupId}/paged` | 登录 | `page=0`、`size=50`、`selfQq` | 分页列表 |
-| GET | `/api/messages/group/{groupId}/since` | 登录 | `afterId`、`selfQq` | 增量拉取（WebSocket 兜底轮询） |
-| GET | `/api/messages/group/{groupId}/members` | 登录 | — | 群成员昵称映射 |
-| GET | `/api/messages/recent-groups` | 登录 | — | 最近会话列表（含未读数） |
-| POST | `/api/messages/read/{groupId}` / `read-all` | 登录 | — | 标记已读 |
-| POST | `/api/messages/process` | **ADMIN** | — | 批量补 AI 摘要（把 `processed=false` 全部投递 `ai.analysis.queue`）；并发调用返回 409 |
-| POST | `/api/messages/upload` | 登录 | `file`(multipart)、`fileType` | 上传文件，返回 `FileRecord` |
-| POST | `/api/messages/send-with-file` | 登录 | `groupId`、`userQq`、`userNickname`、`content`、文件 | 发消息带附件 |
-| GET | `/api/messages/file/{fileId}` | 登录 | — | 文件元信息 |
-| GET | `/api/messages/download` | 登录 | `path` | 下载文件（校验归属） |
-| DELETE | `/api/messages/file/{fileId}` | 登录 | — | 删除文件记录 |
-| DELETE | `/api/messages/{messageId}` | 登录 | — | 软删除单条消息 |
-| POST | `/api/messages/delete-batch` | 登录 | `ids`、`deleteMedia` | 批量删除 |
-| POST | `/api/messages/group/{groupId}/delete-by-types` | 登录 | `types` | 按消息类型清理 |
-| POST | `/api/messages/group/{groupId}/delete-conversation` | 登录 | `ownerQq` | **硬删除**整个会话（消息+媒体+群+已读状态），不可恢复 |
-| POST | `/api/messages/purge-media` | **ADMIN** | `IMAGE/VIDEO/AUDIO` 开关 | 按类型清理媒体文件 |
-| GET | `/api/messages/media-files` | 登录 | `type`、`page`、`size` | 媒体文件列表 |
-| POST | `/api/messages/delete-media-files` | **ADMIN** | 文件列表 | 删除指定媒体 |
-| POST | `/api/messages/archive` | **ADMIN** | `daysBefore=90` | 手动归档历史消息 |
+### 注册门禁与邀请码
 
-## 群 /api/groups/*
+`app.registration.enabled` 对应 `APP_REGISTRATION_ENABLED`，默认 `true`；为 `false` 时注册返回 403“注册暂未开放”。`app.registration.require-invite` 对应 `REGISTRATION_REQUIRE_INVITE`，默认 `false`。门禁关闭时客户端可不传 `inviteCode`，即使传了也不会消费；门禁开启时必须携带有效邀请码。
 
-> ⚠️ 本组接口返回**裸 Map**（`{"status":"ok"|"error", ...}`），不走 `ApiResponse` 包装。
+- 注册用户名长度为 3 至 20 个字符，重复用户名返回 400。用户名重复检查在消费邀请码之前，因重名失败不消耗次数。
+- 邀请码为 8 位大写字母数字，字符集排除了容易混淆的字符；校验时去首尾空白并转大写，因此大小写不敏感。
+- 邀请码由管理员创建，可设置总可用次数与过期时间。停用、过期或次数用尽都会在注册时被拒绝并返回 400；消费用条件更新原子执行，并发下每个码不超过 `maxUses`。已消耗次数不退回，用户后续被禁用或删除也不返还。
+- 默认每 IP 注册频控为每分钟 5 次，由注册属性配置。适用错误文案有“需要邀请码才能注册”“邀请码无效”“邀请码无效、已过期或已用尽”。
 
-| 方法 | 路径 | 权限 | 关键参数 | 返回关键字段 |
-|------|------|------|----------|--------------|
-| GET | `/api/groups/{groupId}/type` | 登录 | — | `groupType`、`groupTypeLabel`、`groupTypeIcon`、`recommendedAnalysisTypes` |
-| PUT | `/api/groups/{groupId}/type` | 登录 | `groupType`（`GAME/STUDY/WORK/HOBBY/LIFE/SOCIAL/OTHER`） | 同上 |
-| POST | `/api/groups/{groupId}/recognize-type` | 登录（非管理员扣积分） | `forceRefresh=false` | `recognizedType`、`recognizedTypeLabel`、`confidence`、`reason`、`cost`；积分不足返回 **402** `INSUFFICIENT_CREDITS`，识别失败返回 `errorCode=RECOGNITION_FAILED` 且**不扣费** |
+管理员在 `/api/admin/invite-codes` 管理邀请码，见下文。
 
-## 积分 /api/credits/*
+### 邮箱找回密码
 
-| 方法 | 路径 | 权限 | 关键参数 | 返回关键字段 |
-|------|------|------|----------|--------------|
-| GET | `/api/credits/balance` | 登录 | — | `balance`、`totalEarned`、`totalSpent`、`todaySignInDone`、`streakDays`、`signInBasePoints`、`monthlyCardBonus`、`monthlyCardBonusTier`、`monthlyCardTier`、`signInPoints`、`subscriptionTier`、`subscriptionExpiresAt` |
-| POST | `/api/credits/sign-in` | 登录 | — | `points`(合计)、`basePoints`、`monthlyCardBonus`、`streakDays`、`newBalance`；重复签到 400 `ALREADY_SIGNED_IN` |
-| GET | `/api/credits/sign-in/status` | 登录 | `range=7` | 签到日历与连续天数 |
-| GET | `/api/credits/transactions` | 登录 | `type`、`direction`、`start`、`end`、`relatedId`、`page=0`、`size=20`(上限 200) | `content`、`totalElements`、`totalPages`、`incomeTotal`、`spendTotal`、`net` |
-| GET | `/api/credits/trend` | 登录 | `days=7`(上限 365) | 每日收支趋势数组 |
-| GET | `/api/credits/rewards` | 登录 | — | 可得积分清单（签到/新人/月卡等） |
+`POST /api/auth/password-reset/request` 对外无论邮箱是否存在、是否唯一、SMTP 是否成功都返回通用成功，避免枚举账号。服务只给唯一且启用、绑定了规范化邮箱的账号发信；同一邮箱对应多个启用账号时不猜测投递对象。
 
-**月卡加成口径（代码事实）**：小月卡每日 `+100`、大月卡每日 `+300`，**双持叠加 `+400`**，随「每日签到」一次性发放（`CreditService.signInToday` → `grantMonthlyCardDailyBonus`），幂等键 `MONTHLY_CARD_DAILY-{yyyy-MM-dd}`。
+- 验证码为 6 位数字，只保存 BCrypt 哈希，不写日志。默认有效期 10 分钟，同一用户只保留最新一条，新请求会使旧码失效。TTL 与尝试次数分别由 `MAIL_CODE_TTL_MINUTES`（默认 10）和 `app.mail.max-attempts`（默认 5）控制。
+- 请求接口按 IP 每 10 分钟 10 次、按邮箱每 10 分钟 5 次限流；确认接口按 IP 每 10 分钟 20 次、按邮箱每 10 分钟 10 次限流，超限返回 429。
+- 确认时验证码错误会计尝试次数，达到上限删除该码；过期、已替换或用尽统一返回 400“验证码错误或已过期”。成功后密码更新、`tokenVersion` 加一、验证码删除，所有端旧登录态失效。
+- `MAIL_ENABLED` 默认 `false`。启用发信需要配置 `MAIL_HOST`、`MAIL_PORT`、`MAIL_USERNAME`、`MAIL_PASSWORD`、`MAIL_FROM` 等，详见部署文档。未配置 SMTP 时请求接口仍按通用成功返回，但不会真正送达验证码，管理员查日志可见发送失败原因。
 
-## 订阅 /api/subscriptions/*
+管理员重置密码走 `POST /api/admin/users/{id}/reset-password`，JSON：`newPassword`。规则同上，成功后目标用户 `tokenVersion` 加一。该接口成功响应是 `message` 字段的普通对象，不是统一 `ApiResponse`。
 
-| 方法 | 路径 | 权限 | 关键参数 | 返回关键字段 |
-|------|------|------|----------|--------------|
-| GET | `/api/subscriptions/plans` | 登录 | — | `plans`、`directPlans`、`monthlyCards`、`groups`；直购档 `LITE/PRO/PROPLUS/ULTRA/MEGA`，月卡 `SMALL_MONTH_CARD`(30 元/30 天)、`LARGE_MONTH_CARD`(68 元/30 天) |
-| POST | `/api/subscriptions/purchase` | 登录 | `planCode`、`paymentMethod`(默认 `MANUAL`) | `orderNo`、`status`(PENDING)、`price`、`creditAmount`、`message`；同档 30 天内重复下单命中幂等，直接返回已有订单 |
-| GET | `/api/subscriptions/orders` | 登录 | `page`、`size`、`status` | 我的订单分页 |
-| GET | `/api/subscriptions/orders/{orderNo}` | 登录（仅本人） | — | 订单详情；非本人 403 |
-| POST | `/api/subscriptions/orders/{orderNo}/cancel` | 登录 | `reason` | 取消订单 |
-| POST | `/api/subscriptions/orders/{orderNo}/refund-request` | 登录 | `reason` | 申请退款 → `PENDING_REFUND` |
-| POST | `/api/subscriptions/orders/{orderNo}/dispute` | 登录 | `reason` | 申请纠纷 → `DISPUTED` |
+## 系统、渠道与组件
 
-订单状态机（`entity/enums/OrderStatus.java`）：`PENDING → PAID → (PENDING_REFUND | DISPUTED) → REFUNDED`，另有 `CANCELLED`、`EXPIRED`。订阅到期由 `SubscriptionExpireScheduler`（cron `0 0 2 * * ?`）扫成 `EXPIRED` 并把 `tier` 降回 `FREE`。
+### 健康与渠道
 
-## 系统 /api/system/*
+| 方法与路径 | 权限 | 说明 |
+| --- | --- | --- |
+| `GET /api/system/health` | 公开 | 返回 `status:"ok"`、`timestamp` 与 `napcat:"available"` 或 `"unavailable"`（失败时可带 `napcatError`）。它是后端存活及网关检查结果，不是数据库、RabbitMQ 或 Redis 的整体健康报告。 |
+| `GET /api/system/napcat/login-status` | 公开 | 返回 `loggedIn`、`qq`、`nickname`。网关通过当前 OneBot 登录信息探测；接口可达不代表已登录。 |
+| `GET /api/system/napcat/qrcode`、`/qrcode-path`、`/qrcode-image` | 登录 | 获取二维码数据、路径或图片；均不在公开路径中。机器人已登录且调用者不是管理员时返回 403，防止普通用户顶号换号。接口按用户每分钟 20 次限流。 |
+| `GET /api/system/napcat/webui-url`、`GET /api/system/disk-usage` | 登录 | 查询 NapCat WebUI 地址与磁盘占用信息。 |
+| `POST /api/system/napcat/auto-configure` | ADMIN | 按当前配置自动写入 NapCat 相关配置，写审计。 |
+| `GET /api/system/im/status` | 登录 | 返回当前生效渠道、配置目标、`restartRequired`、`capabilities`、官方网关状态；OneBot 渠道附实时 `onebot` 连通性。 |
+| `GET /api/system/im/admission` | 登录 | 统一登录入口描述。NapCat、官方按渠道返回二维码信息；SnowLuma 仅管理员可见，管理员得到 noVNC 或本机 WebUI 的进程注入入口，普通用户得到 `type:"none"` 与限制说明。 |
 
-| 方法 | 路径 | 权限 | 关键参数 | 说明 |
-|------|------|------|----------|------|
-| POST | `/api/system/tts` | 登录（扣积分） | `text`、`character`(可选) | 生成语音，返回音频 URL |
-| GET | `/api/system/tts/characters` | 登录 | — | 音色列表（配置里的 `gpt-sovits.characters`） |
-| POST | `/api/system/tts/switch-character` | 登录 | `character` | 切换当前音色 |
-| POST | `/api/system/convert-voice` | 登录 | `path` | 按需把 `.amr/.silk` 转 MP3，返回 `audioUrl` |
-| GET | `/api/system/health` | 公开 | — | `status`、`timestamp`、`napcat` 可用性（**只探 NapCat 端口**，不代表数据库/队列可用） |
-| GET | `/actuator/health` | **ADMIN** | — | 依赖健康：`components.db`(MySQL)、`components.rabbit`(RabbitMQ)、`diskSpace`、探针状态；`show-details=always` |
-| GET | `/actuator/metrics` | **ADMIN** | `requiredMetricName`(可选) | Micrometer 指标列表/单指标明细（JVM、HTTP、连接池等） |
-| GET | `/actuator/prometheus` | 本机回环或 **ADMIN** | — | Prometheus 文本格式，含业务指标 `qqai.inbound` / `qqai.ai.chat` / `qqai.reply.send` / `qqai.tts.*` |
-| GET | `/api/admin/metrics/summary` | **ADMIN** | `window`(可选) | 后台「运行指标」四张卡的汇总：AI 成功率、入站处理、消息发送、TTS 合成（失败口径：仅 `result=ok` 计成功） |
-| GET | `/api/system/component-status` | 公开 | — | `astrbot`/`napcat`/`gptsovits` 的 `running`、`status`（端口探测：6185/6100/8000） |
-| GET | `/api/system/napcat/login-status` | 公开 | — | `loggedIn`；⚠️ 已知在已登录时可能返回 `false`，真实状态请用 6100 的 `get_login_info` |
-| GET | `/api/system/napcat/qrcode` / `qrcode-path` / `qrcode-image` | 登录 | — | 扫码登录机器人 QQ；⚠️ 二维码＝机器人账号接管入口，**匿名仍被拦（401）**；普通登录用户可用（2026-09-24 由 ADMIN-only 放宽——此前普通用户 403 即「登录不了 QQ」） |
-| POST | `/api/system/start-all` / `stop-all` | **ADMIN** | — | 一键启停，顺序为 AstrBot → NapCat → GPT-SoVITS |
-| POST | `/api/system/start-astrbot` / `stop-astrbot` | **ADMIN** | — | 单组件控制（另有 `start-napcat`、`stop-napcat`、`start-gptsovits`、`stop-gptsovits`） |
-| POST | `/api/system/napcat/auto-configure` | **ADMIN** | — | 检测新 QQ 并自动写 Webhook 配置 |
-| GET | `/api/system/disk-usage` | 登录 | — | `uploads` 目录占用 |
+`ImChannelController` 的 `/api/admin/im/config`（GET、PUT）与 `POST /api/admin/im/test` 仅管理员。保存目标渠道需重启后端生效，`restartRequired` 为 `true` 时页面显示待重启。切换官方渠道前要先有可用的官方机器人配置。
 
-## 管理 /api/admin/*、/api/credits/admin/*
+### 组件统一接口
 
-| 方法 | 路径 | 权限 | 关键参数 |
-|------|------|------|----------|
-| GET | `/api/admin/users` | ADMIN | `page`、`size`、`keyword` |
-| PUT | `/api/admin/users/{id}/role` | ADMIN | `role`（`ADMIN`/`USER`） |
-| PUT | `/api/admin/users/{id}/active` | ADMIN | `active` |
-| POST | `/api/admin/users/{id}/reset-password` | ADMIN | `newPassword`（同样要求 8–64 位含大小写+数字） |
-| DELETE | `/api/admin/users/{id}` | ADMIN | — |
-| GET | `/api/admin/logs`、`/api/admin/audit-logs` | ADMIN | 日志与审计分页 |
-| GET/PUT | `/api/admin/config` | ADMIN | 系统配置读写 |
-| POST | `/api/admin/backup`、`GET /api/admin/backup/list`、`GET /api/admin/backup/{fileName}/download` | ADMIN | 数据库备份（落 `data/backups/`） |
-| POST | `/api/admin/archive` | ADMIN | `days=90` 归档历史消息 |
-| GET | `/api/admin/media-retention/config` | ADMIN | — | 读取媒体保留策略（开关 / 天数 / 类型） |
-| PUT | `/api/admin/media-retention/config` | ADMIN | `enabled`、`days` | 更新保留策略（保存即生效并落盘） |
-| GET | `/api/admin/media-retention/preview` | ADMIN | `days` | 清理预检（**dry-run**，不删除任何文件） |
-| POST | `/api/admin/media-retention/run` | ADMIN | `days` | 立即执行一次保留清理（一次性，不改动已保存的开关） |
-| GET/PUT | `/api/credits/admin/rule` | ADMIN | 积分规则（价格、签到分、月卡加成、折扣阶梯等） |
-| GET | `/api/credits/admin/user-credits` | ADMIN | `keyword`、`page`、`size` |
-| POST | `/api/credits/admin/adjust` | ADMIN | `userId`、`amount`、`reason`（正数发放、负数扣除，用于退费/补偿） |
-| GET | `/api/credits/admin/transactions` | ADMIN | `userId`、`type`、`direction`、`start`、`end` |
-| GET | `/api/credits/admin/orders` / `orders/export` / `orders/pending-count` | ADMIN | `orderNo`、`keyword`、`status`、`start`、`end`、`minPrice`、`maxPrice` |
-| POST | `/api/credits/admin/orders/manual-create` | ADMIN | `userId`、`planCode`、`priceCents` |
-| POST | `/api/credits/admin/orders/{orderNo}/approve-payment` | ADMIN | 确认到账（`markPaid`，发放积分与权益） |
-| POST | `/api/credits/admin/orders/{orderNo}/cancel` | ADMIN | `reason` |
-| POST | `/api/credits/admin/orders/{orderNo}/refund` | ADMIN | `reason`、`ratio`（0–1，按比例退款并回退积分/tier） |
-| POST | `/api/credits/admin/orders/{orderNo}/approve-refund` / `reject-refund` | ADMIN | `reason` |
-| POST | `/api/credits/admin/orders/{orderNo}/resolve-dispute` | ADMIN | `agree`、`reason` |
+| 方法与路径 | 权限 | 请求与返回 |
+| --- | --- | --- |
+| `GET /api/system/components` | 登录 | 返回 `components` 数组与 `serverTime`。每项含 `id`、`legacyKey`、`displayName`、`capability`、`autoStart`、`state`、`running`、`healthy`、`owned`、`pid`、`ports`、`webUi`、`lastError`、`startedAt`、`actions`。统一视图没有 `status` 字段，状态看 `state`。 |
+| `POST /api/system/components/{id}/start` | ADMIN | 启动指定组件，`id` 为 `napcat`、`snowluma`、`astrbot`、`gpt-sovits`、`embedding`。命令或工作目录无效、渠道禁用、端口被其他进程占用等会失败，随后用 GET 看 `lastError` 与状态。 |
+| `POST /api/system/components/{id}/stop` | ADMIN | 请求体可空或 `{"force":true}`。未运行的组件无需强杀；停止等待超时会记为 `FAILED`。前端统一传 `force:true`。 |
+| `POST /api/system/components/{id}/restart` | ADMIN | 先强制停止并确认探活不可达，再启动。NapCat 重启可能断开 QQ 登录。 |
 
-> 退款幂等键：`REFUND-{orderNo}`（全额）或 `REFUND-{orderNo}-R{ratio}`（按比例），重复退款抛 `ALREADY_REFUNDED`。
+状态为 `STOPPED`、`STARTING`、`RUNNING`、`DEGRADED`、`FAILED` 或 `STOPPING`。运行中的组件连续三次探活失败标记 `DEGRADED`，恢复后回到 `RUNNING`，不自动拉起新进程。`actions.start` 与 `actions.stop` 表示当前是否允许对应动作。`autoStart` 只表示描述符的自动启动偏好，实际自动启动还要满足渠道启用条件；`enabled !== false && autoStart !== false` 且符合渠道规则的组件由登录后检查依次拉起。Embedding 默认自动启动，可设 `EMBEDDING_AUTO_START=false` 改为手动。
 
-## 用户中心与 AI 对话
+旧端点保留兼容并已废弃：`POST /api/system/start-all`、`stop-all` 与 `start-astrbot`、`stop-astrbot`、`start-napcat`、`stop-napcat`、`start-gptsovits`、`stop-gptsovits`，均需 ADMIN 并委托编排器。`start-all`、`stop-all` 只顺序处理 AstrBot、NapCat、GPT-SoVITS，不能代替统一接口管理 SnowLuma 与 Embedding。`GET /api/system/component-status` 公开兼容，返回五个 `legacyKey` 对应的 `{running, status}`，`status` 是小写状态字符串。
 
-| 方法 | 路径 | 权限 | 说明 |
-|------|------|------|------|
-| GET/PUT | `/api/user/profile` | 登录 | 个人资料 |
-| GET/POST/DELETE | `/api/user/qq-bindings`、`/qq-bindings/send-code`、`/{bindingId}/default` | 登录 | QQ 绑定（决定能看到哪些群） |
-| POST | `/api/user/avatar` | 登录 | 上传头像（`file`） |
-| GET/POST | `/api/user/settings` | 登录 | 用户设置（`userId` 只信任 JWT，不信任请求体） |
-| GET | `/api/user/dashboard/stats` 等 5 个 | 登录 | 个人维度统计 |
-| GET | `/api/dashboard/*` | 登录 | `stats`、`message-trend`、`group-ranking`、`qq-ranking`、`message-type-distribution`、`hourly-distribution`、`ai-trend` |
-| POST | `/api/astrbot/analyze`、`/analyze-selected` | 登录（扣积分） | AI 分析/摘要（`groupId`、`messageCount`、`type`） |
-| GET/POST | `/api/astrbot/conversations*` | 登录 | 对话会话 CRUD、标题、归档、统计 |
-| GET/POST | `/api/astrbot/models`、`/set-model` | 登录 | 模型列表与切换 |
-| POST | `/api/astrbot/callback`、`/send` | 登录 | AstrBot 回调入口与消息发送 |
-| GET | `/api/persona/*` | 读：登录；写：ADMIN | 人格模板列表/详情/增删改/默认 |
+### 语音与音频转换
 
-## 文档 /docs/**（无后端接口）
+- `POST /api/system/tts`：登录，JSON `text` 与可选 `character`。调用当前 TTS 提供方合成并结算积分，返回音频地址等字段，失败分支按服务规则退费。`GET /api/system/tts/characters` 返回角色列表与当前偏好；`POST /api/system/tts/switch-character` 接收 `character` 切换当前用户偏好。
+- `GET /api/system/tts/endpoints`、`POST /api/system/tts/endpoints/reset`：仅管理员，查看或清空 GPT-SoVITS 多端点分配的已加载角色记忆。手工重启推理实例后可重置，避免后端误以为权重仍匹配。
+- `POST /api/system/convert-voice`：登录，JSON `path` 指向已下载的 AMR/SILK 语音，转为浏览器可播放的 MP3，返回转换结果。
 
-站内帮助文档**没有** `/api/docs/*` 端点：Markdown 原文放在 `frontend/src/docs/`，由 `composables/useDocs.js` 在**构建期**用 `import.meta.glob('../docs/**/*.md', { eager: true })` 全部内联，阅读与搜索都是纯前端行为、零网络请求。页面元数据（标题/描述/顺序）来自 `frontend/src/docs/tree.js`，页面顶部的展示信息优先取各自文件里的 YAML front-matter。新增页面：放 md 文件 → 在 `tree.js` 对应分类里加一行。
+## 消息、摘要、日报与知识库
 
-## Webhook（根路径）
+### 消息与普通群聊
 
-| 方法 | 路径 | 鉴权 | 说明 |
-|------|------|------|------|
-| POST | `/` | `napcat.webhook-token` | NapCat 默认上报地址（`RootWebhookController`） |
-| POST | `/webhook`、`/api/napcat`、`/api/napcat/webhook` | 同上 | 等价入口，转发到同一逻辑 |
+消息列表、删除、媒体清理、已读状态等接口在 `/api/messages`，大多依赖当前登录用户对目标群的绑定可见性。常用读取接口：
 
-请求头接受 `Authorization: Bearer <token>`、`X-Token`、`X-OneBot-Token`，或查询参数 `?access_token=`。成功返回 `{"status":"ok","id":<数据库ID>}`；重复消息返回 `{"status":"ok","duplicate":true}`；令牌错误 401；令牌未配置 503。
+- `GET /api/messages/group/{groupId}`、`/group/{groupId}/paged?page=&size=`、`/group/{groupId}/before?beforeRecvMs=&beforeId=&size=`、`/group/{groupId}/since?afterId=`，支持可选 `selfQq`。
+- `GET /api/messages/recent-groups`、`GET/POST /api/messages/read/{groupId}`、`POST /api/messages/seen/{groupId}`、`GET /api/messages/unread/{groupId}?selfQq=` 管理会话与未读。读取类标记与写入类操作分开。
+- `POST /api/messages/upload` 接收 multipart `file` 与 `fileType`（`IMAGE`、`VIDEO`、`AUDIO`、`FILE`），单文件上限 50MB，依赖 MinIO；`POST /api/messages/send-with-file` 是带本地文件记录的消息入库接口，不等于群机器人直接发送消息。
 
-## 权限速查
+群发送与渠道能力相关接口在 `/api/groups/{groupId}`：
 
-| 角色 | 能做什么 |
-|------|----------|
-| 未登录 | 登录/注册/登出、健康检查、组件状态、NapCat 扫码、Webhook、静态媒体与头像 |
-| `USER` | 自己绑定的 QQ 所拥有的群的读写、消息与媒体、签到/积分、订阅与订单、AI 对话与 TTS（消耗积分）、用户中心 |
-| `ADMIN` | 以上全部 + 用户管理、订单审批/退款/纠纷、积分调账与规则、组件启停、配置、日志、备份归档、批量补摘要、媒体清理 |
+| 接口 | 当前行为与限制 |
+| --- | --- |
+| `POST /send` | JSON：`text`、`replyToId` 可选、`atQqs` 可选数组。文本非空或 `atQqs` 非空至少满足一个，文本最多 2000 字；`replyToId` 是数据库自增 id，必须属于该群。每用户每分钟 10 次，与媒体发送、官方 TTS 共用 `group-send:<userId>` 键。需群可见性。 |
+| `POST /send-media` | multipart：`file`、可选 `text`、`replyToId`、`atQqs`。文件上限取当前渠道能力与 20MB 的较小值；OneBot 渠道支持 20MB，官方渠道为 5MB。官方渠道的图片与文字分开发送，文件属于主动发送。 |
+| `POST /send-forward` | JSON：`messageIds`，数据库 id 数组，最多 20 条。仅 OneBot 渠道接线，官方返回不支持。 |
+| `POST /poke` | JSON：`userQq`。仅 OneBot 渠道支持，官方不支持戳一戳。 |
+| `POST /messages/{messageDbId}/reaction` | JSON：`emojiId`、`set`。设置或取消表情回应，仅 OneBot 渠道支持。 |
+| `POST /send-tts` | JSON：`text` 最多 500 字、`character` 可选、`replyToId` 可选数据库 id。官方群语音接口，要求调用者是管理员或拥有该官方群绑定权限；扣费并限流，合成或发送失败的分支按请求键退还本次预扣积分。 |
 
-细粒度规则（含方法级 `@PreAuthorize`）见[架构说明](architecture)的「权限矩阵」一节。
+`POST /api/groups/{groupId}/send` 以当前机器人账号身份发群消息，网页用户身份只用于权限和审计。本地不直接插入一条发送记录，OneBot 渠道依赖机器人自身消息回传入库，官方渠道由网关维护出站与回显。当前渠道不支持的段类型会返回可读错误。
+
+### AI 摘要
+
+摘要总开关、每日额度与长度等运行时值通过管理员配置，默认 `ai.summary.enabled=true`、`dailyLimit=300`、`minLength=8`、`maxInputChars=12000`。关闭总开关后单条、批量与日报接口都拒绝。运行时值修改后立即生效并写入覆盖配置。
+
+| 方法与路径 | 权限 | 说明 |
+| --- | --- | --- |
+| `POST /api/messages/{id}/summarize?force=false` | 登录 + 群可见性 | 单条按需摘要。已有结构化摘要且 `force=false` 返回 `data.status:"cached"`、`cached:true` 与 `summary`，不计限流；真正调用模型前按每用户每分钟 10 次限流，缓存命中不计。没有可摘要文本返回 400；模型调用失败返回 503。成功后写消息的摘要、标签、情绪等字段并广播消息更新。 |
+| `POST /api/messages/process` | ADMIN | 批量投递 JSON：`groupId`、`start`、`end`、`limit`、`minLength`、`onlyText`。`groupId` 与 `start` 至少给一个；时间支持 `YYYY-MM-DD` 或 `YYYY-MM-DD HH:mm:ss`。`limit` 默认 100，管理员上限 2000；`onlyText` 默认 `true`，只选类型为 TEXT 且正文不以 `[` 开头的未处理消息；`minLength` 传正整数时覆盖默认最短长度。返回 `queued`、`skipped`、估算 token 与分钟数、剩余额度。 |
+| `GET /api/messages/process/status` | ADMIN | 返回 `queueDepth`、`processing`、`batchSize`、`batchDone`、`doneToday`、`totalPending`、`running`、`config`。进度以本批完成数判断，不只依赖队列深度。 |
+| `POST /api/messages/process/stop` | ADMIN | 清空 `ai.analysis.queue` 丢弃尚未投递任务，保留死信队列；返回 `purged` 并写审计。已在模型调用中的少量任务不保证同时中断。 |
+| `GET /api/messages/search?groupId=&tag=&keyword=&limit=50` | 登录 + 群可见性 | 标签与关键词至少提供一个。标签命中为空时可退化为关键词，结果含消息基础字段、`contentSnippet`、`aiTags`、`aiSummaryShort`、`aiSentiment` 等。未绑 QQ 或无群权限返回 403。 |
+
+单条接口不占批量作业的每日额度字段，但也受总开关、模型可用性与个人每分钟 10 次限制。批量投递前检查白名单、全站每日已完成数与队列积压，单批数量同时受剩余额度约束。队列消费者另有防重入判断，摘要失败重试三次后进死信，`message.processed` 保持 `false`，不会自动无限重试。具体模型选择、解析与失败语义见[AI 摘要实装方案](ai-summary-design)。
+
+### 群日报
+
+所有日报接口都在 `/api/groups/{groupId}` 下。生成与读取先检查当前用户群访问权限与摘要白名单，`enabled=false` 或群不在白名单返回 403；`push` 额外要求 ADMIN。
+
+- `POST /digest?date=YYYY-MM-DD&force=false`：同步生成或读取某日日报，`date` 省略为今天。当天已有记录且未强制时直接返回已有内容；`force=true` 重算并覆盖同一 `(groupId, date)` 记录。等待模型返回，耗时可能较长。
+- `POST /digest/async?date=YYYY-MM-DD&force=false`：校验后把 `{groupId,date,force,requestedBy}` 投递到 `group.digest.queue`，立即返回 `status:"queued"`、`groupId`、`date`、`force`。结果由消费者写入，需轮询最新或历史日报。
+- `GET /digest/latest`：返回最新日报；从未生成时 `data` 为 `null`，不是错误。
+- `GET /digests?limit=30`：按日期倒序返回历史，`limit` 收敛到 1 至 200。
+- `POST /digest/push?date=YYYY-MM-DD`：仅管理员，把已有日报文本通过当前 IM 网关发到该群。只推送不生成，当天没有记录返回 400；发送失败返回 503，成功与失败都写审计。它不依赖 NapCat 专用接口，渠道由当前 `ImGateway` 决定，返回体沿用统一字段名，失败时以网关给出的具体原因为主。
+
+定时生成由 `ai.summary.digest-cron` 六段 cron 控制，保存配置后动态重注册；`digest-groups` 为空时目标为当天有消息的群，否则只取列出的群。定时任务只投递生成任务，不自动向群里推送。具体输入裁剪、模型 tag 与解析见摘要文档。
+
+### 知识库检索与索引
+
+| 方法与路径 | 权限 | 请求与返回 |
+| --- | --- | --- |
+| `GET /api/kb/search?q=&groupId=&topK=5` | 登录 + 群可见性 | `q` 与 `groupId` 必填；`topK` 传 0 使用配置 `finalK`（默认 5）。非管理员要求至少一个绑定 QQ，并要求该群对绑定可见。返回数组，每项含 `messageId`、`sendTime`、`sender`、`content`、`score`。分数是关键词路径得分或混合路径的 RRF 值，含义随路径不同。 |
+| `GET /api/kb/status?groupId=` | 登录 | 返回 `enabled`、`model`、`dim`、`chunks`，带 `groupId` 时还返回该群 `eligible`、`indexed`、`pending`、`chunks`；控制器另外固定附带 `mode:"hybrid"`、`vector:true`、`finalK`。`vector:true` 是期望能力描述，不是实时健康探针，需结合组件 `embedding` 的运行态与前端“关键词兜底”提示解读。 |
+| `POST /api/kb/reindex?groupId=&start=&end=&limit=1000` | ADMIN | `groupId` 必填；`start`、`end` 为 ISO 本地时间，例如 `2026-12-01T00:00:00`；`limit` 收敛到 1 至 5000。按时间范围选有效消息并投递 `kb.index.queue`，只返回 `queued` 条数，不等待向量全部生成。知识库关闭时返回 0。 |
+
+知识库没有单独的 `/api/kb/ask` 接口。问答在已有对话链路中发生：网页 AI 对话在勾选“引用群历史”且带 `groupId` 时检索，成功返回 `citations`；群内 @ 回复、单条摘要之外的分析背景和群日报历史输入由各自开关控制。见[知识库（RAG）接入方案](rag-knowledge-base-design)。
+
+## AI 对话与官方机器人绑定
+
+`/api/astrbot` 下是网页 AI 对话与辅助分析接口。常规聊天需要登录，带 `groupId` 还会检查该群访问权限，管理员豁免。
+
+- `POST /api/astrbot/send`：JSON 字段包括 `message`、`conversationId`、`groupId`、`userQq`、`userNickname`、`model`（默认 `default`）、`imageUrls`、`config_name`、`config_id`、`useKb`。`message` 为空且没有图片时返回 400，只有图片时补默认提示。`useKb` 为真、知识库开启且提供 `groupId` 时检索群历史，把带编号证据块拼入本轮模型输入；检索到片段时成功对象增加 `citations` 数组。没有片段或失败时按无引用回答。响应直接是结果对象，不走普通 `ApiResponse`。
+- `POST /api/astrbot/send-with-image`：multipart，字段 `file`、`message` 可选、`conversationId`、`groupId`、`userQq`、`userNickname`、`model`。图片作为附件上传，返回结构由该接口的控制器分支决定。
+- `POST /api/astrbot/analyze`、`POST /api/astrbot/analyze-selected`：按群消息或选中消息做六维分析；开启 `kb.analysis-history` 时附带本群历史背景，检索失败不阻断分析。`/callback` 供 AstrBot 回调，不走上述网页聊天的 Cookie 约定。
+- `GET /api/astrbot/status`、`/models`、`/personas`、`/conversations**`、`POST /persona`、`POST /set-model`、`POST /personas/sync`、`POST /conversations`、`PUT /conversations/{id}/title`、`POST /conversations/{id}/archive`、`DELETE /conversations/{id}`：查询模型、人格、会话与切换操作。管理员模型来源与配置同步在 `/api/admin/astrbot/config/**`。
+
+官方机器人用户自助接口：
+
+- `GET /api/user/official-bot`：读取当前用户保存的官方机器人配置，敏感字段以掩码或已配置标记返回；`PUT /api/user/official-bot` 保存表单；`POST /api/user/official-bot/activate` 把本人配置设为生效官方机器人并完成必要校验。离线态凭据以 AES-GCM 密文存储，具体字段以 DTO 和页面提交为准。
+- `POST /api/user/official-bindings/code`：为当前用户生成官方群绑定码，新码会使本人此前未使用的旧码失效；在官方机器人会话中提交该码可把群 `group_openid` 绑定到网页用户。`GET /api/user/official-bindings` 列出本人已绑定的官方群。官方群以 `group_openid` 标识，网页访问官方群和人工发送依赖绑定权限，机器人所有者另由 `ensureActiveOwnerBinding` 自动拥有已接入群绑定。
+- 管理员用 `GET /api/admin/im/official-bots` 查看所有用户提交的机器人配置，`POST /api/admin/im/official-bots/{userId}/activate` 启用指定配置。当前只支持一个生效的官方机器人，切换后需按页面提示确认网关状态。
+
+## 积分、订阅与订单
+
+### 用户侧
+
+- `/api/credits/balance`：查询余额、累计收支、今日签到状态、连续天数、签到可得积分与月卡加成。每日额外积分由签到发放，不再由月卡登录自动发放。
+- `POST /api/credits/sign-in`：执行当日签到，返回本次总积分、基础分、月卡加成、连续天数与新余额；重复签到返回业务错误 `CREDIT_002`，积分不足等场景见 `CREDIT_*`。`GET /api/credits/sign-in/status?range=7` 查看签到日历；`GET /api/credits/transactions`、`/trend?days=7`、`/rewards` 查看流水、趋势与奖励。积分相关失败码可直接取响应体的 `errorCode`/`code`。
+- `/api/subscriptions/plans` 返回直购档位、月卡档位与当前折扣配置。`POST /api/subscriptions/purchase` JSON：`planCode`、`paymentMethod` 可选，默认 `MANUAL`。当前流程创建待管理员确认的订单，并不发起真实第三方支付；响应含 `orderNo`、`status`、`price`、`creditAmount`。月卡权益与签到加成以 `credit_rule` 当前配置为准。
+- `GET /api/subscriptions/orders?page=&size=&status=`、`GET /api/subscriptions/orders/{orderNo}`、`POST /api/subscriptions/orders/{orderNo}/cancel`、`/refund-request`、`/dispute`：查看本人订单、取消、申请退款或申诉；申请接口 JSON 可传 `reason`。非本人订单受权限校验。管理员对退款、纠纷、到账有独立处理接口。
+
+### 管理侧
+
+`/api/credits/admin` 下管理员可读取和修改规则、列表用户积分、导出、人工调整、查流水，以及通过 `/cash` 记账、`/cash/summary` 查汇总。关键接口有 `GET/PUT /rule`、`GET /user-credits`、`POST /adjust`、`GET /transactions`、`GET/POST /cash`。人工调整与规则修改要填原因或完整新值，服务端记审计。
+
+订单管理使用同一前缀：
+
+- `GET /orders` 支持 `orderNo`、`keyword`、`status`、`start`、`end`、`minPrice`、`maxPrice`、`page`、`size`；`GET /orders/export` 按相同筛选导出；`GET /orders/{orderNo}` 与 `GET /orders/pending-count` 查看详情与待处理数量。
+- `POST /orders/manual-create` 创建已支付订单，适合线下收款补录；`POST /orders/{orderNo}/approve-payment` 确认待支付订单并发放权益；`cancel` 取消；`refund` 退款；`resolve-dispute` 处理申诉；`approve-refund`、`reject-refund` 处理用户退款申请。请求体中的 `reason`、比例与金额按 DTO 校验，非法状态返回 `ORDER_*` 业务码，不重复发放权益。
+
+## 管理配置与备份
+
+以下路径均要求 ADMIN，除特别说明外返回 `ApiResponse`。
+
+| 接口 | 用途 |
+| --- | --- |
+| `GET /api/admin/invite-codes`、`POST /api/admin/invite-codes`、`POST /api/admin/invite-codes/{id}/revoke` | 列出最近 100 条邀请码（创建时间倒序）、创建、停用。创建体为 `maxUses`（1 至 1000，默认 1）、`expiresAt` 可选且须晚于当前时间、`note` 可选。停用不删除记录，保留已用次数。 |
+| `GET /api/admin/users`、`GET /api/admin/users/export` | 分页查询与导出用户，筛选含 `keyword`、`role`、`active`、排序 `sort`、`order`；返回还会带可用管理员数。导出返回 CSV 字节流。 |
+| `PUT /api/admin/users/{id}/role`、`PUT /api/admin/users/{id}/active`、`DELETE /api/admin/users/{id}` | 修改角色、启禁用、删除。请求体如 `{"role":"ADMIN"}`、`{"active":false}`。系统始终保留至少一位可用管理员，违反时返回 400；这些动作返回 `message` 或 `error` 的普通对象，不统一包 `ApiResponse`。 |
+| `GET/PUT /api/admin/ai-summary/config` | 读取或部分更新 `enabled`、`dailyLimit`、`minLength`、`maxInputChars`、`groupWhitelist`、`digestCron`、`digestGroups`。更新写审计与覆盖文件，立即作用于摘要、日报与调度器。 |
+| `GET/PUT /api/admin/ai-reply/config` | 查询与更新 AI 自动回复、群聊回复相关运行时开关。默认自动回复关闭，修改后由触发链读取。 |
+| `GET /api/admin/config`、`PUT /api/admin/config` | 读取非敏感运行配置或提交键值更新；敏感项不回显，落盘与生效方式与摘要设置相同。 |
+| `POST /api/admin/backup`、`GET /api/admin/backup/list`、`GET /api/admin/backup/{fileName}/download`、`DELETE /api/admin/backup/{fileName}` | 触发数据库逻辑备份、列出、下载与按白名单文件名删除备份。备份目录默认相对 `backend/` 的 `data/backups`，与脚本备份目录不同；不包含上传媒体与配置，完整恢复见部署文档。 |
+| `GET /api/admin/archive/preview?days=90`、`POST /api/admin/archive?days=90` | 预览和执行逻辑标记归档早于指定天数的消息，数据仍保留在热表。它与媒体文件保留策略是两回事；归档不是删除，RAG 与搜索会跳过归档消息。 |
+| `GET /api/messages/archive/cold/stats`、`POST /api/messages/archive/cold`、`POST /api/messages/archive/cold/restore` | 查看冷热分离统计、把早于指定天数的消息分批搬到 `messages_archive`，以及按需回搬。请求参数为 `days`、`batchSize`、`maxBatches`，都以 0 取服务端默认值；只有 MySQL 支持冷表。 |
+| `GET /api/admin/logs`、`GET /api/admin/audit-logs` 及 `/export` | 查询应用日志与审计日志，支持分页筛选与导出；审计包含组件操作、邀请码、摘要批量和推送等。 |
+
+管理员还可以通过 `GET /api/admin/metrics/summary` 查看进程启动以来的 AI、入站、回复、TTS 摘要指标，通过 `/api/admin/media-duration/backfill` 触发媒体时长回填，通过 `/actuator/health` 的登录管理员 Cookie 查看依赖健康；这些运维入口的默认值、日志位置与备份恢复流程见[部署与运维](deployment)和[排障手册索引](troubleshooting-playbook)。

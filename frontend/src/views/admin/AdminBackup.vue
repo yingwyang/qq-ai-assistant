@@ -13,7 +13,7 @@
     </AdminPageHeader>
 
     <div class="notice-bar">
-      备份写入后端 <code>backups/</code> 目录；归档只把消息标记为「已归档」，不会删除数据。
+      备份默认写入后端工作目录的 <code>data/backups/</code>；归档只把消息标记为「已归档」，不会删除数据。
       AI 摘要的设置与批量补摘要已移到左侧「系统 → AI 摘要」。
     </div>
 

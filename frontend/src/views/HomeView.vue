@@ -889,7 +889,7 @@ html, body {
   letter-spacing: 2px;
 }
 
-/* 智能体页面样式 */
+/* AI 助手页面样式 */
 .agents-page {
   max-width: 800px;
   margin: 0 auto;

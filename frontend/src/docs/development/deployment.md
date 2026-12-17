@@ -1,258 +1,212 @@
 ---
 title: 部署与运维
-description: 环境要求、启动顺序、日志、备份与安全清单
-updated: 2026-09-16
+description: 环境要求、环境变量、启动顺序、反向代理、日志备份与安全清单
+updated: 2026-12-17
 ---
 
-这一页面向部署者与值班运维：装什么、按什么顺序起、日志在哪、怎么重启、怎么备份、上线前必须改哪些东西。
+## 环境要求
 
-## 一、环境要求
+本项目默认在 Windows 10/11 与 PowerShell 7 上开发，组件编排的描述符含 `cmd.exe`、Explorer 与 Windows 路径。后端与前端主体是跨平台的，其他系统需按实际环境改写启动命令并自行托管外部组件。
 
-| 组件 | 版本 | 必需性 | 说明 |
-|------|------|--------|------|
-| JDK / Maven | 17+ / 3.8+ | 必需 | `pom.xml`：`<java.version>17</java.version>`，Spring Boot 3.2.0 |
-| Node.js / npm | 18+ / 9+ | 必需（前端） | Vite 8 需要较新 Node |
-| MySQL | 8.0+ | 必需 | 库名默认 `qq_chat`，字符集 `utf8mb4` |
-| RabbitMQ | 3.12+ | 必需 | **后端启动的硬依赖**：连不上直接启动失败 |
-| FFmpeg / Python | 近期版本 / 3.9+ | 语音功能需要 | `FFMPEG_PATH`（也可用 GPT-SoVITS 自带 `runtime/ffmpeg.exe`）；`PYTHON_EXECUTABLE` + `PYTHON_SILK_SCRIPT` 用于 SILK→MP3 兜底 |
-| NapCat | OneBot 11 | 必需（收消息） | OneBot API `:6100`、WebUI `:6099` |
-| AstrBot / GPT-SoVITS | — / v2Pro | AI、TTS 需要 | `:6185` / `:8000`，不装则对应功能不可用 |
-| MinIO | 最新 | 可选 | 默认不用，走本地磁盘 `backend/uploads/` |
+| 项目 | 要求或说明 |
+| --- | --- |
+| JDK | 开发、构建与运行使用 JDK 21。`backend/pom.xml` 设置 `<java.version>17</java.version>`，编译目标为 17；父项目 Spring Boot 3.2.0。 |
+| Maven | 3.8 或更高。 |
+| Node.js 与 npm | 当前前端依赖 Vite 8，`engines.node` 为 `^20.19.0 || >=22.12.0`，使用满足该范围的 Node 与匹配的 npm。项目没有 `npm test` 脚本，构建、守卫和预览用下文给出的实际脚本。 |
+| MySQL | 8.0，库名默认 `qq_chat`，字符集 utf8mb4。 |
+| RabbitMQ | 3.12 或兼容版本，启用管理插件便于查队列。后端默认必需；不要把它当作只影响后台任务的可选中间件。 |
+| Redis | 可选共享层。默认启用，使用 127.0.0.1:6379；未启动或故障时代码回退，仅需单实例能力时可设 `REDIS_ENABLED=false`。 |
+| MinIO | 可选。上传接口依赖它，群聊媒体下载与普通聊天不需要服务在线；但启动校验要求 `MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY` 非空，未部署 MinIO 时填写占位值并通过配置关闭不需要的上传入口或接受上传报错。 |
+| Python 与模型 | 本地 Embedding sidecar 需要 Python 环境、FastAPI、sentence-transformers 与模型文件。GPT-SoVITS 与语音转码另需各自 Python/FFmpeg 等运行依赖，按其目录说明配置。 |
+| 浏览器 | 支持现代 ES 模块、WebSocket 与 Cookie 的当前主流浏览器。 |
 
-## 二、`.env` 必填项清单
+## 配置与环境变量
 
-后端通过 `spring-dotenv` 读取 **`backend/.env`**（与 jar / `mvn spring-boot:run` 的工作目录一致）：
-
-```powershell
-Copy-Item .env.example backend\.env    # 在项目根目录执行，然后填入真实值
-```
-
-### 启动即强校验（缺失/过短直接拒绝启动）
-
-`config/SecurityPropertiesValidator.java` 在应用启动事件里校验，缺一项就抛异常退出：
-
-| 变量 | 约束 | 缺失后果 |
-|------|------|----------|
-| `JWT_SECRET` | **≥ 32 字符**随机串 | 启动失败：`jwt.secret must be set and at least 32 characters long` |
-| `NAPCAT_TOKEN` | 非空 | 启动失败；同时是调用 NapCat OneBot API 的令牌 |
-| `NAPCAT_WEBHOOK_TOKEN` | 非空 | 启动失败；**必须与 NapCat 上报配置里的 token 完全一致** |
-| `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | 非空 | 启动失败（即便暂时不用 MinIO 也要给占位值） |
-| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | 可连通的 MySQL | 连接失败则启动失败 |
-
-### 功能必需（不校验，缺了对应功能不可用）
-
-| 变量 | 影响 |
-|------|------|
-| `ASTRBOT_TOKEN` | 摘要 / AI 对话全部失败；需在 AstrBot 后台创建 |
-| `RABBITMQ_PASSWORD`、`RABBITMQ_HOST/PORT/USERNAME/VHOST` | 连接失败即启动失败（默认 `guest` / `localhost`） |
-| `ADMIN_INIT_PASSWORD` | 不设则首次启动随机生成管理员密码并打印到日志 |
-| `NAPCAT_SELF_QQ`、`SERVER_PORT` | 机器人 QQ 号、后端端口（默认 8081） |
-| `ASTRBOT_SUMMARY_MODEL` | 留空 = 用 AstrBot 默认模型（不要硬编码模型名） |
-| `FILE_DOWNLOAD_MAX_MB` / `FILE_DOWNLOAD_MAX_VIDEO_MB` | 媒体/视频下载上限，默认 100 / 300 |
-| `JWT_REMEMBER_ME_EXPIRATION`、`APP_REGISTRATION_ENABLED` | 「记住我」有效期（默认 30 天）、是否开放注册 |
-
-> `CORS_ALLOWED_ORIGINS` **可以生效**（2026-10-22 实测）：`application.yml` 里写的是 `${CORS_ALLOWED_ORIGINS:默认列表}`，
-> 在 `.env` 里设置即可覆盖，例如 `CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://heyanjue.me`。
-> 改完要重启后端，启动日志会打印解析后的白名单，可据此核对。
-
-## 三、启动顺序与命令
-
-依赖关系：**MySQL + RabbitMQ 必须先就绪**（后端硬依赖）；NapCat / AstrBot / GPT-SoVITS 相互独立，但都由后端通过 HTTP 调用。
-
-### 0. MySQL 与 RabbitMQ
+后端从进程环境与 `application.yml` 读取配置，`spring-dotenv` 还会加载工作目录下的 `.env`。仓库提供 `.env.example` 作为变量清单，README 的复制命令为：
 
 ```powershell
-mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS qq_chat CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-Get-Content backend\src\main\resources\init-mysql.sql | mysql -u root -p   # 建 9 张基础表，其余由 JPA 首启创建
-
-docker compose up -d      # 一键起 MySQL + RabbitMQ（端口仅绑定 127.0.0.1）
-# 或只起 RabbitMQ：docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 `
-#   -e RABBITMQ_DEFAULT_USER=guest -e RABBITMQ_DEFAULT_PASS=<RABBITMQ_PASSWORD> --restart unless-stopped rabbitmq:3.12-management
+# 在仓库根执行，把模板放到后端工作目录
+Copy-Item .env.example backend\.env
+# Docker Compose 读取项目根 .env，不使用后端目录里的那份
+Copy-Item .env.example .env
 ```
 
-验证：<http://127.0.0.1:15672> 能打开（`guest` / `<RABBITMQ_PASSWORD>`）。
+`.env.example` 是模板，注释里可能保留旧说明。不要原样复制示例密码或注释到生产，实际采用的键与默认值以 `backend/src/main/resources/application.yml` 和本文为准。`.env` 不提交仓库。
 
-### 1. NapCat（6100 API / 6099 WebUI）
+### 启动校验必需项
 
-WebUI <http://127.0.0.1:6099> 扫码登录机器人 QQ，然后配置 HTTP 客户端，把消息上报给**后端 8081**（不是前端 5173）：
+`SecurityPropertiesValidator` 在启动时检查以下值，缺失或不合规会抛异常终止启动：
 
-```json
-{
-  "network": {
-    "httpClients": [
-      {
-        "enable": true,
-        "name": "qq-chat",
-        "url": "http://localhost:8081",
-        "reportSelfMessage": true,
-        "messagePostFormat": "array",
-        "token": "<NAPCAT_WEBHOOK_TOKEN>"
-      }
-    ]
-  }
-}
-```
+- `JWT_SECRET`：非空且长度至少 32 个字符。用密码管理器或 `RandomNumberGenerator` 生成高熵随机串，不复用示例值。
+- `NAPCAT_TOKEN` 与 `NAPCAT_WEBHOOK_TOKEN`：OneBot 调用令牌与入站 Webhook 校验令牌，均非空。即使当前用官方渠道，这两个属性也要有值才能通过校验，填随机占位串并妥善保管即可；启用 OneBot 渠道时必须与 NapCat 或 SnowLuma 的配置一致。
+- `MINIO_ACCESS_KEY` 与 `MINIO_SECRET_KEY`：非空。不用 MinIO 时填非空占位值，不能留空依赖默认空串启动。
+- 数据库连接在启动时由连接池建立，凭据错误会导致启动失败；RabbitMQ 在声明运行器处连接，默认同样是硬依赖。AstrBot、GPT-SoVITS 的令牌不在上述校验器里，缺失通常表现为对应功能不可用。
 
-> Webhook 指向后端，**后端没起时上报会失败（消息丢失）**：要么先起后端再配 Webhook，要么配好后立刻起后端。
+### 数据库与中间件
 
-### 2. AstrBot（6185）与 GPT-SoVITS（8000）
+- `DB_URL` 默认连接本机 `3306/qq_chat`，含 `serverTimezone=Asia/Shanghai`；`DB_USERNAME` 默认 `root`，`DB_PASSWORD` 默认空。生产必须显式配置密码，按最小权限创建应用账号更好。
+- `RABBITMQ_HOST`、`RABBITMQ_PORT`、`RABBITMQ_USERNAME`、`RABBITMQ_PASSWORD`、`RABBITMQ_VHOST` 对应 Spring Rabbit 属性。模板与 compose 常用 `RABBITMQ_PASSWORD` 设置密码。默认账号游客 `guest` 只应在本机使用。
+- `REDIS_ENABLED` 默认 `true`；`REDIS_HOST=127.0.0.1`、`REDIS_PORT=6379`、`REDIS_PASSWORD` 可配，连接超时 2 秒。远程 Redis 应设 `requirepass` 并配置密码。
+- `MINIO_ENDPOINT` 默认 `http://127.0.0.1:9000`，存储桶 `qq-chat-files`，`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY` 为访问凭据。启用上传时要真实可连且桶可被创建或已存在。
+- `SERVER_PORT` 默认 `8081`；`JPA_DDL_AUTO` 默认 `none`；`FLYWAY_ENABLED` 默认 `true`。
 
-```bash
-cd AstrBot && python main.py          # 或 Windows: .\Astrbot\AstrBot.exe（在 AstrBot 后台创建 Token → ASTRBOT_TOKEN）
-```
+### 应用、注册与邮件
+
+- `ADMIN_INIT_PASSWORD`：可选。仅在没有用户名为 `admin` 的账号且首次初始化时生效；设置值非空且长度至少 8 才采用，否则生成 16 位随机密码。
+- `APP_COOKIE_SECURE` 默认 `false`，生产 HTTPS 设 `true`；`CORS_ALLOWED_ORIGINS` 与 `TRUSTED_PROXIES` 控制跨域与可信代理，默认只适合本机开发。代理环境下按真实入口配置可信代理，不把任意来源加入信任。
+- `APP_REGISTRATION_ENABLED` 默认 `true`；`REGISTRATION_REQUIRE_INVITE` 默认 `false`。开放注册但不想陌生人自助建号时，关闭注册或启用邀请码门禁，然后在后台创建邀请码发给需要的人。
+- `MAIL_ENABLED` 默认 `false`。开启邮件找回需设 `true`，并配置 `MAIL_HOST`、`MAIL_PORT`（默认 465）、`MAIL_USERNAME`、`MAIL_PASSWORD`、`MAIL_FROM`、`MAIL_SSL_ENABLED`；`MAIL_FRONTEND_URL` 用于邮件内前端地址，`MAIL_CODE_TTL_MINUTES` 默认 10。`MAIL_PASSWORD` 用邮箱服务商授权码，不写个人登录密码。邮件服务未配置时找回请求仍对外成功但不送达，属于防枚举设计。
+- `OPS_ALERT_WEBHOOK` 可选，供运维脚本或巡检在失败时推送告警；它不会让应用自动恢复。
+
+### AI、官方渠道与组件路径
+
+- AI 对话、摘要与日报依赖 AstrBot 的模型网关。`ASTRBOT_API_URL`、`ASTRBOT_TOKEN`、`ASTRBOT_HOME` 等在后端配置与后台模型来源页管理。`ai.summary.*` 与 `ai.reply.*` 有运行时覆盖，后台保存后写入覆盖文件，无需重启；`ai.fallback` 的 OpenAI 兼容兜底默认关闭。
+- 官方机器人默认只启用一个生效配置，由用户在用户中心填 AppID、AppSecret 并激活，管理员在 IM 配置页选择 `official` 后重启。相关平台侧 IP 白名单、事件订阅与群内“接收所有消息”设置要在开放平台完成。官方消息窗口、频控与发送限制见架构文档；当前出站与窗口验证只有单测、HTTP mock 与只读夹具，不宣称真实官方群联调完成。
+- `NAPCAT_HOME` 默认 `../../napcat/NapCat.Shell`，相对 `backend/`；`NAPCAT_WEBUI_URL` 默认 `http://127.0.0.1:6099/webui`。
+- `SNOWLUMA_HOME` 默认示例为 `D:/SnowLuma-v2.2.1-win-x64`，应改成自己的发行版目录并避免放在低完整性权限目录；`SNOWLUMA_AUTO_START` 默认 `true`；`SNOWLUMA_WEBUI_URL` 默认 `http://127.0.0.1:5099`。未配置 `im.snowluma.vnc-url` 时登录入口落到本机 WebUI 进程注入，配置了才走 noVNC。
+- `ASTRBOT_HOME` 默认 `../../Astrbot`；`GPT_SOVITS_INSTALL_DIR`、`GPT_SOVITS_INFER_CONFIG` 与 `GPT_SOVITS_*` 指向实际解释器、安装目录和推理配置；TTS 端点池与角色由后台语音配置或环境变量管理。
+- Embedding：后端 `KB_EMBEDDING_BASE_URL` 默认 `http://127.0.0.1:8099/v1`，`KB_EMBEDDING_MODEL` 默认 `BAAI/bge-small-zh-v1.5`，`KB_EMBEDDING_DIM=512`；组件工作目录 `EMBEDDING_HOME` 默认 `../embedding`，解释器 `EMBEDDING_PYTHON` 默认 `python`，`EMBEDDING_AUTO_START` 默认 `true`。模型文件不随仓库分发，首次使用按 `embedding/README.md` 运行 `embedding/download-model.ps1` 下载到 `embedding/models/bge-small-zh-v1.5`，安装 `embedding/requirements.txt`。`/health` 的 `not_loaded` 是模型尚未懒加载，不等同于 sidecar 进程不可用。
+
+## 启动顺序与本机运行
+
+### 1. 准备数据库与中间件
+
+用 Docker Compose 启动 MySQL 与 RabbitMQ 时，先在项目根 `.env` 填好 compose 需要的 `DB_PASSWORD` 与 `RABBITMQ_PASSWORD`，密码不要含导致 compose 解析异常的未转义字符。compose 中的 MySQL 8.0 与 RabbitMQ 3.12 管理镜像默认把 `3306`、`5672`、`15672` 绑定到 `127.0.0.1`，这是开发配置，不是用于公网暴露的编排。
 
 ```powershell
-cd D:\ai\Documents\qq-web\GPT-SoVITS-v5
-runtime\python.exe api_v2.py -c GPT_SoVITS\configs\tts_infer_v5turbo.yaml -a 127.0.0.1 -p 8000
-# 安装目录/推理配置/音色列表见 application.yml 的 gpt-sovits.*（install-dir / infer-config / characters）
-# 注意：v5 的 api_v2.py 不能加 -I（隔离模式会丢脚本目录，导致 tools 包导入失败）
+docker compose up -d
+docker compose ps
+docker compose logs --tail 50 mysql
 ```
 
-### 3. 后端（8081）与前端（5173）
+没有用 compose 时，自行安装 MySQL 8 并创建 `qq_chat` 空库，确保 utf8mb4 字符集；再安装并启动 RabbitMQ，为应用创建专用用户、虚拟主机与权限，不要给公网开放 `guest`。Redis 与 MinIO 按需启动，不需要时保持关闭并设 `REDIS_ENABLED=false` 即可；MinIO 凭据仍给占位值通过校验。
+
+### 2. 初始化数据库结构
+
+当前 `application.yml` 默认 `spring.flyway.enabled=true`、`ddl-auto=none`、`baseline-on-migrate=true`、`baseline-version=1`。迁移文件位于 `backend/src/main/resources/db/migration`，基线 `V1__baseline.sql` 之后有 `V2__add_ai_reply_turns.sql`、`V3__add_invite_codes.sql`、`V4__password_reset_codes.sql`。
+
+空库首次启动由 Flyway 应用迁移并建立业务表、向量表与版本表。已有数据库若历史表已存在，基线策略会跳过 V1 再应用后续版本，不应手动重复导入 V1。`backend/src/main/resources/init-mysql.sql` 是早期手工参考脚本，不是现行部署入口，不要与 Flyway 混用。升级前先备份数据库；启动后查看日志中的迁移结果，异常时不要直接把 `JPA_DDL_AUTO` 改成 `update` 掩盖版本问题。详细迁移说明见 `doc/DB-MIGRATIONS.md`。
+
+### 3. 启动后端
+
+固定工作目录为 `backend/`。`application.yml` 中若干相对路径、插件加载器与数据目录都以进程工作目录为基准，从仓库根直接 `java -jar backend/target/...` 会改变 `plugins`、`data`、`logs` 等位置。
 
 ```powershell
 cd backend
-mvn spring-boot:run                      # 开发
-mvn -q -DskipTests package               # 打包后常驻（推荐，见第五节）
-java -jar target\qq-ai-assistant-1.0-SNAPSHOT.jar
+mvn -B -ntp spring-boot:run
 ```
 
-```bash
-cd frontend && npm install && npm run dev    # http://localhost:5173
-```
-
-启动成功标志：日志出现 `RabbitMQ 连接成功，所有 Exchange/Queue/Binding 已声明`；首次启动创建管理员时不打印密码，改为写入 `backend/data/initial-admin-password.txt`（日志只提示路径）。健康检查：公开的 `GET /api/system/health` 只探 NapCat 端口；**依赖（MySQL/RabbitMQ）状态看 `GET /actuator/health`，该端点仅 ADMIN 可读**。
-
-> 三个外部组件也可由后端一键拉起：`POST /api/system/start-all`（ADMIN），内部顺序 **AstrBot → NapCat → GPT-SoVITS**，每步都有幂等检查（进程存活 / 端口已监听则跳过）。
-
-## 四、构建命令
+开发时也可先构建再运行：
 
 ```powershell
-cd backend;  mvn -DskipTests package     # 产物 target/qq-ai-assistant-1.0-SNAPSHOT.jar
-cd ..\frontend; npm run build            # 产物 frontend/dist/
+cd backend
+mvn clean package -DskipTests
+java -jar target/qq-ai-assistant-1.0-SNAPSHOT.jar
 ```
 
-前端 dev 服务器已内置代理（`vite.config.js`）：`/api`、`/images`、`/uploads` → `http://localhost:8081`，`/ws` → `ws://localhost:8081`。生产环境由 Nginx 转发这三类路径并把 `/ws` 升级为 WebSocket。
+需要跑后端测试时用 `mvn -B -ntp test`，测试配置会关闭 Redis、本地组件监听等外部依赖，不要把测试属性当作生产建议。启动过程中若 RabbitMQ 不可达会直接失败，先确保中间件在线再查其他配置。后端控制台和文件日志会记录启动端口、Flyway 迁移、RabbitMQ 声明结果与组件检查日志。
 
-## 五、日志位置
+### 4. 启动前端
 
-| 日志 | 路径 | 产生方式 |
-|------|------|----------|
-| 应用日志（主） | `backend/logs/application.log` | `logback-spring.xml` 的 `LOG_PATH=./logs`，**相对进程工作目录**，所以要在 `backend/` 下启动 |
-| 滚动文件 | `backend/logs/application.<yyyy-MM-dd>.<i>.log` | 按天 + 单文件 20MB 滚动，保留 14 天，总量上限 500MB |
-| 后端标准输出 | `backend/app-run.log`、`app-run.err.log`（jar）／`backend-run.log`、`backend-run.err.log`（`mvn spring-boot:run`） | 用 `Start-Process` 重定向时 |
-| 前端 dev | Vite 输出到终端（可重定向 `frontend/dev.log`） | `npm run dev`；前端报错看浏览器 Console/Network |
-
-日志格式：`2026-09-16 11:23:20.145 [http-nio-8081-exec-3] INFO  c.q.service.GroupTypeRecognitionService - 群类型识别完成 ...`
+开发模式在另一个终端从 `frontend/` 运行，Vite 默认监听 `5173`，把 `/api`、`/images`、`/uploads` 代理到 `http://localhost:8081`，把 `/ws` 代理到 WebSocket。后端端口不是 `8081` 时同步调整代理配置。
 
 ```powershell
-Select-String -Path backend\logs\application.log -Pattern '【DLQ】|媒体下载完成|AstrBot 返回错误|Connection refused|401 UNAUTHORIZED|403 FORBIDDEN' |
-  Select-Object -Last 30 | ForEach-Object { $_.Line }
+cd frontend
+npm install
+npm run dev
 ```
 
-## 六、端口清单
-
-| 服务 | 端口 | 备注 |
-|------|------|------|
-| MySQL | 3306 | `docker-compose.yml` 仅绑定 `127.0.0.1` |
-| RabbitMQ | 5672（AMQP）/ 15672（管理台） | 管理台 <http://127.0.0.1:15672> |
-| 后端 API | 8081 | `SERVER_PORT` 可改 |
-| 前端开发服务器 | 5173 | Vite（`server.host=true`，局域网可访问） |
-| NapCat | 6100（OneBot API）/ 6099（WebUI） | Webhook 上报指向 **8081** |
-| AstrBot | 6185 | 摘要 / 对话 |
-| GPT-SoVITS | 8000 | TTS |
-| MinIO | 9000（API）/ 9001（Console） | 可选 |
-
-## 七、日常运维命令
-
-### 重启后端
+质量检查与构建用实际存在的脚本：
 
 ```powershell
-Get-NetTCPConnection -LocalPort 8081 -State Listen | Select-Object -ExpandProperty OwningProcess -Unique |
-  ForEach-Object { Stop-Process -Id $_ -Force }
-
-cd D:\ai\Documents\qq-web\qq-ai-assistant\backend
-Start-Process -FilePath "java" -ArgumentList "-jar","target\qq-ai-assistant-1.0-SNAPSHOT.jar" `
-  -WorkingDirectory "D:\ai\Documents\qq-web\qq-ai-assistant\backend" `
-  -RedirectStandardOutput "app-run.log" -RedirectStandardError "app-run.err.log" -WindowStyle Hidden
+npm run guard
+npm run build
+npm run preview
 ```
 
-### 看队列 / 组件 / 磁盘
+`guard` 运行前端守卫与文案检查，不是单元测试。构建产物在 `frontend/dist`，用于静态服务器或带 API 反向代理的同源部署。`package.json` 还有预算与端到端脚本，按脚本定义执行，不能假设有 `npm test`。
+
+### 5. 首次管理员登录
+
+`config/DataInitializer.java` 只在 `findByUsername("admin")` 不存在时初始化管理员，已有任意用户名为 `admin` 的账号时跳过。初始化规则：
+
+- 未设置 `ADMIN_INIT_PASSWORD`，或它的值为空、长度不足 8：生成 16 位随机密码。密码不输出到日志，日志只提示密码文件的绝对路径；随机密码写入相对工作目录的 `data/initial-admin-password.txt`，从 `backend/` 启动对应 `backend/data/initial-admin-password.txt`。文件内说明初始密码事项，需在首次登录后立即改密并删除该文件。
+- 设置了非空且长度至少 8 的 `ADMIN_INIT_PASSWORD`：采用该值，只提示来源为环境变量，不写入上述密码文件。使用它意味着密码可能留在环境文件或部署配置中，登录改密后同时移除这个变量并重启，避免长期保留初始凭据。
+- 首次登录没有强制改密校验，改密与删除文件必须由管理员主动完成。文件写入失败时日志提示改用环境变量重启。已有管理员忘记密码时用另一位管理员重置或按脚本维护流程处理，不要直接改库传明文。
+
+首次使用 NapCat 渠道时，在管理后台组件控制启动 `napcat`，QQ 扫码登录，并把 OneBot 上报与调用配置指向后端 `8081`。官方渠道在用户中心填机器人配置并激活、管理员启用当前机器人、选择 `official`、重启后端；它不经过 NapCat 二维码接口。SnowLuma 与 NapCat 互斥，切换渠道保存后需重启后端，组件状态页会根据渠道显示是否可自动拉起。
+
+## 登录后的组件启动
+
+登录接口与 `/api/auth/me` 会异步触发 `PluginEnsureService`，延迟后调用编排器按顺序检查自动启动项。NapCat 仅当前渠道为 NapCat 时启用；SnowLuma 仅当前渠道为 SnowLuma 时自动启动；AstrBot、GPT-SoVITS、Embedding 默认参与自动启动。Embedding 可在 `EMBEDDING_AUTO_START=false` 时只手动启动，而不是默认关闭。自动启动只针对满足 `enabled !== false && autoStart !== false` 的组件，且依赖命令和目录有效。
+
+管理员打开后台组件控制可查看五个组件：NapCat、SnowLuma、AstrBot、GPT-SoVITS、Embedding（RAG）。启动、停止、重启走统一接口并写审计。就绪探针只证明进程或端口、HTTP 可达：NapCat 进程在不代表 QQ 已登录，Embedding 进程在也不代表模型已加载。运行中连续探活失败会显示 `DEGRADED`，编排器不自动重启；失败后查看 `lastError` 与组件日志再重试。README 提到的 `qqai-launcher` 与看门狗不随仓库分发，不应把“自动恢复进程”写成开箱即用能力。
+
+## 端口清单
+
+| 端口 | 服务 | 默认与说明 |
+| --- | --- | --- |
+| `8081` | 后端 HTTP 与 WebSocket | `SERVER_PORT` 可改；OneBot 调用与反向代理指向它。 |
+| `5173` | Vite 开发服务器 | 生产由静态站点或反向代理替代。 |
+| `3306` | MySQL | 默认本机；生产限制来源并设强密码。 |
+| `5672`、`15672` | RabbitMQ AMQP、管理界面 | 后端必需 AMQP；管理界面仅管理员本机访问。 |
+| `6379` | Redis | 可选共享层；远程要求口令与访问控制。 |
+| `9000`、`9001` | MinIO API、Console | 可选，开启上传时再提供。 |
+| `6099`、`6100` | NapCat WebUI、OneBot HTTP | 仅 NapCat 渠道使用，`6100` 是默认 OneBot API。 |
+| `3000`、`3001`、`5099` | SnowLuma OneBot、附加服务、WebUI | 仅 SnowLuma 渠道；探针检查 `5099`，与 NapCat 渠道互斥部署。显式配置 `im.snowluma.vnc-url` 时 noVNC 可能是部署自定的其他地址。 |
+| `6185` | AstrBot | AI 网关，默认 TCP 探活。 |
+| `8000` | GPT-SoVITS 推理 | TTS 服务；组件描述符中的 WebUI 地址另指向 `9874`，以实际部署为准。 |
+| `8099` | 本地 Embedding sidecar | 只监听回环；`/health` 与 OpenAI 兼容 `/v1/embeddings`。 |
+| 进程内 | QQ 官方机器人网关 | 后端内 WebSocket，不新增对外监听端口；入站由网关主动连接，出站调开放平台。 |
+
+## 生产部署与反向代理
+
+构建前端后把 `frontend/dist` 交给同源的静态服务器。后端可继续由 JDK 21 直接运行 jar，也可按团队规范托管为服务，但工作目录要指向 `backend/`。反向代理至少处理四类路径：`/api` 转后端 HTTP，`/images` 与 `/uploads` 转后端 HTTP，`/ws/messages` 转后端 WebSocket 并带 `Upgrade`、`Connection` 头。Vite 自身的 `/ws` 代理只是开发兜底，浏览器业务下行端点为 `/ws/messages`。大文件上传的请求体上限要与后端匹配，超时不能小于日报同步生成或大模型调用所需时间。
+
+推荐使用 HTTPS 同源部署。把 `APP_COOKIE_SECURE=true` 后浏览器只在 HTTPS 发送 `qqai_token`；反向代理正确传递原始协议与客户端地址，`TRUSTED_PROXIES` 只列自己的代理。若前后端确需跨域，设置明确的 `CORS_ALLOWED_ORIGINS` 并处理凭据 Cookie 的 SameSite 限制，开发默认的 localhost 来源不能直接用于公网。
+
+## 日志与健康检查
+
+后端 logback 使用相对工作目录 `./logs`，从 `backend/` 启动时文件在 `backend/logs/application.log`。日志按天与大小滚动，单文件上限 20MB，保留 14 天，总大小上限 500MB；控制台格式包含时间、线程、级别、traceId 与 logger，文件内容相同。组件受管日志位于 `backend/logs/components/<id>.log`，例如 `embedding.log`；具体进程的输出也看控制台、`lastError` 与对应安装目录日志。前端开发日志在 Vite 终端与浏览器控制台。业务审计单独存数据库，由管理员在日志页查看，不与应用日志混在一起。
+
+轻量检查与需要认证的依赖检查要分开：
 
 ```powershell
-curl.exe -s -u guest:guest "http://127.0.0.1:15672/api/queues/%2F" |
-  ConvertFrom-Json | Select-Object name,messages,messages_ready,consumers | Format-Table -AutoSize
+# 公开存活检查，只说明后端响应与网关检查结果，不证明数据库或 RabbitMQ 全健康
+Invoke-RestMethod http://127.0.0.1:8081/api/system/health
 
-Test-NetConnection -ComputerName localhost -Port 6185 -InformationLevel Quiet   # 换 6100 / 8000 / 8081
-curl.exe -s "http://localhost:8081/api/system/component-status"
-curl.exe -s -b cookie.txt "http://localhost:8081/api/system/disk-usage"
+# 管理员会话：登录后 Cookie 存在 WebSession，后续请求自动携带
+$session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$body = @{ username = 'admin'; password = '<ADMIN_PASSWORD>' } | ConvertTo-Json
+Invoke-RestMethod -Uri http://127.0.0.1:8081/api/auth/login -Method Post -ContentType 'application/json' -Body $body -WebSession $session
+Invoke-RestMethod -Uri http://127.0.0.1:8081/api/system/components -WebSession $session
+Invoke-RestMethod -Uri http://127.0.0.1:8081/actuator/health -WebSession $session
 ```
 
-### 看数据库连接数
+`/actuator/health` 仅 ADMIN 可读，可看数据库、RabbitMQ 等聚合状态；Redis 健康指示器关闭，Redis 离线不会让总体 DOWN。Prometheus 指标在 `/actuator/prometheus`，允许本机回环地址或管理员读取。`/api/system/component-status` 是公开兼容端点，给登录页状态灯使用，返回五个组件的运行态摘要，不是详细依赖诊断。仓库 `backend/scripts/healthcheck.ps1` 与 `run-healthcheck.ps1` 可供巡检参考，脚本参数和任务注册需按当前 Windows 环境核对。旧文档引用的 `db-backup.ps1` 不在当前 `backend/scripts` 清单中，定时备份不能假定开箱即用；`install-scheduled-tasks.ps1` 也可能依赖外部脚本或 `qqai-launcher`，执行前先阅读内容并确认依赖存在。看门狗任务与 `qqai-launcher/` 不入库，不能当作仓库保证。
 
-```sql
-SHOW STATUS LIKE 'Threads_connected';        -- 当前连接数
-SHOW STATUS LIKE 'Max_used_connections';     -- 历史峰值
-SHOW PROCESSLIST;                            -- 谁在连着、有无长事务
-SELECT COUNT(*) AS unprocessed FROM qq_chat.messages WHERE processed = 0;
-```
+## 备份与恢复
 
-连接池是 Spring Boot 默认的 HikariCP（仓库未显式配置 `maximum-pool-size`，即默认 10）；JPA 批处理已开 `hibernate.jdbc.batch_size=50`。连接数打满时先查长事务与慢查询。
+需要一起保护的对象分四类：
 
-### 定时任务
+1. **MySQL 业务库**：用户、群配置、消息、向量、订单、积分、审计与 `flyway_schema_history`。后台管理接口 `POST /api/admin/backup` 会在后端 `data/backups` 生成逻辑 SQL 备份，可在页面下载。生产也可用 `mysqldump` 的一致性快照（`--single-transaction` 对 InnoDB 生效）输出到独立磁盘；停写或停后端可得到更简单的恢复窗口。备份成功后按可用磁盘与变更频率设置保留份数，并定期在临时库实际恢复验证。
+2. **`backend/uploads/`**：群图片、视频、语音、文件、头像与 TTS 产物；数据库只存记录或相对路径，不存二进制。仓库有 `backend/scripts/backup-media.ps1` 把 `backend/uploads` 与 `backend/data` 镜像到 `backups/media`、`backups/data`。它使用 robocopy 镜像，源端删除会传播到备份副本，不保留历史版本，重要环境应另做版本化或异地副本。
+3. **`backend/data/` 与 `.env`**：包括运行时覆盖配置 `application-override.properties`、API 密钥、上传或模型所需凭据与可选 Redis 快照。这些可能包含敏感值，备份要加密、限制权限，不与公开构建产物放一起。`backups/data` 不自动等于只含可公开内容。
+4. **可选存储**：若启用 MinIO 文件上传记录，单独备份对应桶与数据库记录；Redis 可用 `backup-redis.ps1` 或服务端快照备份运行态键，但 Redis 大部分是限流、黑名单、序号和短时缓存，不是主要业务事实来源。Redis 丢数据后黑名单会在应用启动或每小时同步时由数据库恢复，计数会重置。
 
-消息归档 `archive.cron = 0 0 2 * * ?`（归档超过 `archive.days-before=90` 天的消息）；订阅过期扫描同为 `0 0 2 * * ?`（`PAID` 且已过期订单置 `EXPIRED`，用户 tier 降回 `FREE`）。手动触发：`POST /api/messages/archive?daysBefore=90`、`POST /api/admin/archive?days=90`（均需 ADMIN）。
+恢复步骤：
 
-### 看门狗与指标（长期运行）
+1. 停后端和会产生后台写入的组件，先保留故障现场，把当前库与上传目录另存一份。
+2. 重建与 `DB_URL` 一致的空库，用 UTF-8 客户端字符集导入选定 SQL。保留 `flyway_schema_history`；若备份来自启用 Flyway 前旧版本，首次启动按基线策略处理，代码版本较新时让 Flyway 应用缺失迁移。
+3. 把同一时间批次的 `uploads`、`data` 覆盖回 `backend/`，核对 `.env`、`JAR`/前端版本与外部 Embedding 模型一致。恢复数据库但不恢复媒体会出现有记录无文件；反向只恢复媒体而数据库回滚到更早时点会产生孤立文件或不一致元数据。
+4. 启动后端，看 Flyway 与 RabbitMQ 日志，验证管理员登录、消息读取、组件状态与一条新消息链路。Redis 可作为缓存先不启动，恢复后观察限流计数与黑名单；需要完整跨实例语义时核验 Redis 与数据库同步。
 
-- **看门狗**（Windows 单机，脚本在 `qqai-launcher/`，不入库）：计划任务每 5 分钟巡检 `8081/api/system/health`、`5173`、`6185`，掉线即拉起；通过 `wscript.exe` + `run-hidden.vbs` 静默执行，不会弹窗。日志在 `qqai-launcher/logs/watchdog.log`。
-- **健康/指标**：`GET /api/system/health`（公开，进程级）、`GET /actuator/health`（ADMIN，依赖级）、`GET /actuator/prometheus`（本机回环或 ADMIN）。
-- **业务指标**：`qqai.inbound`、`qqai.ai.chat`、`qqai.reply.send`、`qqai.tts.queue`、`qqai.tts.synthesize`；后台「运行指标」四张卡对应 `GET /api/admin/metrics/summary`。失败口径为「只有 `result=ok` 算成功」。
-- **链路追踪**：响应头 `X-Trace-Id`，日志 `[%X{traceId:-}]`，同一个 traceId 可串起一次消息从入站到回复。
-## 八、备份与恢复
+## 安全清单
 
-### 应用内备份（ADMIN）
-
-| 操作 | 接口 | 落盘 |
-|------|------|------|
-| 触发备份 | `POST /api/admin/backup` | `backend/data/backups/backup_yyyyMMdd_HHmmss.sql` |
-| 查看列表 | `GET /api/admin/backup/list` | 文件名、大小、修改时间 |
-| 下载 | `GET /api/admin/backup/{fileName}/download` | 校验文件名，禁止 `..` 与路径分隔符 |
-
-实现：H2 走 `SCRIPT TO`，其它数据库（含 MySQL）走 `exportViaJdbc` 逐表导出 INSERT。**只需** `data/backups` 目录可写。
-
-### 生产建议：mysqldump + 目录打包
-
-```powershell
-mysqldump -u root -p --single-transaction --routines --triggers qq_chat > backup_qq_chat.sql
-Compress-Archive -Path backend\uploads, backend\.env, backend\src\main\resources\application.yml `
-  -DestinationPath backup_files.zip -Force
-```
-
-恢复：
-
-```powershell
-mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS qq_chat CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-Get-Content backup_qq_chat.sql | mysql -u root -p qq_chat
-# 再把 uploads 解压回 backend\uploads（库里的 content 是 /images/... 相对路径）
-```
-
-> 应用内备份是逐表 INSERT，恢复大库明显慢于 `mysqldump`；`uploads/images`、`uploads/avatars`、`uploads/tts` 必须与数据库**同批次**备份，否则会出现「消息在、图片 404」。
-
-## 九、安全清单（上线前逐条核对）
-
-| # | 项目 | 做法 |
-|---|------|------|
-| 1 | 敏感值只存在 `backend/.env` | 仓库内不得出现真实密钥（文档统一写 `<JWT_SECRET>` 这类占位符）；确认 `.env` 已被 `.gitignore` 忽略 |
-| 2 | 必填环境变量校验 | 保留 `SecurityPropertiesValidator` 的强校验，不要注释掉——它是「配置缺失就拒绝启动」的最后防线 |
-| 3 | 默认管理员密码随机化 | `DataInitializer` 仅在无 admin 时创建：优先 `ADMIN_INIT_PASSWORD`（≥8 位），否则随机 16 位并打印一次；**首次登录后立即改密** |
-| 4 | `JWT_SECRET` 轮换 | 更换即所有登录态失效（签名不匹配 → 401），属预期；只需让单个用户下线时改用「改密码」（`tokenVersion+1`），不必换全局密钥 |
-| 5 | NapCat 令牌轮换 | `NAPCAT_TOKEN` / `NAPCAT_WEBHOOK_TOKEN` 必须在 `.env` 与 NapCat 配置中**同时**更新，否则消息立刻中断（Webhook 401） |
-| 6 | MinIO 凭据轮换 | MinIO Console 改密钥后同步 `.env` 的 `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` 并重启后端 |
-| 7 | CORS 白名单 | 用 `CORS_ALLOWED_ORIGINS` 环境变量（`.env`）覆盖，或改 `application.yml` 的 `app.cors.allowed-origins`；只允许真实前端来源，不要加 `*`（已开 `allowCredentials`）。**自定义域名/端口必须加进白名单**：浏览器对 POST 会带 `Origin`，即使前端与后端同源（反代场景）也一样，不在白名单会返回 403「权限不足」而不是 401 |
-| 8 | HTTPS 与 Cookie | 生产走 HTTPS 后把 `AuthController` 中 Cookie 的 `secure(false)` 改为 `true` |
-| 9 | 数据库 schema 策略 | 首次部署可用 `ddl-auto=update`，稳定后改 `validate`；需要版本化时启用 Flyway（`FLYWAY_ENABLED=true`） |
-| 10 | 中间件暴露面 | `guest` 账号仅允许本机登录，远程部署另建用户；管理台与 3306/5672 不要暴露公网，后端与前端统一走反向代理 |
-| 11 | 调试开关 | `app.debug.log-media-payload` 默认 `false`（会打印含聊天内容的完整载荷），排查完记得关 |
-
-相关：[消息队列指南](rabbitmq-guide) · [排障手册索引](troubleshooting-playbook) · [架构说明](architecture)
+- `.env`、运行时覆盖配置、数据库与媒体备份只存受控机器，权限最小化，不提交仓库、不贴公开聊天。聊天与邮件含个人数据，异地副本和备份应加密。
+- 设置高熵 `JWT_SECRET`、强数据库与 RabbitMQ 密码，替换所有模板占位值与默认 `guest`。轮换 JWT 密钥会让全部已签发令牌失效，先规划重新登录。不要用环境变量长期保留初始管理员密码，首次登录立即改密并删除 `data/initial-admin-password.txt`。
+- HTTPS 下设置 `APP_COOKIE_SECURE=true`，只允许可信来源 CORS 与可信代理，不把管理接口直接裸露公网。组件日志、二维码、OneBot 与官方凭据不得显示在公开页面或提交记录。
+- MySQL、RabbitMQ 管理界面、Redis、MinIO、Embedding `8099`、NapCat/SnowLuma WebUI 与 GPT-SoVITS 只监听回环或受信内网；Redis 远程访问加口令与防火墙，MinIO 使用真实独立密钥，不使用开发默认值。官方机器人 AppSecret 用加密保存且不截图外传，开放平台出口 IP 白名单按实际出口填写。
+- 控制谁能注册：关闭不需要的注册或开启邀请码门禁并周期停用泄露邀请码；给管理员最小人数，保护最后一位可用管理员，离岗人员先停用并重置密码。
+- 生产保持 Flyway 管理结构，不通过 `ddl-auto=update` 自动改表；升级前备份，迁移脚本评审后再执行。仅本机或可信回环访问 Actuator 指标，Prometheus 端点不直接暴露公网。
+- 官方机器人群出站、图片与文件、TTS 和窗口策略的文档口径是“代码已接入并受本地预检”，不要据此省略开放平台真实联调、出口白名单与配额验收。NapCat 重启会断 QQ 登录，换号由管理员确认，避免多个机器人实例同时抢登同一账号。

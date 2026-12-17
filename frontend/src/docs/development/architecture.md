@@ -1,255 +1,146 @@
 ---
 title: 架构说明
-description: 拓扑、请求链路、四大 MQ 队列与鉴权体系
-updated: 2026-09-16
+description: 拓扑、三渠道接入、组件编排、异步链路、鉴权与设计边界
+updated: 2026-12-17
 ---
 
-这一页面向二次开发与运维：一条 QQ 消息从哪进、经过哪些组件、最后由谁推给浏览器。所有结论都标注了文件路径，可直接与代码对照。
+## 系统形态
 
-## 技术栈快照
+QQ AI Assistant 由三部分组成：`frontend/` 的 Vue 3 单页应用、`backend/` 的 Spring Boot 服务，以及按功能启用的外部组件。
 
-| 层级 | 技术 | 事实来源 |
-|------|------|----------|
-| 后端 | Spring Boot 3.2.0 · Java 17 | `backend/pom.xml` |
-| 数据库 / ORM | MySQL 8.0（库名 `qq_chat`）· Spring Data JPA，`ddl-auto=update`，`hibernate.jdbc.batch_size=50` · Flyway（dev profile 关闭） | `application.yml` |
-| 消息队列 | Spring AMQP + RabbitMQ 3.12 | `config/RabbitMQConfig.java` |
-| 安全 / 实时推送 | Spring Security + JJWT 0.12.3（HttpOnly Cookie）· Spring WebSocket | `config/SecurityConfig.java`、`websocket/` |
-| 前端 | Vue 3.5 · Vue Router 4 · Vite 8 · ECharts 6 | `frontend/package.json` |
-| 外部组件 | NapCat(OneBot 11) 6100/6099 · SnowLuma(OneBot 11) 3000/3001/5099 · 官方 Bot OpenAPI · AstrBot 6185 · GPT-SoVITS 8000 · MinIO 可选 | `application.yml` |
+- 后端基于 Spring Boot 3.2.0，开发与构建使用 JDK 21，`backend/pom.xml` 的 `<java.version>17</java.version>` 决定编译目标为 17。开发环境要求 Maven 3.8+。
+- 前端使用 Vue 3.5、Vue Router 4、Vite 8 与 ECharts 6。开发时由 Vite 代理 `/api`、`/images`、`/uploads` 到 `8081`，并代理 `/ws` 的 WebSocket 升级。
+- 业务数据存于 MySQL 8 的 `qq_chat` 库。Spring Data JPA 的 `ddl-auto` 默认是 `none`，表结构由 Flyway 管理，当前迁移到 `V4__password_reset_codes.sql`。
+- RabbitMQ 是启动依赖。应用启动时主动建立连接并声明交换机、队列与绑定，连接不上会启动失败。
+- Redis 是可选共享层，默认启用，连接失败时限流、登出黑名单、官方回复序号与 WebSocket 广播回退到进程内或 RabbitMQ 路径。`REDIS_ENABLED=false` 可以整体关闭 Redis 分支。
+- MinIO 客户端只用于 `/api/messages/upload` 等文件记录的上传、下载与缩略图。QQ 群图片、语音、视频、文件下载走本地 `backend/uploads/` 目录。启动校验仍要求 `MINIO_ACCESS_KEY` 与 `MINIO_SECRET_KEY` 非空，不用 MinIO 时填占位值即可通过校验，但调用上传接口会失败。
 
-## 渠道能力位与前端显隐
+## 总体拓扑
 
-后端 `/api/system/im/status` 返回 15 位 `capabilities`；前端按位决定附件、表情、戳一戳、合并转发等入口是否显示，避免「按钮在、点了报错」。语义：`true` = 当前代码已接线且该渠道支持，协议支持但未实现的保持 `false`。
+```text
+浏览器
+  ├─ Vite 5173（开发）或反向代理（生产）
+  │    ├─ /api、/images、/uploads ──> Spring Boot 8081
+  │    └─ /ws/messages（WebSocket）──> Spring Boot 8081
+  └─ 管理后台组件控制
 
-## 整体拓扑
+QQ 客户端 ── NapCat / SnowLuma ── OneBot 11 HTTP ──> Spring Boot 8081
+QQ 官方平台 ── WebSocket ──> 进程内 OfficialBotGateway
 
-```
-  QQ 客户端
-     │
-     ▼
-  NapCat (OneBot 11)  :6100 OneBot API / :6099 WebUI
-     │  HTTP 上报 POST /（webhook-token）        │  /ws 上行（握手校验 webhook-token）
-     ▼                                          ▼
- ┌───────────────────────────────────────────────────────────────┐
- │ Spring Boot 3.2 后端 :8081                                     │
- │ RootWebhookController ─▶ MessageParserService ─▶ MySQL(qq_chat)│
- │        └─▶ MessageQueueService ─▶ RabbitMQ（异步，AMQP :5672）  │
- └───────┬───────────────────────────────────────────────┬───────┘
-         │                                               │ /images/** /uploads/**
-         ▼                                               │
- ┌──────────────────────────────┐                        │
- │ RabbitMQ 3.12  管理台 :15672  │  qqai.media    (Direct) │
- │ 4 业务队列 + 3 个 DLQ         │  qqai.voice    (Direct) │
- │                              │  qqai.ai       (Direct) │
- │                              │  qqai.broadcast(Fanout) │
- └───────┬──────────────────────┘                        │
-         │ Media / Voice / AiAnalysis / Broadcast 消费者   │
-         ▼                                               │
- AstrBot :6185（摘要·对话）  GPT-SoVITS :8000（TTS）          │
-                                                         │
- 前端 Vue SPA :5173（vite proxy → 8081 的 /api /images /ws）│
- /ws/messages ← JWT Cookie 握手 → 按群订阅消息流            ▼
+Spring Boot 8081
+  ├─ MySQL 3306               业务数据、JWT 黑名单表、向量表、Flyway 迁移历史
+  ├─ RabbitMQ 5672            六组异步任务，默认必需
+  ├─ Redis 6379               共享限流、黑名单、序号、广播，可降级
+  ├─ AstrBot 6185             AI 对话、摘要、日报、群聊回复
+  ├─ GPT-SoVITS 8000          语音合成
+  ├─ Embedding 8099          本地向量化 sidecar，可降级为关键词检索
+  ├─ MinIO 9000/9001          文件上传记录，可选
+  └─ 本地磁盘                 uploads、logs、data、plugins
 ```
 
-## 请求链路：NapCat 上报 → 入库 → 异步消费 → 前端
+Vite 代理只服务开发环境。生产部署要让前端静态文件与后端 API 同源，并转发 `/api`、`/images`、`/uploads`、`/ws/messages`。`qqai_token` 是 HttpOnly Cookie，跨域开发若拆分域名会增加 Cookie 与同源的配置成本。部署步骤见[部署与运维](deployment)。
 
-### 1. 上报入口与令牌校验（fail closed）
+## 三渠道接入
 
-| 入口 | 说明 |
-|------|------|
-| `POST /` | `RootWebhookController`，NapCat 默认上报地址 |
-| `POST /api/napcat`、`POST /api/napcat/webhook` | `NapCatWebhookController` 转发到 `RootWebhookController.receiveMessageRoot(...)` |
+当前进程只启用一个 IM 渠道。后台保存的 `im.provider` 对应 `napcat`、`snowluma`、`official` 三个值，`ImChannelService` 在启动时读取生效值，修改后需要重启后端。各渠道通过 `ImGateway` 暴露发送、上传、撤回和登录能力，业务层调用统一接口，不再直接判断具体 QQ 账号类型。
 
-令牌接受 `Authorization: Bearer <token>`、`X-Token`、`X-OneBot-Token`、`?access_token=`，与 `napcat.webhook-token` 逐一比对：
+| 渠道 | 进程形态 | 接入方式 | 能力与边界 |
+| --- | --- | --- | --- |
+| NapCat | 后端托管的本地 OneBot 11 实现 | QQ 扫码登录，OneBot HTTP 调用与 Webhook 上报 | 群聊与私聊、图片与文件、引用、合并转发、撤回同步、表情回应、戳一戳。单文件出站上限 20MB，媒体同步与应用层路由另有本地限制。 |
+| SnowLuma | 由组件控制托管的本地 OneBot 11 实现，或外部独立运行 | 外部 OneBot HTTP，入站支持 Bearer 与 `X-Signature: sha1=HMAC_SHA1(accessToken, body)` 校验 | OneBot 能力复用同一适配层。要求上报自身消息，以便入站与网页发送去重。本机默认以 Explorer 启动以保持进程完整性。 |
+| QQ 官方机器人 | 后端进程内 WebSocket 与 OpenAPI 网关，不占独立组件端口 | 用户配置官方机器人凭据，管理员启用当前生效机器人 | 群文本、@、图片、TTS 语音、群图片与群文件出站。单文件上限 5MB。不支持撤回同步、私聊、合并转发发送、表情回应与戳一戳。 |
 
-```java
-if (webhookToken == null || webhookToken.isEmpty())
-    return ResponseEntity.status(503).body(Map.of("error", "ServiceUnavailable")); // 未配置 → 拒绝
-if (!valid)
-    return ResponseEntity.status(401).body(Map.of("error", "Unauthorized"));      // 不匹配 → 拒绝
-```
+NapCat 与 SnowLuma 是互斥渠道，不应在同一机器人账号上并行接入。SnowLuma 组件的自动启动只在当前渠道为 SnowLuma 时发生，避免占用 `3000`、`3001`。渠道能力位以 `GET /api/system/im/status` 返回的 `capabilities` 为准，`true` 表示当前渠道已接线且代码支持。
 
-日志只记 `payload` 长度与耗时，不打印聊天内容；抓包需临时开 `app.debug.log-media-payload=true`。
+### 官方机器人的窗口与频控
 
-### 2. 事件过滤与去重
+官方网关先做本地策略判断，再调用开放平台。最终是否成功仍以 QQ 开放平台的返回码为准。
 
-只处理 `post_type = message | message_sent` 且 `message_type = group`（群聊），其余直接回 `{"status":"ok"}`。`self_id`（或 `X-Self-ID`、`napcat.self-qq`）用于判定「是否登录账号自己发的」。去重基准是 **(messageId, groupId)**——QQ 的 `message_id` 只在群内唯一，命中即返回 `{"status":"ok","duplicate":true}`；并发重复上报由数据库唯一约束（`DataIntegrityViolationException`）兜住。
+- 被动回复窗口默认 60 分钟，起点是网关首次观察或入库源消息的时间。重复事件保留最早时间，不会续期。源消息时间未知时直接拒绝，不把未知当成有效窗口。
+- 窗口过期不会自动改成主动消息。需要主动发送时由调用方选择主动路径，例如群文件上传本身就是主动行为，不携带引用。
+- 主动消息本地滑窗默认 Bot 维度 30 条/分钟、单群 20 条/分钟、单群 1000 条/上海自然日。超限请求在本地拒绝，不发 HTTP。环境变量 `OFFICIAL_PASSIVE_WINDOW_MINUTES`、`OFFICIAL_ACTIVE_BOT_PER_MINUTE`、`OFFICIAL_ACTIVE_GROUP_PER_MINUTE`、`OFFICIAL_ACTIVE_GROUP_PER_DAY` 可覆盖。
+- 同一源消息最多 5 次回复或发送序号。`OfficialReplySequencer` 在 Redis 中用 `qqai:official:seq:*` 递增，Redis 不可用时回退进程内计数。被动窗口的接收时间与主动滑窗计数则在进程内，多实例不共享，只作提前拒绝的保守护栏。
+- 官方 TTS、图片与文件出站在上传或合成前预检归属、窗口与本地配额。图片附带文字时分成先图片后文字两条发送，属于两次独立结果；文字失败时图片可能已经送达。官方 TTS 对失败分支按本次请求键退还预扣积分，其他积分链路分别按各自服务规则结算。
 
-### 3. 轻量解析 → 入库 → 投递任务
+官方图片、文件、TTS 与窗口频控的当前验证止于单元测试、HTTP mock 与只读浏览器夹具。本机没有使用真实官方群、线上凭据或出口 IP 白名单做实机联调。文档中的“已接入”指代码路径存在并受本地预检约束，不等于平台侧实测通过。
 
-`MessageParserService.parseLightweight(json)` **只解析、不下载**：解析文本/CQ 码、回复引用、合并转发、小程序卡片，并把媒体段收集成 `MediaTaskPayload` 列表。随后：
+## 入站与异步任务
 
-```java
-message.setMediaPending(hasMediaTasks);              // 前端显示占位符的开关
-Message saved = messageService.saveMessage(message); // 入库 + 广播 new_message
-for (MediaTaskPayload task : parsed.getMediaTasks()) {
-    task.setMessageId(saved.getId());
-    if ("voice".equals(task.getMediaType())) messageQueueService.sendVoiceTranscode(task);
-    else                                     messageQueueService.sendMediaDownload(task);
-}
-groupService.saveGroupInfo(ownerQq, groupId, groupName);
-```
+OneBot 渠道的消息经 RootWebhookController 或 NapCatWebhookController 接收，校验访问令牌后解析消息段。官方渠道由 `OfficialBotGateway` 维持长连接，`OfficialMessageNormalizer` 统一事件结构，再交给业务服务。`MessageService.saveMessage` 负责消息入库与去重，`(group_id, message_id)` 唯一约束与重复冲突处理保证同一上游消息只落一条。
 
-### 4. 消费者回填与二次推送
+保存成功后有三件后续动作：
 
-| 消费者 | 成功动作 | 失败动作 |
-|--------|----------|----------|
-| `MediaDownloadConsumer` | `content = 本地路径`、`mediaPending = false`、推 `message_update` | 重试 3 次 → DLQ 写 `[图片已过期]`/`[视频已过期]`/`[媒体已过期]` |
-| `VoiceTranscodeConsumer` | `content = 本地 MP3 路径`、`mediaPending = false`、推 `message_update` | 重试 3 次 → DLQ 写 `[语音转码失败]` |
-| `AiAnalysisConsumer` | `aiSummary = 结果`、`processed = true`、推 `message_update` | 重试 3 次 → DLQ **只记日志**（摘要缺失不影响消息可读） |
-| `BroadcastConsumer` | 按群号推给所有订阅会话 | 内部 `try/catch` 吞掉异常，不重试、不进 DLQ |
+1. 通过 WebSocket 广播新消息。Redis 启用时优先走 Pub/Sub 频道 `qqai:ws:broadcast`，本机直接投递一次并忽略同源回环；发布失败时调用方回退 RabbitMQ 的 Fanout 广播。
+2. `kb.enabled=true` 时向 `kb.index.queue` 投递只含消息主键的任务，由消费者生成切片向量。投递失败只记日志，不影响消息入库。
+3. 不再自动投递 AI 摘要。摘要改为单条按需、管理员批量作业或群日报生成，避免群活跃时长期消耗模型额度。详见[AI 摘要实装方案](ai-summary-design)。
 
-## 四大 MQ 队列与交换机
+媒体下载、语音转码、AI 摘要、广播、群日报与知识库索引分别使用六组交换机。各组队列、路由键、重试与死信处理见[消息队列指南](rabbitmq-guide)。摘要、日报与索引消费者不把远程模型或向量调用包在长数据库事务中，超时不会长期占用连接池。
 
-| 交换机（类型） | 队列 | 路由键 | 工厂 / prefetch | 消费者 |
-|----------------|------|--------|-----------------|--------|
-| `qqai.media`（Direct） | `media.download.queue` + `media.download.dlq` | `media.download` / `media.download.dlq` | `mediaContainerFactory` / 5 | `MediaDownloadConsumer`（含 DLQ 方法） |
-| `qqai.voice`（Direct） | `voice.transcode.queue` + `voice.transcode.dlq` | `voice.transcode` / `voice.transcode.dlq` | `voiceContainerFactory` / 2 | `VoiceTranscodeConsumer`（含 DLQ 方法） |
-| `qqai.ai`（Direct） | `ai.analysis.queue` + `ai.analysis.dlq` | `ai.analysis` / `ai.analysis.dlq` | `aiContainerFactory` / 3 | `AiAnalysisConsumer`（含 DLQ 方法） |
-| `qqai.broadcast`（Fanout） | `broadcast.queue`（**无 DLQ**） | 忽略路由键 | `aiContainerFactory` / 3 | `BroadcastConsumer` |
+## 鉴权与权限边界
 
-死信通过**队列参数**声明，复用各自的 Direct 交换机：
+登录成功后，后端签发 JWT 并写入 `Set-Cookie: qqai_token=...; HttpOnly; SameSite=Lax; Path=/`。默认有效期 24 小时，`rememberMe=true` 时默认 30 天。响应体只返回用户资料，不返回令牌。Cookie 的 `Secure` 由 `APP_COOKIE_SECURE` 控制，默认关闭只适合本机 HTTP 开发，HTTPS 部署应设为 `true`。
 
-```java
-QueueBuilder.durable(MEDIA_DOWNLOAD_QUEUE)
-    .withArguments(Map.of("x-dead-letter-exchange", MEDIA_EXCHANGE,
-                          "x-dead-letter-routing-key", MEDIA_DOWNLOAD_DLQ_KEY))
-    .build();
-```
+除浏览器 Cookie 外，`JwtAuthenticationFilter` 也接受 `Authorization: Bearer <token>`，且优先读取该请求头。JWT 含 `sub`、`uid`、`tv`、`role`、`jti`、签发与过期时间。
 
-消息体统一 `Jackson2JsonMessageConverter`（`BroadcastPayload.jsonPayload` 存**预序列化 JSON 字符串**，绕开 `LocalDateTime` 反序列化问题）。启动时 `rabbitMqDeclarationRunner` 主动建连以触发 `RabbitAdmin` 声明全部 Exchange/Queue/Binding；**RabbitMQ 不可达则应用启动失败**，不静默降级。
+每个受保护请求的校验顺序如下：
 
-### 重试与死信策略
+1. 验签并检查过期，失败返回 401 JSON。
+2. 检查 `jti` 是否在登出黑名单。
+3. 用 `uid` 查数据库当前用户，要求存在且 `active=true`。
+4. 比较令牌 `tv` 与数据库 `tokenVersion`，不一致即拒绝。改密、邮箱验证码重置密码、管理员重置密码都会递增版本，使旧令牌失效。
+5. 以数据库中的角色作为权限来源，不信任令牌里过期的角色声明。
 
-```java
-SimpleRetryPolicy:        maxAttempts = 3
-ExponentialBackOffPolicy: initial 1000ms, multiplier 2.0, maxInterval 10000ms
-recoverer = new RejectAndDontRequeueRecoverer()
-factory.setDefaultRequeueRejected(false)   // 重试耗尽 → reject(requeue=false) → 按队列参数进 DLQ
-```
+登出把 `jti` 失效到令牌自身 `exp`，不是固定 24 小时。失效记录同时写进程内 Caffeine、数据库 `token_blacklist` 表与 Redis `qqai:jwt:blacklist:<jti>`。查询先看本地缓存，未命中再看 Redis；Redis 关闭或异常时，单实例依靠本地缓存和数据库启动恢复语义。数据库不参与每请求查询，启动时和每小时任务会把未过期记录同步回本地与 Redis。Caffeine 是本地缓存之一，不是唯一事实来源。数据库写入失败时内存仍然生效，Redis 故障时多实例实时一致性不保证，单实例登出语义保持。
 
-| 关注点 | 实现 | 运维含义 |
-|--------|------|----------|
-| 重试 | 3 次（含首次），退避 1s→2s→4s | 单条失败消息最多占用线程约 7 秒 |
-| 重试耗尽 | `reject(requeue=false)` | 进对应 `*.dlq`，不会无限循环 |
-| prefetch | 媒体 5 / 语音 2 / AI 3 | 语音是 CPU 密集（ffmpeg/pysilk），刻意压低并发 |
-| DLQ 消费者 | 不回抛异常 | 避免「死信再死信」导致消息彻底丢失 |
-| 广播 | 无 DLQ、无重试 | 「尽力而为」语义，推送失败不阻塞业务 |
+访问边界分三层：
 
-prefetch 是 `RabbitMQConfig` 里的常量，配置文件改不动；调并发需改代码后重新打包。
+- URL 公开范围由 `SecurityConfig` 的 `permitAll` 定义，包括登录、注册、登出、密码找回两个接口、`/api/system/health`、`/api/system/napcat/login-status`、`/api/system/component-status`、OneBot Webhook、`/ws/**`、`GET /api/avatar/**` 与头像上传目录。`/api/auth/password-reset/**` 不在 `JwtAuthenticationFilter.PUBLIC_PATHS` 中，浏览器带着已失效的旧 Cookie 调用找回接口时可能先被过滤器返回 401，清除该源站的旧 Cookie 后重试。
+- 登录后可用组件列表、二维码相关接口、TTS 接口、群聊查询与 RAG 检索。`/images/**` 与 `/uploads/**` 除头像外还需通过 `MediaAccessFilter` 的对象级授权：群媒体要求绑定 QQ 对该群可见，`/uploads/tts/<ownerId>/**` 只允许本人，其余服务端中间产物仅管理员可读。管理员跳过群可见性检查。
+- `/api/admin/**`、`/api/credits/admin/**`、组件启停写接口、旧启停端点、`auto-configure` 与 `/actuator/**` 要求 ADMIN。`/actuator/prometheus` 例外，允许本机回环地址或管理员读取。控制器还通过 `@PreAuthorize` 和 `SecurityHelper.requireAdmin()` 做方法级兜底。
 
-## WebSocket 实时推送
+认证失败、URL 权限不足和方法级拒绝的 JSON 形态并不完全一致。统一响应、具体状态码与权限速查见[API 接口文档](api-reference)。
 
-| 端点 | 方向 | 握手校验 | 注册位置 |
-|------|------|----------|----------|
-| `/ws` | NapCat → 后端（上行） | `NapCatHandshakeInterceptor` 校验 `napcat.webhook-token` | `SecurityConfig#registerWebSocketHandlers` |
-| `/ws/messages` | 后端 → 前端（下行） | `JwtHandshakeInterceptor` 校验 JWT Cookie / JTI 黑名单 / 用户存在 / `tokenVersion` 一致 | 同上 |
+前端下行 WebSocket 使用 `/ws/messages`，握手由 `JwtHandshakeInterceptor` 检查 Cookie 或 query 参数中的令牌、黑名单、用户状态和 `tokenVersion`，建连后仍要校验订阅群归属。NapCat 上行 `/ws` 使用 Webhook 令牌校验，不与浏览器登录态混用。
 
-前端连上后必须**按群订阅**（`{"action":"subscribe","groupId":"123456789"}`，退订用 `unsubscribe`），服务端强制做归属校验（`FrontendMessageWebSocketHandler#canSubscribe`）：当前用户绑定的 QQ（`user_qq_binding`，`active=true`）必须真的拥有该群（`groups.owner_qq`），否则回 `subscribe_denied`。
+## 组件编排
 
-| 下行 `type` | 触发时机 |
-|-------------|----------|
-| `new_message` | `MessageService.saveMessage()` 入库后 |
-| `message_update` | 媒体下载/转码完成、AI 摘要回填、消息被删除 |
-| `subscribed` / `subscribe_denied` | 订阅结果回执 |
+`ComponentOrchestrator` 用 `application.yml` 中的五个描述符管理本机外部进程。启停逻辑集中在 `com.qqai.component`，业务控制器不再各自执行命令行。
 
-广播走「调用方 → `qqai.broadcast` Fanout → `BroadcastConsumer` → `broadcastToGroup`」，因此入库与消费者**不会被 WebSocket 写阻塞**，也为多实例部署留了 fanout 语义。
+| id | 显示名 | 启动形态 | 端口与探活 | 说明 |
+| --- | --- | --- | --- | --- |
+| `napcat` | NapCat | `DETACHED_LAUNCHER` | `6099`、`6100`，TCP `6099` | 仅当前渠道为 NapCat 时启用。工作目录由 `NAPCAT_HOME` 覆盖，默认相对 `backend/` 指向仓库同级目录。 |
+| `snowluma` | SnowLuma | `DETACHED_LAUNCHER`，经 Explorer 启动 | `3000`、`3001`、`5099`，TCP `5099` | 工作目录由 `SNOWLUMA_HOME` 覆盖，自动启动可用 `SNOWLUMA_AUTO_START` 关闭。仅当前渠道为 SnowLuma 时进入登录后自动启动序列。 |
+| `astrbot` | AstrBot | `SUPERVISED` | `6185`，TCP `6185` | 工作目录由 `ASTRBOT_HOME` 覆盖。对话、摘要与日报都依赖它的模型网关。 |
+| `gpt-sovits` | GPT-SoVITS | `SUPERVISED` | `8000`，TCP `8000` | 解释器、安装目录与推理配置由 `GPT_SOVITS_*` 环境变量覆盖。用于 TTS，纯文本对话与群文本回复不依赖它。 |
+| `embedding` | Embedding（RAG） | `SUPERVISED` | `8099`，HTTP `GET /health` | 默认自动启动，`EMBEDDING_AUTO_START=false` 后仅手动启动。`/health` 的 `not_loaded` 表示进程就绪但模型尚未懒加载。 |
 
-## 鉴权体系
+统一管理接口是 `/api/system/components`。`GET` 需要登录，返回 `components`、`serverTime`；`POST /{id}/start`、`/stop`、`/restart` 仅管理员，并写审计。单个视图字段包括 `state`、`running`、`healthy`、`owned`、`pid`、`ports`、`webUi`、`autoStart`、`lastError`、`startedAt` 与 `actions.start/stop`。操作失败返回 `lastError`，随后用 `GET` 查状态，不根据 HTTP 成功猜进程已就绪。
 
-### 令牌与 Cookie
+状态含义：
 
-| 项 | 事实 |
-|----|------|
-| Cookie | `qqai_token`：`HttpOnly=true`、`SameSite=Lax`、`path=/`、`maxAge` 与令牌同长；`secure` 由 `app.cookie.secure` 控制（默认 false 供本地 HTTP 开发，**生产 HTTPS 必须设 `APP_COOKIE_SECURE=true`**）。登录响应体**不再回传 JWT 明文**（只走这个 Cookie，避免 XSS/插件直接读走令牌） |
-| JWT Claims | `sub`=username、`uid`、`tv`(tokenVersion)、`role`、`jti`、`iat`、`exp` |
-| 有效期 | 默认 24h（`jwt.expiration=86400000`）；「记住我」30 天（`jwt.remember-me-expiration`） |
-| 兼容 | 仍接受 `Authorization: Bearer <token>`（过滤器先读 Header，再读 Cookie） |
-| 登出 | `jti` 写入 Caffeine 内存黑名单 + 下发过期 Cookie；**不**停共享组件 |
+- `STARTING`、`STOPPING` 是启停调用中的瞬态。重复启动或停止会被幂等处理或返回 409，具体看当前状态与操作。
+- `RUNNING` 表示编排器跟踪该受管进程，且探活命令可达。启动成功后才会进入该状态；`owned=false` 可能是启动扫描时发现端口已可达而被外部启动进程占用的结果。
+- `DEGRADED` 表示原本在运行、随后健康检查连续失败至少 3 次。默认每 5 秒检查一次，首次延迟约 15 秒；恢复成功会回到 `RUNNING`。编排器不自动重启进程，连续失败只做状态标记。
+- `FAILED` 表示启动失败、启动超时、命令或工作目录无效、停止失败或停止超时，读取 `lastError` 区分原因。
+- `STOPPED` 表示停止、未启动或当前渠道禁用该组件。端口被陌生程序占用时显式 start 返回 409，不会认领。执行停止时若非本进程拥有且未带强制参数，也可能被拒绝。
 
-### 每次请求的校验链（`JwtAuthenticationFilter`）
+`actions.start` 与 `actions.stop` 由当前状态和探活共同计算，界面据此显示按钮。`autoStart` 来自描述符。登录接口与 `/api/auth/me` 会异步触发 `PluginEnsureService`，延迟后调用 `startAllIfNotRunning()`，按 `order` 检查 `enabled !== false && autoStart !== false` 的组件；NapCat 的 `enabled` 跟随当前渠道，SnowLuma 只在当前渠道为 SnowLuma 时参加自动启动，其余组件可在管理后台手动启动。组件进程就绪、TCP 或 HTTP 探活可达，都不等于 QQ 已登录、AstrBot 模型可调用或 Embedding 模型已加载。
 
-1. 签名与过期（`JwtUtil.validateToken`）；
-2. `jti` 是否在内存黑名单（`TokenBlacklistService`，重启即失效，由第 4 步兜底）；
-3. 用户存在且 `active=true`；
-4. 令牌 `tv` 与 `users.token_version` 一致——**改密码会 `tokenVersion+1`**，旧令牌立即永久失效。
+旧的 `/api/system/start-all`、`stop-all` 与针对单个旧组件的启停端点仍保留但已标记废弃。它们委托统一编排器，其中 `start-all`、`stop-all` 只顺序处理 `astrbot`、`napcat`、`gpt-sovits`，覆盖不了 SnowLuma 与 Embedding。新集成统一使用 `/api/system/components`。公开的 `/api/system/component-status` 也保留兼容，按五个 `legacyKey` 返回 `running` 与小写 `status`，供登录页状态灯和旧客户端使用。
 
-任一步失败即 `401 {"error":"登录已过期，请重新登录","code":401}`。
+## 摘要、RAG 与插件的作用范围
 
-### 权限矩阵（`SecurityConfig#filterChain`）
+AI 摘要、群日报和知识库检索是相互独立的业务链路。摘要结果写入消息的结构化字段，群日报存入 `group_digest` 并可由管理员推送到当前渠道群。知识库用本地 Embedding sidecar 生成向量，存储于 `message_embedding`，按群隔离检索；sidecar 不可用或无索引时自动走关键词召回，不阻断聊天。RAG 只是在明确开关或对应群聊、摘要路径里附带历史片段，不是通用云端知识库。
 
-| 路径 | 规则 |
-|------|------|
-| `/api/auth/login`、`/register`、`/logout`、`/api/system/health` | 公开 |
-| `/`、`/webhook`、`/api/napcat`、`/api/napcat/**` | 公开（令牌在控制器内校验） |
-| `/ws`、`/ws/**` | 公开（握手鉴权在拦截器） |
-| `GET /api/avatar/**`、`/uploads/avatars/**` | 公开（头像展示） |
-| `POST`/`DELETE` `/api/avatar/**` | `ROLE_ADMIN` |
-| `/images/**`、`/uploads/**` | 放行（`<img>/<video>` 带不了 JWT Header，靠同源 Cookie 建立认证上下文） |
-| `/api/admin/**`、`/api/credits/admin/**`、`/actuator/**` | `ROLE_ADMIN`（Actuator 的 health/metrics 含依赖详情，仅管理员可读） |
-| `/api/system/start-*`、`stop-*`、`restart-*`、`/api/system/napcat/auto-configure` | `ROLE_ADMIN` |
-| `/api/system/tts`、`/tts/**`、`/convert-voice` | 登录即可（积分在服务内扣减） |
-| `/api/system/napcat/qrcode`、`qrcode-path`、`qrcode-image` | 登录即可（匿名仍被拦；QQ 扫码登录是普通用户也要用的功能） |
-| `/api/system/napcat/login-status`、`/api/system/component-status` | 公开（登录页状态灯，只暴露布尔量） |
-| 其余 | `authenticated()` |
+Groovy 插件是另一套机制。`AiResponsePlugin` 只对 AstrBotController 返回给网页的 AI 文本做后处理，文本处理链固定运行在内置格式整理步骤上，不能启停组件、改变渠道或改写 QQ 自动回复。它的接口、加载顺序和编写示例见[插件架构](plugin-architecture)。
 
-方法级另有 `@EnableMethodSecurity` + `@PreAuthorize("hasRole('ADMIN')")`（如 `POST /api/messages/process`、`PersonaController` 写接口），服务层再由 `SecurityHelper.requireAdmin()` 兜底。
+## 设计取舍与已知边界
 
-### 公开接口白名单
+- 摘要按需触发，批量任务有全站每日额度、单批上限与幂等保护；模型失败不自动无限重试，日报技术失败重试三次后进入死信等待人工重生成。
+- RAG 选本地 sidecar 与库内余弦相似度，避免把群聊原文发往云端嵌入服务，也省去向外部向量库同步的成本。代价是向量召回受单群数据量、模型加载状态与关键词清洗质量影响，日志和模型状态要一起看。
+- Redis 只承担允许短暂不一致的共享状态。JWT 黑名单有数据库持久化与同步任务兜底，限流和官方序号在故障窗口回退单实例语义。需要强一致频控或多实例共享统计时，应把 Redis 作为必选基础依赖运维。
+- 组件控制负责幂等启停、就绪探测、失败原因和降级状态，不承诺自动重启崩溃进程。NapCat 重启可能断开 QQ 登录，换号与掉线需在渠道页面确认。
+- 各渠道能力以适配层是否接线为准。官方机器人受开放平台协议、群设置、主动消息配额与出口白名单约束，文档不把其他渠道已支持的能力类推给官方。
+- 运行时配置覆盖值写入 `backend/data/application-override.properties`，初始管理员密码文件、组件日志、上传媒体也在 `backend/` 下相对工作目录的位置。启动目录变化会让这些路径指向别处，部署时固定从 `backend/` 启动。
 
-`JwtAuthenticationFilter.PUBLIC_PATHS` 中的路径会**完全跳过过滤器**（连 Cookie 都不解析）：`/api/auth/{login,register,logout}`、`/api/system/health`、`/api/system/napcat/login-status`、`/api/system/component-status`、`/`、`/webhook`、`/api/napcat`、`/api/napcat/**`、`/ws`、`/ws/**`、`/uploads/avatars/**`。原因很实际：带着**过期** Cookie 打开登录页时若仍走过滤器会被判 401，导致「无法重新登录」。
-
-> 安全收口（2026-09-21）：`/api/system/napcat/qrcode-image` 已从这个白名单**移除**。此前它被 `permitAll`，任何人无需登录即可拉取 QQ 机器人登录二维码图片（扫码即等于接管机器人账号），并可通过 `qrcode-path` 读到服务器绝对路径。纯状态接口（`login-status`、`component-status`）按上面的登录页原因继续公开。
->
-> 权限回调（2026-09-24）：三个二维码入口由 `ROLE_ADMIN` **放宽为「已登录即可」**——收成 ADMIN-only 后普通用户拿不到二维码，直接表现为「普通用户登录不了 QQ」。当前边界 = **匿名拦截 + 登录可读**（`authenticated()`，且仍不在 `PUBLIC_PATHS`）。组件启停（`start-*`/`stop-*`）保持 `ROLE_ADMIN` 不变。
-
-## 模块分层
-
-| 后端包（`backend/src/main/java/com/qqai/`） | 职责 | 规模 |
-|-------------------------------------------|------|------|
-| `controller` | REST 入口、参数校验、权限注解、组装 `ApiResponse` | 21 个 |
-| `service` | 业务编排（消息、媒体、积分、订阅、组件进程、备份…） | 29 个 |
-| `consumer` | 4 个 `@RabbitListener`（各含 DLQ 方法） | 4 个 |
-| `repository` / `entity` | Spring Data JPA 仓储与实体 | 16 / 16 |
-| `config` / `security` / `websocket` | 安全、MQ、CORS、握手、异常处理 · `JwtUtil`/`JwtAuthenticationFilter`/黑名单 · 上行下行处理器 | — |
-| `common` / `util` / `dto` / `exception` / `plugin` | `SecurityHelper`、`RateLimiterService`、`ProcessManager`、CQ 码与富消息渲染 · 传输对象 · `BizException`+错误码 · Groovy 插件引擎 | — |
-
-约定：**controller 不直接碰 repository**，跨表事务放 service；consumer 只做「取任务 → 调 service → 回填 + 广播」。
-
-| 前端目录（`frontend/src/`） | 职责 |
-|---------------------------|------|
-| `views/` + `views/admin/` | 页面视图（管理后台 = 1 个壳 + 13 个懒加载子组件） |
-| `components/`、`composables/` | 通用组件（含内联 SVG 图标 `Icon.vue`）与组合式逻辑（`useMessageWebSocket`、`useTheme`…） |
-| `services/api.js`、`router/` | 请求封装（同源 Cookie）与路由 |
-| `docs/` | 站内文档：`tree.js` 定结构，Markdown 由 `import.meta.glob` 构建期内联，零请求 |
-
-## 关键设计取舍
-
-### 为什么媒体/AI/广播都走 MQ 而不是同步做
-
-- **webhook 必须快**：NapCat 上报是同步 HTTP，若在请求里下载视频或调 LLM，NapCat 侧超时会重推，造成重复消息与雪崩。
-- **失败要能隔离重试**：QQ 文件服务、AstrBot 抖动是常态，重试 3 次 + 死信兜底远比「一次失败就丢」可靠。
-- **资源要能限流、广播要解耦**：语音转码是 CPU 密集，prefetch=2 卡住并发；媒体下载是 I/O 密集，给到 5；广播进 Fanout 队列后，调用方不再被随时可能断开的 WebSocket 写阻塞。
-
-### 为什么消费者方法不加 `@Transactional`
-
-`downloadMediaToLocal` / `summarizeMessage` 内含 HTTP 下载或远程调用（可能数十秒）。放进事务会**长时间持有数据库连接**，并发一高就耗尽连接池。现在只依赖 `findById/save` 各自的内置事务，写完即释放。
-
-### 为什么 AI 摘要改成「按需生成」
-
-原实现是「消息入库 → `ai.analysis.queue` → 每条调一次 LLM」，群活跃时队列长期积压（实测单队列 149+ 条待分析），持续烧额度却产出低价值摘要。2026-09-16 起 `MessageService.saveMessage()` 中该投递被移除，摘要只在这两种情况产生：管理员批量 `POST /api/messages/process`（内部 `processAllUnprocessedMessages()`），或单条手动触发分析。**「新消息没有摘要」是预期行为，不是故障**；队列与消费者保留不变，手动作业照常消费。
-
-### 幂等与一致性
-
-| 场景 | 机制 |
-|------|------|
-| 重复上报同一条 QQ 消息 | `(messageId, groupId)` 预查 + 数据库唯一约束 |
-| 媒体任务重复消费 / AI 任务重复消费 | 消费者先看 `mediaPending` / `processed`，已处理直接 return |
-| 重复签到 | `sign_in_record` UNIQUE(userId, sign_in_date) |
-| 月卡每日加成重复发放 | `relatedId = MONTHLY_CARD_DAILY-{yyyy-MM-dd}` + `monthly_bonus_record` 唯一约束 |
-| 重复退款 | 退款流水 `relatedId = REFUND-{orderNo}[-R{ratio}]` 查重 |
-| 改密码后旧令牌 | `tokenVersion+1`（持久化，重启不失效） |
-
-### 静态媒体的鉴权取舍
-
-`/images/**`、`/uploads/**` 在 `SecurityConfig` 中放行：`<img>` / `<video>` 无法携带 JWT Header，只能靠浏览器同源自动带 Cookie。为此过滤器特意把这些路径排除在白名单之外——带 Cookie 时仍会建立认证上下文，为将来收紧成「登录后可见」留好入口。头像目录 `/uploads/avatars/**` 则完全公开（群里展示他人头像无法逐一鉴权）。
+相关文档：[API 接口文档](api-reference)、[消息队列指南](rabbitmq-guide)、[部署与运维](deployment)、[排障手册索引](troubleshooting-playbook)。

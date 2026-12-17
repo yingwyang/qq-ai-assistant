@@ -502,7 +502,7 @@ export default {
 .meta-updated { color: #9ca3af; }
 
 /* markdown 排版 */
-.doc-content { font-size: 15px; line-height: 1.85; color: #374151; }
+.doc-content { font-size: 15px; line-height: 1.85; color: #374151; overflow-wrap: anywhere; }
 .doc-content :deep(h2) {
   margin: 34px 0 14px; padding-bottom: 8px; font-size: 21px; font-weight: 700; color: #111827;
   border-bottom: 1px solid #eef2f7; scroll-margin-top: 90px;
@@ -521,6 +521,7 @@ export default {
 .doc-content :deep(code) {
   padding: 2px 6px; border-radius: 6px; background: #f1f5f9;
   font-family: "JetBrains Mono", Consolas, Monaco, monospace; font-size: 13px; color: #be185d;
+  overflow-wrap: anywhere;
 }
 .doc-content :deep(pre) {
   margin: 0 0 18px; padding: 16px 18px; overflow-x: auto;
@@ -534,12 +535,18 @@ export default {
 }
 .doc-content :deep(blockquote p:last-child) { margin-bottom: 0; }
 .doc-content :deep(table) {
-  width: 100%; margin: 0 0 18px; border-collapse: collapse; font-size: 13.5px;
-  border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden;
+  display: block; width: 100%; max-width: 100%; margin: 0 0 18px; overflow-x: auto;
+  border-collapse: collapse; font-size: 13.5px;
+  border: 1px solid #e5e7eb; border-radius: 10px;
 }
 .doc-content :deep(thead) { background: #f8fafc; }
 .doc-content :deep(th),
-.doc-content :deep(td) { padding: 9px 12px; border-bottom: 1px solid #eef2f7; text-align: left; vertical-align: top; }
+.doc-content :deep(td) {
+  padding: 9px 12px; border-bottom: 1px solid #eef2f7; text-align: left; vertical-align: top;
+  overflow-wrap: normal; word-break: normal;
+}
+.doc-content :deep(th code),
+.doc-content :deep(td code) { overflow-wrap: normal; }
 .doc-content :deep(th) { font-weight: 700; color: #111827; }
 .doc-content :deep(tr:last-child td) { border-bottom: none; }
 .doc-content :deep(img) { max-width: 100%; border-radius: 12px; margin: 6px 0 16px; }

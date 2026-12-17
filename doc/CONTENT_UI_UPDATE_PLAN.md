@@ -2,7 +2,7 @@
 
 > 评估日期：2026-12-17  
 > 评估基线：`1b77055`（模型选择器 UI 优化）；后端 `691` 项测试基线不变  
-> 状态：**C0–C2 已实施并验收（2026-12-17）；C3–C4 待执行**。实施记录见文末「七、C0–C2 实施记录」；下方评估范围、原则与 C3–C4 安排继续有效。
+> 状态：**C0–C4 已实施并验收（2026-12-17）**。C3–C4 在同日后续轮次完成，记录见文末「七、C0–C2 实施记录」与「八、C3–C4 实施记录」；下方评估范围、原则与问题清单保留为当轮依据。
 
 ## 一、结论
 
@@ -132,4 +132,17 @@
   - 后端 `mvn -B -ntp test`：**691 项，0 失败，0 错误，1 项跳过**（可选真实 Redis 用例），耗时 13:29；定向 `ImChannelServiceTest` 11 项通过；`mvn -B -ntp package -DskipTests` 生成并运行了包含最新描述的后端 jar。
   - Edge + Playwright 只读验收：登录/注册（含 6 位弱密码前端拦截）、后台组件控制/邀请码/IM 官方区块、个人中心改密/官方机器人/积分/订阅升级与支付弹窗共 **86 项断言**；暖砂浅色、暖砂深色、390px 移动端无横向溢出、无 pageerror/console error。登录弹窗隔离夹具普通用户+管理员共 **28 项断言**。所有非 GET 请求均被测试夹具拦截，没有实际注册账号、修改密码、提交订单或改渠道配置。
   - `git diff --check` 无空白错误。
-- **未完成范围（不包含在本轮）**：C3 的 26 篇站内文档逐页复核与文档守卫、C4 的根文档归档与最终全量文档验收；待下一轮继续执行。
+- **当轮未完成范围**：C3 的 26 篇站内文档逐页复核与文档守卫、C4 的根文档归档与最终全量文档验收。该两项在同日后续轮次完成，见第八节；第七节保留 C0–C2 当轮记录。
+
+## 八、C3–C4 实施记录（2026-12-17）
+
+- **C3 文档正文**：26 篇站内文档全部逐篇复核并写入 `updated: 2026-12-17`，没有只改日期凑数。计划列出的 14 篇重点重写：`getting-started/welcome`、`quick-start`、`system-config`；`guide/admin`、`account`、`ai-chat`、`messages`；`faq/components`、`messages-not-arriving`、`login-account`；`development/api-reference`、`architecture`、`deployment`、`troubleshooting-playbook`。为核实计费、订单与术语，同时大幅订正 `guide/ai-summary`、`credits`、`subscription` 与其余 FAQ；群类型、摘要设计、插件、队列与 RAG 设计稿按现行实现逐页修正。`tree.js` 中 17 页、三渠道、组件与 RAG 描述同步更新。
+- **关键事实统一**：密码为 8–64 位且同时含大小写字母和数字；邀请码与注册总开关分开；邮箱验证码找回与管理员重置；初始管理员密码只写 `backend/data/initial-admin-password.txt` 且不写日志；三渠道与五组件、自动启动条件、DEGRADED/FAILED 语义；官方群 5MB、60 分钟被动窗口、本地默认频控与未接入能力；人工确认收款、月卡 `durationDays`、签到加成；后台 17 页与新配置工作台；Redis 共享黑名单及回退；管理接口实际前缀、逻辑归档与冷归档端点。**计费与失败分支以代码为准**：单条按需摘要、后台批量补摘要与群日报当前不扣用户积分；网页 AI 对话与选中消息分析取得结果后扣费且没有自动退款调用；网页 TTS 与官方群 TTS 先扣，明确异常分支尝试退回；超时或结果不明由管理员核对流水。管理员按比例退款实际扣回相应积分，余额不足时退款失败并整体回滚。
+- **文档防漂移守卫**：新增 `frontend/scripts/check-docs-drift.mjs` 并接入 `npm run guard`，检查 26 篇与 `tree.js` 一一对应、frontmatter 必填字段与日期、正文不重复一级标题、站内 Markdown 链接目标真实 slug，以及旧密码、旧页面数、旧找回文案、旧管理员密码打印说法、旧三件套与 `component-status` 三键描述。忽略围栏代码块；确需保留旧口径的历史内容可用成对 `<!-- docs-guard: historical-start -->` 与 `<!-- docs-guard: historical-end -->` 标记排除。页面文案守卫 `check-copy-drift.mjs` 增加第 7 条，拦截用户界面旧「人设 / 智能体」。
+- **复核时补齐的界面一致性**：剩余可见「人设匹配」统一为「人格匹配」，涉及 `AstrBotChat.vue`、`GroupTypeSelector.vue`、`useChatSelection.js`、`useAdminCreditsRule.js` 与专业分析标签兜底文案；AI 摘要指南同步说明。后台备份页与导览把默认目录改为代码实际的 `data/backups/`。`DocView.vue` 修复长表格、长行内代码在 390px 的横向溢出：正文与行内代码允许断行，表格保持单元格正常换行并改为内部横向滚动，桌面常规宽度表格仍铺满正文。
+- **C4 根文档**：`doc/README.md` 标题与开头改为带 2026-12-17 日期的历史归档入口，旧正文保留用于追溯，不再自称当前技术事实；`doc/user-manual.md` 重写对齐三渠道、五组件、邀请注册、密码规则、邮箱找回、人工支付、积分与失败退费、官方机器人边界；根 `README.md` 更新当前状态、文档索引与本计划状态，确认站内仍为 26 篇。
+- **最终验收实际结果**：
+  - `npm run guard` 通过：源码文案 7 条规则，文档 26 篇 / 85 个站内链接 / frontmatter 与旧口径检查全部通过；`git diff --check` 通过。
+  - `npm run build` 通过（864 modules），`npm run budget` 通过：入口 **55.71KB / 60KB**，余量 4.29KB。
+  - Edge + Playwright 对站内 `/docs` 只读回归：索引 26 张卡片与统计一致、搜索「邀请码」命中 8 条、26 篇逐篇打开且正文与标题正常、85 个链接在浏览器解析后都指向有效 slug；默认 `data-skin=claude` 暖砂，切换深色实际得到 `theme-dark`；390×844 视口检查 26 篇无页面或正文横向溢出；无 pageerror / console error。非 GET 请求未执行。
+  - 本轮只改文档、守卫、前端样式/文案，没有改 Java 后端；691 项后端基线沿用上一轮，不声明本轮重新运行后端全量测试。官方机器人真实群联调边界仍与已知短板清单一致，不因文档更新改为已实测。

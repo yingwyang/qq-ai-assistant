@@ -111,11 +111,11 @@ const GT_MAP = {
   WORK:   { label: '工作群', iconName: 'briefcase', color: '#f59e0b', desc: '项目讨论、任务分配、职场沟通协作',
             rec: ['summary', 'integration-guide', 'social-graph'], recLabel: '速览 / 融入指南 / 社交图谱' },
   HOBBY:  { label: '兴趣群', iconName: 'palette', color: '#ec4899', desc: '动漫、运动、音乐、手工等兴趣爱好',
-            rec: ['meme-dictionary', 'persona-match', 'summary'], recLabel: '梗词典 / 人设匹配 / 速览' },
+            rec: ['meme-dictionary', 'persona-match', 'summary'], recLabel: '梗词典 / 人格匹配 / 速览' },
   LIFE:   { label: '生活群', iconName: 'coffee', color: '#14b8a6', desc: '家庭、邻里、日常琐事、生活经验分享',
             rec: ['integration-guide', 'topic-trend', 'summary'], recLabel: '融入指南 / 话题趋势 / 速览' },
   SOCIAL: { label: '社交群', iconName: 'chat', color: '#3b82f6', desc: '闲聊交友、聚会活动、拓展人脉',
-            rec: ['social-graph', 'persona-match', 'integration-guide'], recLabel: '社交图谱 / 人设匹配 / 融入指南' },
+            rec: ['social-graph', 'persona-match', 'integration-guide'], recLabel: '社交图谱 / 人格匹配 / 融入指南' },
   OTHER:  { label: '其他群', iconName: 'tag', color: '#6b7280', desc: '暂时无法归类或混合主题的群',
             rec: ['summary', 'integration-guide'], recLabel: '速览 / 融入指南' }
 };

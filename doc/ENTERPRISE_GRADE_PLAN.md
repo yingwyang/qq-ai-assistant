@@ -11,8 +11,9 @@
 > - 后续事项：系统页面与站内文档存在旧规则/旧组件/旧页面数漂移，评估与分阶段计划见 [CONTENT_UI_UPDATE_PLAN.md](CONTENT_UI_UPDATE_PLAN.md)；在本次 12-16 快照时该计划尚未实施，不改变本快照测试与交付状态。
 
 > **内容更新快照（2026-12-17）**
-> - [CONTENT_UI_UPDATE_PLAN.md](CONTENT_UI_UPDATE_PLAN.md) 的 **C0–C2 已实施并验收**：统一密码规则与邀请码提示、清除失效找回弹窗、登录页/登录弹窗组件状态收口、渠道卡片与官方能力限制说明、邀请码门禁说明、组件自动启动徽标、积分/订阅/支付术语；新增页面文案防漂移守卫。C3–C4 的站内文档全量复核与根文档收敛待下一轮执行，不宣称已完成。
-> - 上方「2026-12-16」段落保留为上一轮交付快照；本轮实际验证与入口预算以 [CONTENT_UI_UPDATE_PLAN.md](CONTENT_UI_UPDATE_PLAN.md) 实施记录为准。
+> - [CONTENT_UI_UPDATE_PLAN.md](CONTENT_UI_UPDATE_PLAN.md) 的 **C0–C4 均已实施并验收**。C0–C2 统一密码规则、邀请码与找回提示、组件状态、渠道能力限制、自动启动徽标与积分/订阅/支付术语；C3–C4 逐篇复核并更新 26 篇站内文档、落盘文档防漂移与 85 个站内链接守卫、归档 `doc/README.md`、对齐 `doc/user-manual.md` 与根 README 索引，并补齐剩余可见人格/旧备份路径及文档窄屏样式。复核以现行代码纠正计费口径，不把官方机器人写成已真机验收。
+> - 本轮前端 `guard`、`build`、`budget` 通过（入口 55.71KB / 60KB）；Edge Playwright 26 篇 `/docs` 全部打开、搜索/深链/暖砂深色与 390px 布局通过；本轮未改 Java，691 项后端测试基线保持不变，未声明重新执行。详细记录见 [CONTENT_UI_UPDATE_PLAN.md](CONTENT_UI_UPDATE_PLAN.md) 第七、八节。
+> - 上方「2026-12-16」段落继续保留为上一轮交付快照。
 
 ## 一、支付链路约定（唯一功能改动）
 

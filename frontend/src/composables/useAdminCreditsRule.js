@@ -16,7 +16,7 @@ export const ANALYZE_TYPE_META = [
   { key: 'topic-trend', label: '话题趋势' },
   { key: 'integration-guide', label: '融入指南' },
   { key: 'meme-dictionary', label: '梗词典' },
-  { key: 'persona-match', label: '人设匹配' },
+  { key: 'persona-match', label: '人格匹配' },
 ];
 
 /** 表单默认值：与后端 CreditRuleService.buildDefaultRule() 对齐，仅作首屏占位 */

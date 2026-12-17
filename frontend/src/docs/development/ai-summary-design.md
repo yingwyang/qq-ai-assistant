@@ -1,264 +1,107 @@
 ---
 title: AI 摘要实装方案
-description: 摘要功能的现状缺口、数据模型、接口与落地计划（设计稿）
-updated: 2026-09-16
+description: 现行按需摘要、批量补摘要、群日报、运行时配置、失败语义与限制
+updated: 2026-12-17
 ---
 
-> **状态：阶段 0、1、2、3 及其收尾项均已实装（2026-09-16 ~ 09-17）。**
->
-> - 阶段 0（结构化存储与卡片展示）：`messages` 新增 `ai_tags/ai_sentiment/ai_summary_short/ai_summarized_at/ai_model`，
->   由 `AiSummaryParser` 解析模型 JSON 后回填；前端渲染「标签 + 情感 + 一句话摘要」卡片，老数据在前端兼容解析。
-> - 阶段 1（单条按需摘要）：`POST /api/messages/{id}/summarize?force=false`，聊天页消息悬停出现「AI 摘要 / 重新摘要」按钮。
-> - 阶段 2（批量补摘要）：`POST /api/messages/process`（参数化 + 额度 + 409 并发保护）、
->   `GET /api/messages/process/status`、`POST /api/messages/process/stop`，后台「数据维护 → AI 摘要」面板。
-> - 阶段 3（群日报）：`group_digest` 表 + `POST /api/groups/{id}/digest?date=&force=`、
->   `GET /api/groups/{id}/digest/latest`、`GET /api/groups/{id}/digests`，聊天页顶部「今日速览」卡片。
-> - 配置项见 `application.yml` 的 `ai.summary.*`（enabled / daily-limit / min-length / max-input-chars /
->   group-whitelist / digest-cron / digest-groups），**并已有后台可视化设置页**
->   （管理后台 → 数据维护 → 「摘要设置」）：保存后运行时立刻生效（开关/额度/白名单/cron 都实测过），
->   重启后仍保留（写入 `data/application-override.properties`，优先于 yml 与环境变量）。
-> - 群日报收尾已完成：独立 `group.digest.queue`（+ DLQ，prefetch=1；异步入口 `POST /api/groups/{id}/digest/async`）、
->   定时生成（`digest-cron` 用 `SchedulingConfigurer` 动态注册，cron 为空或非法都不影响启动、保存后即时重注册）、
->   群白名单（生成与读取都受约束）、聊天页「历史速览」日期切换 + 「全部历史」分页列表（每页 30、最多 200）
->   + 「导出 Markdown」（纯前端 Blob 下载，不新增后端接口）。
-> - 仍未做（按优先级）：摘要标签点击跳转搜索（设计稿 §前端交互 1 提到，未实现）。
-> - **日报推送到 QQ 群：仅手动触发**（速览卡片上的「推送到群」按钮 → 展示推送原文二次确认 → `POST /api/groups/{id}/digest/push`，仅管理员）。
->   ⚠️ 明确约束：**不要接定时任务自动推送**，`digest-cron` 只负责「生成日报」，推送必须由人点击确认。
-> - **摘要标签可点击搜索**：点击速览卡片或消息摘要里的标签 → 右侧搜索面板按 `ai_tags` 检索（可叠加关键词），
->   点击结果会滚动并高亮该消息（不在当前加载范围时给出提示）；对应接口 `GET /api/messages/search?groupId=&tag=&keyword=&limit=`。
-> 讨论背景：2026-09-16 移除了「消息入库即自动摘要」链路（每条消息一次 LLM 调用、队列长期积压），
-> 摘要改为按需触发；但按需侧目前只有一个人工 curl 的批量接口，因此需要把这条链路真正"做实"。
+## 实装范围
 
-## 现状盘点
+AI 摘要已实装为三条链路：单条按需摘要、管理员批量摘要、群日报生成与推送。早期设计稿中的分阶段计划和待补缺口已经落地，不再作为当前说明。消息入库不再自动投递摘要任务，避免活跃群持续把每条消息送给模型。现在只有以下动作会生成摘要：
 
-### 已经具备（复用，不要重写）
+- 登录用户在消息界面点击摘要，调用 `POST /api/messages/{id}/summarize`。
+- 管理员在后台数据维护中发起批量任务，调用 `POST /api/messages/process`。
+- 用户生成某群某日日报，定时任务按配置投递日报任务，或管理员/群成员通过同步、异步接口触发生成。
+- 管理员手动把已生成日报推送到群，这只发送不调用模型。
 
-| 环节 | 位置 | 说明 |
-|------|------|------|
-| 队列与消费者 | `RabbitMQConfig` → `AiAnalysisConsumer` | `qqai.ai` → `ai.analysis.queue`，prefetch=3，重试 3 次指数退避后进 `ai.analysis.dlq` |
-| LLM 调用 | `AstrBotService.chat()` / `summarizeMessageStructured()` | 已修好 SSE 解析、`username` 必填、错误响应过滤、空响应日志（带状态码 + body 片段） |
-| 提示词 | `prompts.yml` 的 `summary.structured` | 支持按群类型（GAME/STUDY/WORK/HOBBY/LIFE/SOCIAL/OTHER）注入不同模板 |
-| 存储 | `messages.ai_summary`、`messages.processed` | 单列存模型原始输出 |
-| 实时推送 | `MessageBroadcastService` → WebSocket `message_update` | 摘要完成前端可实时刷新 |
-| 展示位 | `ChatInterface.vue` 气泡下方「AI 总结」区块 | 已有样式容器 |
-| 批量入口 | `POST /api/messages/process` → `processAllUnprocessedMessages()` | 仅此一个入口，无参数 |
+结构化结果与日报分别落在消息字段和 `group_digest` 表。模型统一走 AstrBot，不直接由浏览器调用模型服务。摘要默认开启，但运行配置可以整体关闭；关闭后单条、批量、日报生成与读取日报都拒绝，已有数据不会删除。
 
-### 缺口（按影响排序）
+## 消息摘要数据与解析
 
-| # | 问题 | 证据 |
-|---|------|------|
-| 1 | **前端直接展示模型原始 JSON** | 后端把整段输出（可能含 ```` ```json ```` 围栏）写入 `ai_summary`，`ChatInterface.vue` 用 `{{ message.aiSummary }}` 原样渲染 |
-| 2 | **批量接口无参数、无 UI、无止损** | `MessageService.processAllUnprocessedMessages()` 遍历全部 `processed=false`（当前 2200+ 条）一次性投递；前端无按钮，只能人工调接口 |
-| 3 | **没有单条按需入口** | 用户看到某条消息想分析时没有按钮。注意：用户侧「选中消息分析」走的是 `AstrBotController` 的六维分析，**不写 `ai_summary`**，与摘要不是同一套能力 |
-| 4 | **没有结构化字段** | 只有 `ai_summary` 一列，无法按标签/情感筛选、统计、聚合 |
-| 5 | **零闸门** | 无每日额度、无群白名单、无长度过滤，一次误触即烧掉数小时额度 |
+`messages` 表除原始 `ai_summary` 外，还有结构化展示字段：
 
-## 目标与非目标
+| 字段 | 含义与写入 |
+| --- | --- |
+| `ai_summary` | 模型原始输出文本，成功回填时保存。 |
+| `ai_tags` | 从 JSON `tags` 数组按非空值去空后用逗号连接，最长 255 字符。 |
+| `ai_sentiment` | 从 JSON `sentiment` 取文本并去空白，最长 16 字符。 |
+| `ai_summary_short` | 从 JSON `summary` 取短摘要，或纯文本回退内容，最长 500 字符。 |
+| `ai_summarized_at` | 写入结构化结果时为空的记录补当前时间；已有时间不覆盖。 |
+| `processed` | 摘要成功或确认空内容处理后置为 `true`，与是否已写结构化字段一起影响批量候选筛选。 |
 
-**目标**
+`ai_model` 列存在于消息实体，但当前 `AiSummaryParser.applyStructured` 不写该字段，应以 AstrBot 调用日志确认本次模型，不能把该列当可靠模型审计。标签与情绪是模型输出的短文本，前端标签搜索依赖这些字段；标签没有固定词表，JSON 中也允许缺少部分键。
 
-- G1 单条按需摘要：用户想看哪条点哪条，一次调用一条。
-- G2 结构化：标签 / 情感 / 一句话摘要分列存储，前端渲染成卡片而不是 JSON。
-- G3 批量可控：可按群、按时间、按条数上限投递，有预估、有进度、可一键停止。
-- G4 群日报：每群每天一次调用产出「今日速览」，覆盖几百条消息而只花一次调用。
-- G5 闸门与可观测：额度、白名单、限流、审计日志、队列深度与进度可见。
+解析器先剥掉 Markdown 代码围栏，再用括号配平与字符串转义识别文本中最后一个完整顶层 JSON 对象，以抵抗模型在答案前后夹带工具调用 JSON。若解析到对象，按字段写入；缺少 `tags`、`sentiment` 或 `summary` 时对应字段保持原状或回退原文本。若找不到对象、不是合法 JSON，或内容根本不是 JSON，解析失败不抛异常：整段清理后的文本作为 `ai_summary_short`，消息仍算成功并置 `processed=true`。因此“摘要成功但标签、情绪为空或格式像普通段落”多数是模型未遵循结构化输出，不是 RabbitMQ 故障。原始输出仍保存在 `ai_summary`。
 
-**非目标**
+`AiSummaryParser.toView` 把结构化字段组装成前端视图，`tags` 为数组、另有 `summary`、`sentiment`；对只有原始文本的旧消息会尝试从旧输出补解析。`hasSummary` 判断原始摘要、短摘要、标签任一非空，用于避免重复生成。旧数据没有结构化列时，可能显示为从原文解析或需要重新生成。
 
-- 不恢复"每条消息自动摘要"（成本不可控，已明确移除）。
-- 不改动 AI 对话 / 六维分析链路（那两条链路独立计费、独立入口）。
-- 不做多语言摘要、不做向量检索。
+## 触发路径与人、模型选择
 
-## 数据模型
+### 单条按需
 
-### 1. `messages` 新增列（JPA `ddl-auto=update` 自动加列，无需手工迁移）
+`POST /api/messages/{id}/summarize?force=false` 需要登录并拥有消息所在群访问权，管理员豁免群可见性。没有可用摘要时调用模型；已有摘要且 `force=false` 直接返回缓存，不计本次限流。强制重算 `force=true` 会重新调用模型并覆盖同一消息的展示字段。真实调用前每用户每分钟最多 10 次，超限返回 429。消息不存在返回 404，总开关关闭 403，渲染后没有可摘要文本返回 400，模型不可用或返回空返回 503。
 
-| 列名 | 类型 | 说明 |
-|------|------|------|
-| `ai_tags` | VARCHAR(255) | 逗号分隔标签，如 `游戏,组队,攻略` |
-| `ai_sentiment` | VARCHAR(16) | `positive` / `neutral` / `negative` |
-| `ai_summary_short` | VARCHAR(500) | 一句话摘要（前端展示用） |
-| `ai_summarized_at` | DATETIME | 摘要生成时间（用于"何时摘要的"与重算判断） |
-| `ai_model` | VARCHAR(64) | 生成摘要的模型标识（便于换模型后回溯） |
+摘要渲染由 `renderMessageForSummary` 生成消息文本；带图片的消息会把本地图片作为消息段一起送给 AstrBot 的视觉配置，避免模型只看到图片路径。辅助分析“提取、总结、待办”等使用 `summarizeMessageStructured`，传入群类型上下文。成功后写字段、置处理标记并广播消息更新，网页自动刷新。单条接口不先检查全站每日额度，但成功写入会更新 `ai_summarized_at`，会计入当天全站生成数，因此大量手动单条摘要可以让 `doneToday` 超过 `dailyLimit`。已有摘要的 `force=true` 一般保留旧的 `ai_summarized_at`，不按本次重算重复计当天次数。
 
-`ai_summary` **保留**：存模型原始输出，用于回溯与重算；前端不再直接展示它。
+### 批量补摘要
 
-### 2. 新表 `group_digest`（群日报）
+`POST /api/messages/process` 仅 ADMIN，`GET /api/messages/process/status`、`POST /api/messages/process/stop` 同样仅 ADMIN。投递前 `processLock` 保证同一时刻只有一个批量请求进入，另有任务进行中或队列有积压时返回 409。`groupId` 与 `start` 至少提供一个，防止无条件扫描全库。
 
-| 列名 | 类型 | 约束 | 说明 |
-|------|------|------|------|
-| `id` | BIGINT | PK | |
-| `group_id` | VARCHAR(32) | NOT NULL | 群号 |
-| `digest_date` | DATE | NOT NULL | 归属日期 |
-| `content` | TEXT | | 日报正文（结构化 JSON 或纯文本） |
-| `message_count` | INT | | 参与生成的消息条数 |
-| `token_used` | INT | | 估算消耗，便于成本统计 |
-| `model` | VARCHAR(64) | | 使用的模型 |
-| `created_at` | DATETIME | | 生成时间 |
+请求字段与筛选语义：
 
-唯一约束 `UNIQUE(group_id, digest_date)` —— 同群同天只生成一次，重复调用直接返回已有结果（幂等）。
+- `groupId` 指定群；`start`、`end` 进一步按 `send_time` 过滤，日期格式可省时间。`end` 为纯日期时取当日结束。指定群必须通过群白名单检查，未指定群时逐条按白名单过滤。
+- `limit` 是本次最多选中的消息数，默认 100，管理员上限 2000。该接口仅管理员可用，选择数量还会被 `dailyLimit - doneToday` 剩余额度截断，额度为 0 时返回 429。
+- `minLength` 为正整数时覆盖运行时最短长度，否则用配置值；按 `content.trim().length()` 比较。`onlyText` 默认 `true`，只选消息类型为 `TEXT` 且正文不以 `[` 开头的消息，过滤媒体占位符与方括号包裹内容；显式传 `false` 可让其他类型进入候选，但仍受最短长度与 `processed=false` 限制。
+- 候选集只由来处理过的未删除消息，不批内去重历史已处理记录。每条投递 `AiAnalysisPayload(messageId, content, requestedBy)`，`requestedBy` 是发起管理员用户 id，供消费者选人格。
 
-### 3. 老数据回填
+返回 `status:"ok"`、`queued`、`skipped`、`estimatedTokens`、`estimatedMinutes`、`remainingQuota`。估算按每条 1500 token、8 秒粗算，只用于进度预期，不是计费或模型实际用量。操作记录审计动作 `AI_SUMMARY_BATCH`。`GET /process/status` 返回 `queueDepth`、`processing`、`batchSize`、`batchDone`、`doneToday`、`totalPending`、`running`、`config`。进度不能只看队列深度，因为消费者预取后消息会离开就绪计数；实现用今日完成数与投递时基数之差判断本批是否还在处理中。
 
-一次性管理动作（后台按钮或启动时执行一次）：
+`POST /process/stop` 清空 `ai.analysis.queue` 中尚未被消费的任务，返回 `status:"stopped"` 与 `purged`，保留 DLQ，并记录 `AI_SUMMARY_BATCH_STOP` 审计。它不能回收已被消费者预取、正在调用模型或正在重试的少量任务，也不能撤销已写摘要。停止后这些在途任务仍可能完成，停止页面后应观察已处理数与消息变化确认。队列技术细节见[消息队列指南](rabbitmq-guide)。
 
-1. 读取 `ai_summary` 非空但 `ai_summary_short` 为空的行；
-2. 去掉 ```` ```json ```` 围栏后 `JSON.parse`，取 `tags` / `summary` / `sentiment` 回填三列；
-3. 解析失败的行：把原文截断 500 字写入 `ai_summary_short`，`ai_tags` 置空，不重算（避免二次消耗额度）。
+### 消费者执行与失败
 
-## 接口设计
+`AiAnalysisConsumer` 用 AI 容器 prefetch 3，不加长数据库事务包住模型 HTTP 调用。消费时按 `messageId` 查最新记录，不存在或 `processed=true` 直接确认；渲染内容为空时把摘要清空并置 `processed=true` 后确认。否则按消息所属群解析 `groupType`，渲染文本与图片，按触发者 `requestedBy` 解析人格配置，带图时选视觉配置，再调用结构化摘要。成功后回写原始摘要、结构化字段、`processed=true`，保存并广播更新。
 
-均沿用统一响应结构 `{code, message, data, status}` 与现有错误码语义。
+技术失败包括 AstrBot 不可用、超时、下游异常或返回空白，消费者抛运行时异常，RabbitMQ 总尝试 3 次后进 `ai.analysis.dlq`。DLQ 监听只写错误日志，不改消息，因此这类消息 `processed` 保持 `false`、摘要字段为空，修好模型后可重新被符合范围的批量任务选中。模型返回非 JSON 不属于技术失败，会按上文纯文本回退并标记已处理，不会自动重试。限流、额度与可选范围在投递时决定，已入队任务不受后续每日额度重新拦截；白名单与总开关在单条/日报接口检查，批量候选按投递时白名单过滤。
 
-### 1. 单条按需摘要
+## 群日报
 
-```
-POST /api/messages/{id}/summarize?force=false
-```
+群日报按 `(group_id, digest_date)` 唯一。`GroupDigestService.generateDailyDigest` 先检查总开关与白名单，再查当天是否已有记录：已有且 `force=false` 直接返回旧日报，不调用模型；已有且 `force=true` 重用同一行覆盖。输入与模型调用如下：
 
-| 项 | 说明 |
-|---|---|
-| 权限 | 登录用户；且该消息所属群对当前用户可见（复用群权限校验），管理员不受限 |
-| 限流 | 每用户 10 次/分钟（复用现有 `RateLimiterService`），超限 429 |
-| 幂等 | 已有 `ai_summary` 且 `force=false` → 直接返回 `cached: true`，不再调用 LLM |
-| 返回 | `{ status, cached, cost, summary: { tags: [], summary, sentiment } }` |
-| 错误 | 404 消息不存在 ｜ 403 无权 ｜ 429 限流 ｜ 503 AstrBot 不可用（带明确提示） |
-| 实现 | 复用 `AstrBotService.summarizeMessageStructured()` + 新增的解析回填方法；**同步返回**（单条 2–16 秒，可接受） |
+- 候选只取指定日期整天内、归属群内、消息类型为 `TEXT` 且正文长度达到运行时 `minLength` 的消息，不直接用图片、语音或文件内容。每行按“昵称: 内容”拼接，单条截断 200 字符，本地媒体 URL 换成可读媒体占位。总输入超过 `maxInputChars`（默认 12000）时中间省略、保留两端，避免后段长群聊直接截掉全部末尾。
+- 若 `kb.enabled` 与 `kb.digest-history` 都开启，会从当天已有标签和较长消息形成查询，最多检索同群 10 条并排除当天消息，只保留日期早于目标日的最多 3 条作为历史背景。历史片段只是附加提示，不替代当天消息，检索失败不影响日报生成。
+- 调用 `astrBotService.chat(prompt, null, "group.digest", personaConfig)`，人格来自触发者用户 id；定时任务与系统调用没有用户上下文，用默认人格。标签任务为 `group.digest`。模型输出经 `applyModelOutput` 剥围栏后解析 `tags`、`sentiment`、`summary`，解析失败把纯文本作为摘要，不因格式错判为技术失败。解析结果写 `group_digest` 的摘要、标签、情绪、消息数与模型名等展示字段。
+- 同步调用等模型返回后保存；并发写同群同日若撞唯一约束，会回读已有记录返回，不以报错打断已有结果。日报不使用批量摘要的 `dailyLimit` 与 RabbitMQ 摘要队列，只受总开关、白名单、最短长度、最大输入长度与模型可用性约束。
 
-### 2. 批量补摘要（改造现有接口）
+失败语义区分业务与技术：该群当天没有可摘要消息（400）、总开关关闭或群不在白名单（403）属于业务失败，同步接口返回对应错误；异步消费者遇到 `BizException` 只记日志并确认，不进 DLQ。模型不可用、超时、返回空或保存异常属于技术失败，同步返回 503，异步经总尝试 3 次后进 `group.digest.queue.dlq`，DLQ 只记日志，该群当天没有日报，修复后可手动重生成。`force=true` 仍是一次新模型调用，不能挽救上游不可用。
 
-```
-POST /api/messages/process
-{ "groupId": "808521399", "start": "2026-09-14", "end": "2026-09-16", "limit": 200, "minLength": 8, "onlyText": true }
-```
+日报接口与页面的同步、异步、历史、推送数据流：
 
-| 参数 | 默认 | 说明 |
-|---|---|---|
-| `groupId` | 空 | 指定群；与 `start` 至少给一个，否则 **400**（杜绝"一键 2200 条"） |
-| `start` / `end` | 空 | 时间范围（按消息发送时间） |
-| `limit` | 100 | 单次投递上限，硬上限 500（管理员 2000） |
-| `minLength` | 8 | 内容长度小于该值的消息跳过 |
-| `onlyText` | true | 跳过媒体占位符（`[图片已过期]` 等）与纯表情 |
+- `POST /api/groups/{groupId}/digest` 同步生成或读缓存；`POST /digest/async` 校验后投递 `{groupId,date,force,requestedBy}` 到独立队列 `group.digest.queue`，prefetch 为 1，串行处理避免多份大模型调用并发。前端得到 `queued` 后轮询 `/digest/latest` 或 `/digests`，不是立即拿到正文。
+- `GET /digest/latest` 无日报时 `data=null`；`GET /digests?limit=` 返回历史列表，`limit` 1 至 200，用于日期切换与导出 Markdown。导出在浏览器用已取内容生成文件，不需要额外后端导出接口。
+- `POST /api/groups/{groupId}/digest/push?date=` 仅 ADMIN，先校验当天已有日报，没有返回 400，不隐式生成。推送用 `buildPushText` 拼纯文本日报，经当前 `ImGateway.sendGroupMessage` 发到当前渠道的群，不专属 NapCat；失败返回 503，成功与失败写 `AI_SUMMARY_DIGEST_PUSH` 审计。返回的 `napcatMessageId` 是沿用的响应字段名，官方渠道下具体值以网关结果为准。推送不受摘要队列串行控制，与生成并发时可能推到旧版本或新版本，先确认最新内容再推。
 
-返回 `{ status, queued, skipped, estimatedTokens }`；并发保护：已有任务进行中返回 **409**。
+## 定时日报与运行时配置
 
-### 3. 任务进度与停止
+`GroupDigestScheduler` 用 `SchedulingConfigurer` 动态注册任务。cron 为空（默认）时不注册任何定时任务，应用正常启动；非法 cron 不会拖垮启动，日志记录错误并跳过。后台保存配置后发布 `SettingsChangedEvent`，调度器取消旧任务再按新 cron 注册，无需重启。到点执行时若总开关关闭直接跳过；目标群来自 `digestGroups`，为空则取当天有消息的群；逐个跳过白名单外和当天已有日报的群，其余投递队列，操作人固定审计为 `system`。定时任务只生成，不自动推送到群，也不调 `force=true`。多实例部署时每个实例都可能按同一 cron 注册并投递，当前没有分布式调度锁，应只让一个实例启用定时任务或外部避免重复；重复投递由已有日报缓存与唯一键兜底减少重复调用，但并发窗口仍需注意。
 
-```
-GET  /api/messages/process/status
-POST /api/messages/process/stop
-```
+管理员通过 `GET/PUT /api/admin/ai-summary/config` 读写以下字段，PUT 支持只提交部分键，更新写审计并保存到相对 `backend/` 的 `data/application-override.properties`，同时更新内存值，摘要、日报和调度器立即使用新值：
 
-`status` 返回：`{ queueDepth, processing, doneToday, totalPending, running }`（`queueDepth` 读 RabbitMQ 管理 API，`doneToday` 统计 `ai_summarized_at >= 今天`）。
-`stop`：清空 `ai.analysis.queue`（**保留 DLQ**），用于止损；写审计日志。
+| 字段 | 默认与范围 | 作用 |
+| --- | --- | --- |
+| `enabled` | `true` | 总开关。关闭后摘要/日报接口 403，定时跳过。 |
+| `dailyLimit` | `300`，代码收敛 0 至 100000；`0` 表示不限 | 批量投递检查当天已完成摘要数，截断本次可选数量。完成数按 `ai_summarized_at` 当天统计，包含单条成功与批量成功。 |
+| `minLength` | `8`，收敛 1 至 200 | 批量候选正文最小长度，也用于日报取数。 |
+| `maxInputChars` | `12000`，收敛 1000 至 200000 | 日报拼接输入总长上限，超出做两端保留。 |
+| `groupWhitelist` | 空，逗号分隔群号 | 空表示不限群；非空时只有名单内群可被批量选择、生成或读取日报。 |
+| `digestCron` | 空 | Spring 六段 cron，含秒；空关闭定时，保存非法值返回 400。 |
+| `digestGroups` | 空，逗号分隔群号 | 运行定时任务的目标群；空表示当天有消息的群，仍会过白名单。 |
 
-### 4. 群日报
+后台配置页可以修改这些字段，组件控制页的摘要概览读取当前值。摘要总开关不控制知识库或普通聊天；`ai.reply.*` 是群自动回复配置，与摘要总开关独立。模型选择涉及 AstrBot 的 `astrbot.summary-model`、人格档案与视觉配置：单条用当前登录者人格，批量用发起批量者人格，日报用触发者人格；带图摘要走视觉路径，所选摘要模型不存在或未启用时回退档案默认，摘要模型不支持图片时保留视觉档案模型。排查“配了模型却走了别家”先看 AstrBot 调用日志与实际配置档案，不只看摘要设置页。
 
-```
-POST /api/groups/{groupId}/digest?date=2026-09-16   # 生成（幂等：当天已有则返回已有）
-GET  /api/groups/{groupId}/digest/latest            # 最新一期
-GET  /api/groups/{groupId}/digests?limit=30         # 历史列表
-```
+## 查询、标签与限制
 
-权限：同群可见性；每群每天默认 1 次（重复调用返回缓存，不重复扣额度）。
-输入拼接：当天该群消息按时间排序，逐条截断后拼接，总长超 `maxInputChars`（默认 12000 字符）则按"两端保留 + 中间省略"处理。
-
-### 5. 配置项（新增后台「AI 摘要」设置，或并入现有积分规则页）
-
-| 配置 | 默认 | 说明 |
-|---|---|---|
-| `enabled` | true | 总开关，关闭后所有摘要接口返回 403 |
-| `dailyLimit` | 300 | 全站每日摘要条数上限，超限批量接口直接拒绝 |
-| `groupWhitelist` | 空=全部 | 参与摘要的群；空表示不限制 |
-| `minLength` | 8 | 最短参与长度 |
-| `maxInputChars` | 12000 | 群日报拼接上限 |
-| `digestCron` | 空=不定时 | 如 `0 50 23 * * ?`（每天 23:50） |
-| `digestGroups` | 空 | 定时生成日报的群列表 |
-
-## 消费链路改造
-
-1. `AiAnalysisConsumer`（单条）
-   - 拿到模型输出后：先尝试解析 JSON → 回填 `ai_tags` / `ai_sentiment` / `ai_summary_short` / `ai_summarized_at` / `ai_model`，同时保留 `ai_summary` 原文；
-   - 解析失败：不抛异常（**不触发重试**，避免重试烧额度），`ai_summary_short` 存去掉围栏后的截断文本，并记 `warn`；
-   - `processed=true` 语义保持不变：表示"这条消息已经处理过，不必再投递"。
-2. 新增 `GroupDigestService`
-   - 取当天消息 → 拼接/截断 → 一次 `chat()` 调用 → 解析 → 写 `group_digest`；
-   - 走**独立队列** `group.digest.queue`（避免与单条摘要互相阻塞；单条摘要可能积压几十分钟）。
-3. 新增 `AiSummaryQuotaService`：每日额度计数（Redis/Caffeine 或直接查库统计）、白名单校验、限流。
-
-## 前端交互
-
-### 1. 单条摘要卡片（`ChatInterface.vue`）
-
-- 消息悬停（移动端长按）显示「AI 摘要」按钮；已有摘要则显示"重新摘要"（`force=true`）。
-- 点击 → 按钮转圈（同步请求，2–16 秒）→ 完成后气泡下方渲染卡片：
-  - 标签 chips（点击可跳转搜索该标签）
-  - 情感徽章：`positive` 绿 / `neutral` 灰 / `negative` 红（中文：积极 / 中性 / 消极）
-  - 一句话摘要正文
-- **兼容旧数据**：只有 `ai_summary` 时，前端尝试剥离 ```` ```json ```` 围栏后 `JSON.parse`；失败则纯文本展示（不再出现裸 JSON）。
-
-### 2. 批量面板（管理后台 → 数据维护 → 新增「AI 摘要」区块）
-
-- 表单：群（下拉）、时间范围、条数上限、最短长度；
-- 提交前显示**预估**：`将投递 N 条 ≈ X 万 token ≈ 约 Y 分钟`（按 1.5k token/条、8 秒/条估算）；
-- 提交后显示进度：队列深度、处理中、今日已完成、剩余待处理；提供「停止」按钮（清空队列）；
-- 全程写审计日志（操作人、参数、投递条数）。
-
-### 3. 群日报
-
-- 群聊页顶部新增「今日速览」卡片：日期 + 一句话总览 + 展开看完整日报 + "重新生成"（管理员）；
-- 侧栏或群设置里可查看历史日报列表；
-- 管理员可为某群开启"每日自动生成"。
-
-## 风控与配额
-
-1. **每日额度**：`dailyLimit`（默认 300 条/天）——批量接口先算额度再投递，超限直接拒绝并提示剩余额度；
-2. **群白名单**：不在白名单的群，单条摘要也拒绝（避免把无关群烧掉）；
-3. **长度与内容过滤**：`minLength`、跳过媒体占位符与纯表情；
-4. **限流**：单条摘要 10 次/分钟/用户；
-5. **审计**：批量投递、停止、日报生成全部写 `audit_log`；
-6. **止损**：`stop` 一键清空队列 + `enabled=false` 全局开关。
-
-## 成本估算（按当前数据规模）
-
-| 场景 | 调用次数 | Token（约） | 耗时（约） |
-|---|---|---|---|
-| 单条摘要 | 1 | 1.5k | 2–16 秒 |
-| 批量补 2200 条（当前 `processed=0`） | 2200 | 330 万 | 5–10 小时（prefetch=3 串行） |
-| 群日报（20 个群，每天） | 20 | 24 万 | 3–6 分钟 |
-| 群日报（20 群 × 30 天） | 600 | 720 万 | — |
-
-> 结论：**群日报是性价比最高的形态**——一次调用覆盖几百条消息，成本比逐条摘要低两个数量级，且更贴近"今天群里聊了什么"的真实需求。
-
-## 分阶段落地计划
-
-| 阶段 | 内容 | 工作量 | 验收标准 |
-|---|---|---|---|
-| **阶段 0** | 结构化回填 + 前端卡片（不新增 LLM 调用） | 约 0.5 天 | 现有 100 条摘要在界面上显示为「标签 + 情感 + 摘要」；老数据 JSON 解析失败仍能正常展示 |
-| **阶段 1** | 单条按需摘要（接口 + 按钮 + 限流 + 幂等） | 约 1 天 | ✅ **已实装**：点击按钮 9–18 秒内出卡片；重复点击（未加 force）返回缓存不重复调用；无权限 403、不存在 404、超频 429 均实测通过 |
-| **阶段 2** | 批量工具（参数化 + 预估 + 进度 + 停止 + 审计） | 约 1–2 天 | ✅ **已实装**：不带范围提交返回 400「必须指定 groupId 或 start」；投递后 `status` 返回本批进度（batchSize/batchDone/processing）；重复投递返回 **409**；停止清空队列并写审计。⚠️ 实测发现：**不能**用「队列深度 > 0」判断进行中——消费者 prefetch=3 会立刻取走消息使队列归零，改用「今日已完成 − 本批基数 < 本批条数」判断 |
-| **阶段 3** | 群日报（新表 + 服务 + 独立队列 + 前端速览 + 可选定时） | 约 1 天 | ✅ **已实装**：同群同天重复调用 0 秒返回缓存；实测首次生成 19.4s（307 条消息 → 一句话总览 + 5 个标签 + 情感）；`force=true` 重新生成会就地覆盖同一行（表内仍 1 行）。⚠️ 未做：独立 `group.digest.queue`（当前同步生成）、定时 `digestCron`、群白名单 |
-
-建议顺序即上表顺序：阶段 0 立刻可见效果且零成本，阶段 3 收益最大。
-
-## 风险与回滚
-
-| 风险 | 应对 |
-|---|---|
-| 额度失控 | `dailyLimit` + 群白名单 + `stop` 一键清队列 + `enabled` 总开关 |
-| 结构化解析失败 | 不重试、保留原文、`ai_summary_short` 存截断文本 |
-| 队列互相阻塞 | 群日报走独立队列 `group.digest.queue` |
-| 单条接口被刷 | 每用户 10 次/分钟限流 + 群可见性校验 |
-| 换模型后质量波动 | `ai_model` 记录来源，可定位并只重算指定模型产出的摘要 |
-| 回滚 | 关闭 `enabled` 即停用全部新入口；新增列/表不影响旧代码（JPA 只增不删） |
-
-## 附：与现有能力的关系
-
-| 能力 | 入口 | 是否写 `ai_summary` | 计费 |
-|---|---|---|---|
-| **AI 摘要**（本文） | 单条按钮 / 批量面板 / 群日报 | 是 | 计入 `dailyLimit`（不额外扣用户积分） |
-| 选中消息六维分析 | 群聊页选中消息 → AI 分析 | 否 | 扣积分（`analyze_cost_per_msg`） |
-| AI 对话 | 对话面板 | 否 | 按 Token 扣积分 |
-
-> 三者共用同一个 AstrBot `/api/v1/chat` 调用与 SSE 解析（`AstrBotService.chat()`），
-> 但提示词模板、存储与计费口径完全不同 —— 实装摘要时**不要**改动分析/对话两条链路。
+- 标签/关键词搜索 `GET /api/messages/search?groupId=&tag=&keyword=&limit=50` 依赖已生成摘要的 `ai_tags` 与短摘要。标签无命中时前端可退化为关键词并提示原因，后端仍要求 tag 或 keyword 至少一项并校验群可见性。未做摘要的消息没有标签可搜，仍可按正文关键词搜索。标签是模型自由生成，不做同义词归一，质量取决于输出与重新生成策略。
+- 每日额度按消息条数，不按 token 计费；`estimatedTokens` 是固定估算。模型上下文长度、每次调用实际费用与上游账号额度由 AstrBot 及其提供商约束，本项目不保证模型费用上限。
+- 摘要为按需与最终一致：入库后不会自动出现摘要；批量投递后要等队列消费和消息广播，停止可能仍在途；失败进入 DLQ 的消息需要修复模型后重投，不会在 DLQ 自动生成摘要。
+- 结构化输出不允许自由 HTML 或脚本；前端只按标签、文本和情绪展示。模型仍可能生成错误标签或摘要，搜索与日报只是辅助信息，不应当作事实校验。模型提示可能受消息原文注入影响，限制机器人权限并审查上游模型行为。
+- 迁移或排查用到的表与队列：消息字段在 `messages`，日报在 `group_digest`，摘要队列与 DLQ 见[消息队列指南](rabbitmq-guide)，接口参数与权限速查见[API 接口文档](api-reference)，页面操作与主动推理故障见[排障手册索引](troubleshooting-playbook)。

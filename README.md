@@ -2,7 +2,8 @@
 
 QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
 
-> **当前状态（2026-12-16）**：后端全量测试 **691 项**（0 失败 0 错误；690 通过 + 1 项可选真实 Redis 集成测试默认跳过）；外观设置支持浅色 / 深色 / 跟随系统，以及 **暖砂（Claude 风，默认）/ 经典蓝** 两套界面风格（默认跟随设备、跨标签页同步；暖砂覆盖登录、主工作台、AstrBot、用户中心、积分订阅、管理后台与使用文档，令牌守卫校验 AA 对比度）；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；新增邮箱验证码找回密码（`/reset-password` + SMTP，Flyway V4）；计划任务统一无窗口启动（修复每 10 分钟闪 cmd 窗口）；媒体下载修复测试监听器抢占共享 RabbitMQ 导致永久“下载中”（测试隔离 + 4 并发×prefetch 2 + 超时补偿自愈，已清理 883 条遗留）；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；组件控制统一托管 5 个组件（NapCat、SnowLuma、AstrBot、GPT-SoVITS、RAG Embedding sidecar），支持独立启停/重启、自动启动开关与知识库卡片按 sidecar 实际运行态提示混合召回或关键词兜底；管理后台 15 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力按渠道位降级——本轮补齐 **官方群出站图片/文件**（`files` 上传 + `msg_type=7`，单文件 ≤5MB，超限/频控/被动窗口可读提示；NapCat/SnowLuma 仍为 20MB）和 **官方被动回复 60 分钟窗口、主动消息本地频控（Bot 30/分、单群 20/分、单群 1000/日，配置可调；失败不会盲发）**；官方 TTS 在合成/上传前预检窗口与主动配额，超大文件优先提示渠道 5MB 上限；`ChatInterface.vue` 已拆为 5 个职责 composables（消息/日报/搜索/输入附件/选择分析）并加拆分守卫。渠道差异与证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)；官方真实群联调仍需线上凭据与 IP 白名单，本轮以单测、HTTP mock 与只读浏览器夹具验收。
+> **2026-12-16 状态快照**：后端全量测试 **691 项**（0 失败 0 错误；690 通过 + 1 项可选真实 Redis 集成测试默认跳过）；外观设置支持浅色 / 深色 / 跟随系统，以及 **暖砂（Claude 风，默认）/ 经典蓝** 两套界面风格（默认跟随设备、跨标签页同步；暖砂覆盖登录、主工作台、AstrBot、用户中心、积分订阅、管理后台与使用文档，令牌守卫校验 AA 对比度）；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；新增邮箱验证码找回密码（`/reset-password` + SMTP，Flyway V4）；计划任务统一无窗口启动（修复每 10 分钟闪 cmd 窗口）；媒体下载修复测试监听器抢占共享 RabbitMQ 导致永久“下载中”（测试隔离 + 4 并发×prefetch 2 + 超时补偿自愈，已清理 883 条遗留）；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；组件控制统一托管 5 个组件（NapCat、SnowLuma、AstrBot、GPT-SoVITS、RAG Embedding sidecar），支持独立启停/重启、自动启动开关与知识库卡片按 sidecar 实际运行态提示混合召回或关键词兜底；管理后台 15 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力按渠道位降级——本轮补齐 **官方群出站图片/文件**（`files` 上传 + `msg_type=7`，单文件 ≤5MB，超限/频控/被动窗口可读提示；NapCat/SnowLuma 仍为 20MB）和 **官方被动回复 60 分钟窗口、主动消息本地频控（Bot 30/分、单群 20/分、单群 1000/日，配置可调；失败不会盲发）**；官方 TTS 在合成/上传前预检窗口与主动配额，超大文件优先提示渠道 5MB 上限；`ChatInterface.vue` 已拆为 5 个职责 composables（消息/日报/搜索/输入附件/选择分析）并加拆分守卫。渠道差异与证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)；官方真实群联调仍需线上凭据与 IP 白名单，本轮以单测、HTTP mock 与只读浏览器夹具验收。
+> **当前状态（2026-12-17）**：内容与文档批次 C0–C4 完成。26 篇站内文档逐篇复核并更新，覆盖 17 个管理页面、5 个组件、3 个渠道、邀请码注册门禁、邮箱找回密码、人工确认收款、失败计费口径、本地 RAG 与官方渠道边界；`doc/README.md` 归档为历史总览，`doc/user-manual.md` 对齐现行流程。`check-docs-drift.mjs` 纳入 `npm run guard` 并检查旧口径、frontmatter 与 85 个站内链接；`DocView` 修复长表格和长行内代码在窄屏的横向溢出。前端 `guard`、`build`、`budget` 通过（入口 55.71KB / 60KB）；Edge Playwright 实测 `/docs` 26 篇全部打开、85 个链接可解析、搜索与深色切换正常、390px 无页面横向溢出。后端本轮未改 Java，691 项基线保持不变。
 > 已知短板与演进建议见 [doc/LIMITATIONS.md](doc/LIMITATIONS.md)；答辩/技术细节阅读路径见 [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md)。
 
 ## 技术栈
@@ -264,7 +265,7 @@ docker-compose up -d
 
 | 文档 | 说明 |
 |------|------|
-| [doc/README.md](doc/README.md) | 详细技术文档（架构/数据库/API/配置/部署） |
+| [doc/README.md](doc/README.md) | **早期技术总览（2026-12-17 归档）**：仅保留历史追溯，不再作为当前事实；现行入口是根 README、CODE_WIKI、IM-CHANNEL 与站内 `/docs` |
 | [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md) | **答辩与技术细节阅读指南**（架构图/六条关键流程/两周阅读计划/常见问答/关键类索引） |
 | [doc/LIMITATIONS.md](doc/LIMITATIONS.md) | **严重缺点与风险清单**（安全/数据/可靠性/官方能力/工程质量，含证据与演进建议） |
 | [doc/IM-CHANNEL.md](doc/IM-CHANNEL.md) | IM 渠道接入（NapCat / SnowLuma / QQ 官方机器人能力与限制、15 项能力位） |
@@ -276,9 +277,9 @@ docker-compose up -d
 | [doc/DEFENSE_GUIDE.md](doc/DEFENSE_GUIDE.md) | 安全加固说明（密钥管理/权限矩阵/鉴权链路） |
 | [doc/MEDIA_TROUBLESHOOTING.md](doc/MEDIA_TROUBLESHOOTING.md) | **媒体入库排查手册**（图片/语音/视频，含故障复盘与速查表） |
 | [doc/AI_SUMMARY_TROUBLESHOOTING.md](doc/AI_SUMMARY_TROUBLESHOOTING.md) | **AI 摘要链路排查手册**（含故障复盘与批量补摘要方法） |
-| [doc/user-manual.md](doc/user-manual.md) | 用户操作手册 |
-| [doc/CONTENT_UI_UPDATE_PLAN.md](doc/CONTENT_UI_UPDATE_PLAN.md) | **系统页面与文案更新计划（评估完成，待实施）**：事实漂移清单、统一用词、分阶段改法与验收 |
-| [frontend/src/docs/](frontend/src/docs/) | **站内使用文档**（26 篇，四大分类：快速入门 / 使用指南 / 常见问题 / 开发文档）。访问 `/docs` 免登录可读，支持分类侧栏、页内索引、站内搜索与暗色主题；页面结构定义见 `frontend/src/docs/tree.js` |
+| [doc/user-manual.md](doc/user-manual.md) | 用户操作手册（2026-12-17 更新：邀请注册、找回密码、群聊、AI 与计费、订阅、五组件、官方机器人边界） |
+| [doc/CONTENT_UI_UPDATE_PLAN.md](doc/CONTENT_UI_UPDATE_PLAN.md) | **系统页面与文案更新计划（C0–C4 已实施并验收，2026-12-17）**：事实漂移修复、统一用词、站内文档复核与根文档收敛，含实际验收记录 |
+| [frontend/src/docs/](frontend/src/docs/) | **站内使用文档**（26 篇，四大分类：快速入门 / 使用指南 / 常见问题 / 开发文档）。访问 `/docs` 免登录可读，支持分类侧栏、页内索引、站内搜索与暗色主题；页面结构定义见 `frontend/src/docs/tree.js`，防漂移与站内链接由 `scripts/check-docs-drift.mjs` 纳入前端 guard |
 | [frontend/src/docs/development/ai-summary-design.md](frontend/src/docs/development/ai-summary-design.md) | **AI 摘要实现与演进说明（阶段 0–3 已实装）**：结构化数据模型、单条/批量/群日报接口、前端交互、风控配额与后续演进 |
 
 ## 常见故障排查（五分钟定位）
@@ -437,6 +438,8 @@ docker-compose up -d
 | 2026-12-16 | push +1+2+3：官方群出站图片/文件接通（5MB 渠道上限、能力位 `fileSend/maxUploadMb` 动态下发、失败原因透出）；官方被动 60 分钟窗口 + 主动频控本地策略与网关准入（`OfficialMessagingPolicy`，环境变量可调）；`ChatInterface.vue` 拆为 `useChatMessages/useChatDigest/useChatSearch/useChatComposer/useChatSelection`，新增组合守卫与只读浏览器回归；官方通道定向/策略/出站媒体单测补齐，文档同步 |
 | 2026-12-16 | 官方 TTS / 出站提示加固：TTS 在调用 GPT-SoVITS 合成、复制群媒体与上传前校验被回复消息归属、被动窗口与主动配额，命中直接返回可读原因（不消耗合成/上传，控制器按失败退还积分）；出站媒体先判断渠道上限再判断通用 20MB，官方超大文件提示 5MB；新增 `OfficialTtsServiceTest` 2 项与 `OutboundMediaServiceTest` 1 项，后端全量 691 项（690 通过 + 1 跳过） |
 | 2026-12-17 | AstrBot 模型下拉 UI 优化：用 `ModelPicker.vue` 替换原生 select，改为按提供商分组 + 搜索过滤 + ↑↓/Home/End/Enter/Esc 键盘操作 + 选中/缺失模型提示；暖砂浅/深色令牌 AA 对比度与 390px 移动端边界自适配；Playwright 24/24（含只读/mock `/api/astrbot/set-model`），guard/build/budget 通过（入口 55.63KB） |
+| 2026-12-17 | 内容与文案 C0–C2：密码/邀请码/找回密码/官方渠道/五组件自动启动/积分订阅与人工收款说明统一；补齐后台邀请码与组件状态口径；页面文案防漂移守卫从 6 条规则扩到 7 条，增加旧「人设 / 智能体」拦截；剩余用户可见文案统一为人格与 AI 助手 |
+| 2026-12-17 | 文档 C3–C4：26 篇站内文档逐篇复核，重写入门、账号、AI、积分订阅、FAQ 与开发运维文档；新增 `check-docs-drift.mjs` 检查旧口径、frontmatter、26 篇映射与 85 个站内链接；`doc/README.md` 归档、`doc/user-manual.md` 与 README 索引对齐；后台备份目录文案改为 `data/backups/`，文档阅读器修复表格与长行内代码窄屏溢出；guard/build/budget 与 Edge Playwright 26 篇文档回归通过 |
 
 ## 第三方组件与外部依赖
 

@@ -1,159 +1,52 @@
 ---
 title: AI 摘要为空
-description: 摘要按需生成、AstrBot 未运行等
-updated: 2026-09-16
+description: 摘要按需生成、限流、批量补全与 AstrBot 检查
+updated: 2026-12-17
 ---
 
-> ⚠️ **先读这一条：2026-09-16 起，消息入库不再自动生成 AI 摘要。**
-> 摘要现在**只在手动触发时生成**，所以「新消息没有摘要」是**预期行为，不是故障**。本页适用于「手动触发后仍然失败」的排查。
+消息进来后没有摘要通常是正常现象。当前 AI 摘要只在用户点击或管理员批量补摘要时生成，不在消息入库时自动调用模型，因此没有手动触发就不会产生摘要，也不会自动写一条积分扣费流水。
 
-## 新消息没有摘要（先确认是不是正常现象）
+## 新消息为什么没有摘要
 
-**现象**：群里不断进新消息，`ai_summary` 一直是空；数据库里 `processed = 0` 的消息越来越多。
+自动生成已经取消，未处理消息会继续增加。需要时为单条消息生成即可：
 
-**原因**：原自动摘要链路（每条消息入库就投一次 LLM）已**移除**——群活跃时队列长期积压（实测 149+ 条待分析），持续消耗模型额度。现在只有两个生产者：管理员调 `POST /api/messages/process` 批量补，或单条手动分析。因此 `processed = 0` 会随入库持续增长，**没人消费它是设计如此**。
+1. 打开消息所属的群聊，把鼠标移到目标消息上，展开消息操作区。
+2. 点击「AI 摘要」。首次生成会同步等待模型返回，期间按钮显示“生成中…”。
+3. 成功后消息下方出现摘要卡片，包含摘要正文、情感和可点击的标签；已有的摘要再次点击会显示「重新摘要」，会强制重新生成并覆盖该条现有摘要。
+4. 已有摘要再次普通命中时页面提示“已使用已有摘要”，不调用模型，也不占请求次数。
 
-**处理步骤**
+摘要服务于当前这一条消息。群聊分析、AI 对话和群日报是其他入口，失败原因与费用口径分别处理。
 
-```sql
-USE qq_chat;
-SELECT COUNT(*) AS unprocessed FROM messages WHERE processed = 0;
-SELECT COUNT(*) AS total,
-       SUM(ai_summary IS NOT NULL AND ai_summary <> '') AS has_summary,
-       SUM(processed = 1) AS processed FROM messages;
-```
+## 点击后提示失败或返回为空
 
-1. 确认不需要摘要 → 什么都不用做，不消耗任何额度；
-2. 需要摘要 → 按下一节手动触发（**务必先按时间筛选**）。
+| 提示 | 含义 | 处理 |
+| --- | --- | --- |
+| AI 摘要功能已关闭 | 管理员关闭了总开关，单条摘要返回 403 | 管理员在「AI 摘要」的摘要设置中启用并保存，立即生效 |
+| 操作过于频繁，请稍后再试（每分钟最多 10 条） | 当前账号一分钟内非缓存的摘要请求达到 10 次 | 等一分钟再试；只点击已有摘要命中缓存不计数 |
+| 该消息没有可摘要的文本内容 | 消息渲染后为空，没有可供模型处理的文字 | 先确认原消息正常显示；纯媒体消息等待媒体保存成功后再试，或选有文字的消息 |
+| AI 服务暂不可用，请稍后重试 | 调用 AstrBot 失败、超时或连接出错 | 管理员先查 AstrBot，再查地址、凭据和模型 |
+| AI 服务返回为空，请稍后重试；或页面提示“摘要返回为空” | 服务有响应，但没有可用摘要文本供展示 | 稍后重试；反复出现时由管理员查模型输出和调用日志 |
+| 无权访问该群聊；请先绑定 QQ 账号 | 当前账号没有该消息所属群的可见范围 | 在个人中心核对 QQ 绑定与群权限，或由管理员确认账号归属 |
 
-**验证**：触发后 `has_summary` 开始增长，日志出现 `AI分析完成: messageId=…, summaryLen=…`，页面上出现摘要标签。
+**带图消息摘要只写“内容未知”或描述很泛：** 当前版本会把已保存在本地的图片交给 AstrBot 的视觉模型，单条最多上传 5 张、每张不超过 10 MB。图片若仍是过期占位、尚未下载完成，或上传、视觉调用失败，模型只能退回处理文字。先确认原图能正常打开；如果是纯图且本地已失效，请发送方重发，再点「重新摘要」。文字摘要内容过于笼统则换一条内容更完整的消息，或由管理员检查摘要使用的模型。
 
-## 如何手动触发摘要（注意会一次性投递全部未处理消息）
+## 管理员排查顺序
 
-**现象**：需要给历史消息补摘要，但不知道从哪里点。
+1. **看 AstrBot 组件。** 在「组件控制」检查 AstrBot 是否为运行中。失败状态看最近一次启动提示；降级表示探测失败，先恢复服务。端口探测正常只说明组件进程在，仍要确认其上游模型服务可用。
+2. **看连接与模型配置。** 在「配置管理 → AstrBot」核对后端访问 AstrBot 的 API 地址与 Token，在摘要设置核对摘要模型。模型留空表示沿用 AstrBot 配置档案的默认模型；填写的模型 ID 应在该 AstrBot 实际可用。Token 等被标记为需重启的配置，按保存后的提示重启后端后再测，不要只反复点摘要。
+3. **看摘要开关与限额。** 在管理后台「AI 摘要」查看运行状态、队列深度、今日已完成和每日额度。摘要设置中的启用开关、每日额度、最短长度、日报拼接上限、群白名单等保存后立即生效，无需重启。白名单非空时，批量补摘要和定时日报只处理名单内的群；单条点击摘要仍按当前账号的群可见性判断，不读取批量白名单。
+4. **看调用日志再重试。** 在「系统日志 → 应用日志」按“AI分析失败”“AI分析返回空摘要”“DLQ”等关键字筛选。单条摘要的失败只影响该条；确认 AstrBot 恢复后重新点「重新摘要」或批量补摘要即可，修组件不会自动重跑已经失败的摘要。
 
-**原因**：`POST /api/messages/process` 会把当时**所有 `processed = 0` 的消息一次性投递**到 `ai.analysis.queue`，每条都真实调用一次 AstrBot（约 2～16 秒）。2000 条约需**数小时**并消耗大量模型额度，所以必须先筛选。
+## 没有摘要时如何批量补
 
-**处理步骤**
+管理员进入「AI 摘要」页面的「批量补摘要」，先确认 AstrBot 可用与摘要设置正确：
 
-1. **先筛掉不想补的**（最稳的止损方式）：
+1. **限定范围。** 「群号」和「开始日期」至少填写一项；可再填结束日期、最短长度与条数上限。条数上限由界面规则限制，不可借批量任务一次投递全库历史。
+2. **默认只补纯文本。** 「仅处理纯文本」默认勾选，会跳过非文本消息及 `[` 开头的媒体占位内容；希望连其他可渲染内容一起补时再取消。候选只来自尚未处理且未删除、符合范围和长度条件的消息。
+3. **观察状态。** 投递后看「今日已完成」「剩余待处理」「队列深度」。已有摘要任务运行或队列仍有积压时再次开始会被拒绝，需等待当前任务或使用「停止并清空队列」。今日额度已用完时需等次日或由管理员评估额度，重复点击不会增加额度。
+4. **停止的边界。** 「停止并清空队列」丢弃仍在排队的未处理任务并保留死信记录；已经完成写入的摘要不会撤销。任务进行中或队列积压时再次发起批量会被拒绝，先等队列清空再补剩余范围。
+5. **验证。** 修复后先用指定群号、较短范围补几条，再抽查消息卡片。批量运行中出现的死信只保留在 DLQ，不会自动重试到成功；管理员确认原因已消除后再重新发起未处理范围。
 
-```sql
-USE qq_chat;
-SELECT COUNT(*) FROM messages WHERE processed = 0;   -- 心里有数再触发
--- 示例：只补最近 3 天，更早的标记为已处理，避免被一次性投递
-UPDATE messages SET processed = 1 WHERE processed = 0 AND send_time < NOW() - INTERVAL 3 DAY;
-```
+## 摘要为空会不会扣积分
 
-2. 管理员登录后触发（需 ADMIN 权限，内部有并发锁，重复点会返回 409「任务正在执行中，请勿重复调用」）：
-
-```powershell
-curl.exe -s -c cookie.txt -X POST "http://127.0.0.1:8081/api/auth/login" `
-  -H "Content-Type: application/json" `
-  -d '{"username":"<管理员用户名>","password":"<密码>"}' | Select-Object -First 1
-curl.exe -s -b cookie.txt -X POST "http://127.0.0.1:8081/api/messages/process"
-```
-
-   也可以在消息页对单条消息执行「手动分析」，只补一条。
-3. 中途想止损：清空队列即可（**已投递未消费的任务全部丢弃，消息本身不受影响**）：
-   `curl.exe -s -u <MQ用户名>:<MQ密码> -X DELETE "http://127.0.0.1:15672/api/queues/%2F/ai.analysis.queue/contents"`
-4. 观察进度：
-
-```powershell
-curl.exe -s -u <MQ用户名>:<MQ密码> "http://127.0.0.1:15672/api/queues/%2F/ai.analysis.queue" |
-  ConvertFrom-Json | Select-Object messages,messages_ready,consumers | Format-List
-```
-
-**验证**：队列深度下降、`processed = 1` 数量上升；抽样检查摘要内容（正常是结构化 JSON，如 `{"tags":[...],"summary":"...","sentiment":"neutral"}`）：
-
-```sql
-SELECT id, processed, LEFT(ai_summary, 120) AS summary FROM messages
-WHERE ai_summary IS NOT NULL AND ai_summary <> '' ORDER BY id DESC LIMIT 5;
-```
-
-> 提示：`processed = 0` 的消息不会自动重算，也不会过期作废；想补随时可以补，不想补就一直放着。
-
-## 触发后仍然失败：按日志分类定位
-
-**现象**：触发了批量补摘要，但任务全部失败，摘要依然为空；`ai.analysis.dlq` 增长，日志出现 `【DLQ】AI分析彻底失败（已重试 3 次）`。
-
-**原因**：消费者抛异常 → 重试 **3 次** → 仍失败进死信队列 `ai.analysis.dlq`；DLQ 消费者**只记日志、不改消息**（`processed` 保持 `false`）。具体原因看日志关键字：
-
-| 日志片段 | 含义 | 处置 |
-|---|---|---|
-| `HttpHostConnectException: Connect to http://localhost:6185 … Connection refused` | **AstrBot 没运行**（最常见） | 启动 AstrBot（见下） |
-| `AstrBot 响应为空: tag=…, status=…, body前300字符=…` | 连上了但解析不到内容 | 看 body 片段：`Missing key: username` → 请求缺字段；SSE 结构变化 → 解析逻辑要跟着改 |
-| `AstrBot 返回错误响应: …` / `AstrBot 返回非 0 retcode: …` | AstrBot 明确报错或返回错误码 | 按提示补字段、换 token |
-| `【DLQ】AI分析彻底失败（已重试 3 次）` | 最终失败，消息无摘要 | 按根因修好后重新触发批量补 |
-| `消息为空内容，跳过AI摘要` / `消息已处理，跳过AI分析` | 正常逻辑（置 `processed=true` / 幂等跳过） | 无需处理 |
-
-**处理步骤**
-
-1. 一条命令把相关日志捞出来：
-
-```powershell
-cd D:\ai\Documents\qq-web\qq-ai-assistant\backend
-Select-String -Path logs\application.log -Pattern 'AI分析完成|AstrBot 响应为空|AstrBot 返回错误响应|AstrBot 返回非 0 retcode|AI分析失败|【DLQ】AI分析|HttpHostConnectException' |
-  Select-Object -Last 25 | ForEach-Object { $_.Line }
-```
-
-2. **AstrBot 未运行** → 先确认端口，再启动：
-
-```powershell
-Get-NetTCPConnection -LocalPort 6185 -State Listen -ErrorAction SilentlyContinue |
-  Select-Object LocalAddress,LocalPort,OwningProcess
-```
-
-   启动方式：后台「组件控制」→ AstrBot →「启动」；或到 AstrBot 目录手工执行 `astrbot run`，之后打开 <http://localhost:6185> 确认 WebUI 可用。
-3. **绕过后端直接测 AstrBot**（区分是 AstrBot 的问题还是后端的问题）：
-
-```powershell
-curl.exe -s -N -X POST "http://localhost:6185/api/v1/chat" `
-  -H "X-API-Key: <ASTRBOT_TOKEN>" -H "Content-Type: application/json" `
-  -d '{"message":"请回复两个字:成功","username":"summarizer","enable_streaming":false}'
-```
-
-   正常返回是 SSE 文本流（每行 `data: {json}`），内容在 `type=plain` 的 `data` 字段里：
-
-   ```
-   data: {"type": "session_id", "data": null, "session_id": "..."}
-
-   data: {"type": "plain", "data": "成功", "streaming": false, ...}
-   ```
-
-   返回 `{"status":"error","message":"Missing key: username"}` → 请求缺 `username`（本项目已修复，再现说明调用方自己拼了请求）；连不上 → AstrBot 未启动或地址/端口不对；鉴权失败 → `ASTRBOT_TOKEN` 不对。
-4. 检查模型名配置 `ASTRBOT_SUMMARY_MODEL`（对应 `astrbot.summary-model`）：**留空 = 交给 AstrBot 用它自己的默认模型**（推荐）；填了实例里不存在的模型名（历史上硬编码过 `gpt-3.5-turbo`，而实例只挂了 Kimi/DeepSeek）会被拒或返回空。修改后需**重启后端**生效。
-5. 修好后重新触发批量补，并确认死信队列不再增长。
-
-**验证**：日志出现 `AI分析完成: messageId=…, summaryLen=…` 且不再出现 `【DLQ】AI分析`；`ai.analysis.queue` 与 `ai.analysis.dlq` 都归零；抽样摘要为结构化 JSON，**不是**报错文案。
-
-> 提示：若摘要内容是 `Missing key: username`、`Unauthorized` 或 `{"status":"error",...}`，说明**错误响应被当成摘要写进了库**（历史踩过的坑），需要重置后重算：
-> ```sql
-> UPDATE messages SET ai_summary = NULL, processed = 0
-> WHERE ai_summary LIKE '%Missing key%' OR ai_summary LIKE '%Unauthorized%';
-> ```
-
-## 顺带一提：群类型「AI 识别」失败与多扣的积分
-
-**现象**：点「AI 识别群类型」后固定显示「其他群 / 置信度 0% / 判断依据：LLM 返回为空」，而且历史上**照样扣了 1 积分**。
-
-**原因**：群类型识别走**同一个 AstrBot 接口**，但曾有一份独立实现（缺 `username`、未解析 SSE），犯了与摘要链路完全相同的两个错。现已改为复用统一的 `chat()` 调用；同时扣费时机后移：**只做余额校验，识别成功后才扣 1 积分**，失败直接返回错误且**不扣费**。
-
-**处理步骤**
-
-1. 确认后端为修复后的版本（调用方不再自写 HTTP 调用）；
-2. 管理员实测一次识别：
-
-```powershell
-curl.exe -s -b cookie.txt -X POST "http://127.0.0.1:8081/api/groups/<群号>/recognize-type?forceRefresh=true"
-```
-
-3. 给历史失败退费用管理员调账接口补回：
-
-```powershell
-curl.exe -s -b cookie.txt -X POST "http://127.0.0.1:8081/api/credits/admin/adjust" `
-  -H "Content-Type: application/json" `
-  -d '{"userId":<用户ID>,"amount":2,"reason":"群类型识别失败退费"}'
-```
-
-**验证**：成功返回形如 `{"recognizedType":"HOBBY","confidence":0.82,"reason":"…","status":"ok"}`（耗时可能十几秒）；失败返回 `{"status":"error","errorCode":"RECOGNITION_FAILED","message":"AI 识别失败：…"}`；失败时 `credit_transaction` 表**没有**新增「群类型识别」的 OUT 流水。
+当前单条按需摘要与批量补摘要都不调用积分扣费，消费流水不会出现它们；它们与管理员设置的“摘要每日额度”也不是同一个计数。积分扣费发生在 AI 对话、群聊或选中消息分析、语音合成、群类型识别等操作。具体见[积分与扣费疑问](credits-issues)。如果余额减少，应按时间查实际扣费类型，而不是按“生成过摘要”判断。

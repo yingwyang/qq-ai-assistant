@@ -1,4 +1,12 @@
-# 铃音QQ对话 - 跨端智能聊天辅助系统
+# 铃音 QQ 对话技术总览（历史归档）
+
+> **归档日期：2026-12-17。本文是早期技术总览，仅保留用于历史追溯，不再随实现更新，也不作为当前事实来源。**
+>
+> 下文保留归档前的原始说明。其中单一 NapCat 接入、三组件启停、Caffeine 内存黑名单、旧配置步骤和旧启动方式均已过时。当前技术总览请读[根 README](../README.md)、[代码百科](CODE_WIKI.md)与 [IM 渠道接入](IM-CHANNEL.md)。普通使用和部署说明以[站内使用文档](../frontend/src/docs/getting-started/welcome.md)（运行后访问 `/docs`）为准；渠道差异见[三渠道能力对照](CHANNEL-PARITY.md)，已知限制见[LIMITATIONS.md](LIMITATIONS.md)。
+
+---
+
+## 归档前状态说明（2026-11-24）
 
 基于 **Spring Boot 3 + Vue 3 + AstrBot + NapCat + GPT-SoVITS** 的跨端智能聊天辅助系统。
 

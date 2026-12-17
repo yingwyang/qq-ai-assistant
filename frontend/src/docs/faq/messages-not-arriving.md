@@ -1,157 +1,54 @@
 ---
 title: 收不到 QQ 消息
-description: NapCat 掉线是最常见原因
-updated: 2026-09-16
+description: 按 NapCat、SnowLuma 与 QQ 官方机器人分渠道排查消息接入
+updated: 2026-12-17
 ---
 
-消息链路是：**QQ → NapCat（OneBot）→ 后端 8081 → MySQL / RabbitMQ → 前端**。任何一环断掉，现象都是「群里在聊，页面上没动静」。
-本页按链路顺序排查，**第一条永远先确认 NapCat 是否真的登录着**。
+群里正在聊天，网页没有新消息，先确认系统当前使用哪个渠道。系统支持 NapCat、SnowLuma、QQ 官方机器人；前两者通过 OneBot 接入，官方机器人通过 OpenAPI 与 WebSocket 接收事件。组件显示运行中只说明进程或端口正常，不等于 QQ 已登录、渠道已切过去或群消息权限已开启。
 
-## 先分清「哪一层断了」
+## 先分清问题在哪一层
 
-**现象**：群里新消息在网页端完全不出现；或者历史消息都在，只有新消息不进来。
+| 现象 | 优先检查 |
+| --- | --- |
+| 所有群都没有任何新消息，文字也不出现 | 当前渠道、机器人登录、上报或官方权限 |
+| 文字消息正常，只有图片、语音、视频异常 | 媒体链路，见[媒体存不下来](media-fail) |
+| 只有某个群没有消息，其他群正常 | 机器人是否在该群、群消息接收权限、账号的群可见范围 |
+| 只有自己的消息不见 | SnowLuma 的自消息上报设置、渠道登录账号是否匹配 |
+| 老消息在聊天页不显示 | 归档范围或查询的是否为对应群，先确认并非新消息接入问题 |
+| 官方机器人历史群聊看不到 | 官方渠道不提供历史消息回捞，只从接入后收到的事件开始入库 |
 
-**原因**
+排查时保留一个对照：让群成员发送一条纯文本并 `@` 机器人，观察是否入库，能先排除媒体下载等后续环节。
 
-| 现象 | 断点 | 先查 |
-|---|---|---|
-| 网页一条新消息都没有 | NapCat 未登录 / 掉线（最常见） | 本文第 2 节 |
-| NapCat 已登录，后端日志无「收到NapCat消息」 | 上报地址或 token 不一致 | 本文第 3 节 |
-| 日志有收到消息，页面却不显示 | 群未订阅 / 前端筛选 | 回到页面核对 |
-| 消息在但媒体位置一直转圈 | 媒体异步下载卡住 | 见《媒体存不下来》 |
+## 所有渠道先确认当前选择
 
-**处理步骤**
+管理员进入「IM 接入」查看当前渠道和机器人配置。渠道在**后端启动时确定**；保存新的渠道选择后，页面会提示需要重启后端，重启完成前仍按原渠道运行。切换到 QQ 官方机器人前，还要先在用户中心配置并启用官方机器人，否则保存不会通过。
 
-1. 先在后端日志里找分割线——**有没有收到上报**：
+如果 NapCat 和 SnowLuma 的组件都显示运行中，也只有一个当前渠道的消息负责业务接入。先切换正确渠道并重启后端，再查该渠道的登录状态。
 
-```powershell
-cd D:\ai\Documents\qq-web\qq-ai-assistant\backend
-Select-String -Path logs\application.log -Pattern '【根路径】收到NapCat消息|Webhook Token 验证失败|napcat.webhook-token 未配置' |
-  Select-Object -Last 20 | ForEach-Object { $_.Line }
-```
+## NapCat 收不到
 
-2. 日志里**没有**「收到NapCat消息」→ 问题在 NapCat 侧，继续第 2 节；
-3. 日志**有**「收到NapCat消息」→ 消息已进后端，查页面订阅与筛选；
-4. 出现 `Webhook Token 验证失败` → 直接跳到第 3 节。
+1. 在「组件控制」查看 NapCat。卡片显示运行中只代表探测通过；QQ 登录状态要看 NapCat 登录卡或管理员打开的 NapCat WebUI。二维码失效时刷新后重新扫码；已登录时要更换 QQ，走管理员操作，普通用户不要反复点启动。
+2. 确认手机 QQ 上该账号在线，且没有被下线。NapCat 掉线或登录态过期是最常见的“群里有人说话、网页没有新消息”。重新登录后让群成员发一条新消息测试，旧消息不会因为组件恢复而自动补收。
+3. 确认 NapCat 的上报目标和校验凭据未被手动改掉。管理员在「组件控制」使用带凭据的「打开 NapCat WebUI」入口；「IM 接入」负责持久化相关地址与 Token。上报地址和 Token 要指向正在运行的后端，并与其他配置一致。
+4. 若后端拒绝获取事件，查看「系统日志」的最近记录，区分上报 Token 不一致与服务端校验配置缺失。校验缺失时服务端会拒绝接收，不会自动放行；把两端配置保存一致并重启相应组件或后端后，再发文本验证。修改配置后仅点“启动”不一定会重新加载凭据。
 
-**验证**
+## SnowLuma 收不到
 
-```sql
-USE qq_chat;
-SELECT id, group_id, user_nickname, message_type, LEFT(content, 40) AS content, send_time
-FROM messages ORDER BY id DESC LIMIT 5;
-```
+1. 在「IM 接入」确认当前渠道是 SnowLuma，并按提示重启后端。SnowLuma 可手动启停；只有当前渠道为 SnowLuma 时，后端才会在启动时自动拉起它。
+2. Windows 本机先登录 QQ 客户端，再打开 SnowLuma 控制台，执行「进程注入」并等待加载完成，确认 OneBot 显示上线。Docker 部署从管理入口进入 noVNC 操作。控制台只在新窗口打开，关掉原窗口不代表进程已登出。
+3. 核对 OneBot HTTP 地址、OneBot Token 和 Webhook Token。SnowLuma 后端上报地址为 `http://<后端地址>:8081/api/napcat/webhook`，Webhook Token 要与后端配置一致；地址中的后台端口和主机要按实际部署替换。管理员可点「测试配置」，它会实际向 OneBot 查询登录信息，用来确认凭据和连接可用。
+4. 需要显示机器人自己发出的消息时，确认配置开启自身消息上报（`reportSelfMessage`）；HTTP 服务端和人客户端两处都要开启。只看到群友消息、看不到机器人回复时优先检查这里。
+5. 配置已保存但新消息不入库，检查后端是否仍使用旧地址或旧 Token；涉及进程启动时读取的凭据，重启对应后端后再发送一条新消息验证。
 
-在群里发一条测试消息后，日志多出一行「收到NapCat消息」，且上面这条 SQL 能查到它。
+## QQ 官方机器人收不到
 
-## NapCat 未登录 / 掉线（最常见的根因）
+1. 「IM 接入」的当前渠道应为 QQ 官方机器人。此渠道只在后端进程内运行官方网关，**不是第六个外部组件**，组件控制页没有单独的官方网关卡片。网关需要后端启动时渠道为官方，并存在启用中的当前官方机器人；更换当前启用的机器人后同样要重启后端。
+2. 在用户中心核对机器人的 AppID、Secret 与启用状态。管理员在「IM 接入」确认当前 active 的机器人就是要在该群使用的那个。一个部署同时只有一个当前 active 机器人。
+3. 由群主或群管理员在机器人资料页开启**接收所有消息**。只把机器人拉进群或只在平台启用机器人，不一定能收到普通群消息。未开启时让成员 `@` 机器人再测一次。
+4. 官方事件使用 `group_openid` 标识群、`member_openid` 标识成员，没有 QQ 群号和 QQ 号可直接对照；平台也可能不下发真实昵称，页面显示“群成员”或官方群占位名时先核对 openid 映射，不要按显示名判断消息丢了。官方群信息接口可能受白名单限制，群名取不到时使用占位名称。
+5. 确认网关已连接并收到平台事件后再测入库。官方渠道没有 Webhook Token 配置项，不要用排查 NapCat 或 SnowLuma 的 Token 方法处理，也不要期待它从平台回捞历史消息。
+6. 若日志出现 `11298` 或 `40023002`，通常是调用 QQ 开放平台的出口 IP 不在机器人 IP 白名单。管理员把服务器实际出口 IP 加入 QQ 开放平台白名单后重试；这类错误影响官方接口调用，与群成员是否能发消息是两件事。
 
-**现象**：网页收不到任何新消息，但「组件控制」里 NapCat 显示**运行中**，群里机器人也没有反应。
+## 验证恢复
 
-**原因**：后台判断 NapCat 是否运行靠的是**端口 6100（OneBot API）是否在监听**（进程活着就算运行）；而端口活着**不代表 QQ 已登录**。NapCat 被踢下线或重连失败后，6100 照样监听，消息却断了。**判断登录状态必须用 OneBot 的 `get_login_info`，不能看端口。**
-
-**处理步骤**
-
-1. 用 OneBot 接口确认登录状态（`retcode:0` 且带 `user_id` 才算已登录）：
-
-```powershell
-curl.exe -s -X POST "http://127.0.0.1:6100/get_login_info" `
-  -H "Authorization: Bearer <NAPCAT_TOKEN>" `
-  -H "Content-Type: application/json" -d '{}'
-```
-
-2. 判读结果：
-
-| 返回 | 含义 | 下一步 |
-|---|---|---|
-| `{"status":"ok","retcode":0,"data":{"user_id":<机器人QQ号>,…}}` | ✅ 已登录 | 跳到第 3 节查上报配置 |
-| `retcode` 非 0 / 没有 `user_id` | ❌ 未登录或掉线 | 执行第 3 步重新扫码 |
-| 连接被拒绝 / 超时 | NapCat 进程没起来 | 见《组件启动失败》 |
-
-3. 重新扫码登录（两种入口任选）：
-   - 管理后台 →「组件控制」→ NapCat 卡片下方的登录二维码（可点「刷新二维码」重新获取）；
-   - 或直接打开 `http://127.0.0.1:6099/webui?token=<NAPCAT_TOKEN>`（后台的「打开 NapCat WebUI」会自动带上 token）。
-4. 手机 QQ 扫码并确认登录，等待 NapCat 提示成功；
-5. 登录后确认 OneBot 上报项（httpClients）处于启用状态。
-
-**验证**
-
-1. 再次执行 `get_login_info`，确认 `retcode:0` 且 `user_id` 是机器人 QQ 号；
-2. 群里发消息，后端日志出现「【根路径】收到NapCat消息」；
-3. 页面刷新后能看到这条消息；二维码文件位置：
-
-```powershell
-Test-Path "D:\ai\Documents\qq-web\napcat\NapCat.Shell\cache\qrcode.png"
-```
-
-> 提示：后台的登录状态接口在某些版本会误报（已登录却显示未登录）。**以 `get_login_info` 的返回为准**，这是唯一可信的判断。
-
-## 上报地址或 access_token 与后端不一致
-
-**现象**：NapCat 已登录、群里也有消息，后端日志却完全没有「收到NapCat消息」；或日志出现 `【安全】Webhook Token 验证失败`（401）／`napcat.webhook-token 未配置`（503）。
-
-**原因**：后端接收上报的地址是 **`POST http://localhost:8081/`**（根路径），校验用的 token 是 `napcat.webhook-token`（环境变量 **`NAPCAT_WEBHOOK_TOKEN`**）。NapCat 侧地址、端口、路径或 token 任一处不对，上报就会被拒或发到别处；token 未配置时后端会**拒绝一切上报**（fail closed）。
-
-| 后端日志 | 含义 |
-|---|---|
-| `Webhook Token 验证失败`（401） | NapCat 侧 token ≠ 后端 `NAPCAT_WEBHOOK_TOKEN` |
-| `napcat.webhook-token 未配置`（503） | 后端没配 token，拒绝全部上报 |
-| 一条日志都没有 | 地址不通：端口/路径错，或上报项被禁用 |
-
-**处理步骤**
-
-1. 打开 NapCat WebUI →「网络配置」，找到名为 **`铃音QQ对话后端`** 的 HTTP 客户端项；
-2. 核对四项：
-
-| 配置项 | 正确值 |
-|---|---|
-| 是否启用 | 启用 |
-| 上报地址 URL | `http://localhost:8081/?access_token=<NAPCAT_WEBHOOK_TOKEN>` |
-| Token | `<NAPCAT_WEBHOOK_TOKEN>`（与后端完全一致） |
-| 消息格式 | `array`（消息段数组） |
-
-3. 也可直接看配置文件 `D:\ai\Documents\qq-web\napcat\NapCat.Shell\config\onebot11_<QQ号>.json` 里 `network.httpClients` 的 `url` / `token` / `enable`；
-4. 改完**重启 NapCat**（或重新加载网络配置）让配置生效；
-5. 配置丢了就让后端按当前配置重写一份：后台「组件控制」→ NapCat「自动配置」，之后重启 NapCat。
-
-**验证**
-
-```powershell
-# 只发一次探测请求：200 = 后端接受；401 = token 不一致；503 = 后端未配 token
-curl.exe -s -o NUL -w "%{http_code}`n" -X POST "http://127.0.0.1:8081/?access_token=<NAPCAT_WEBHOOK_TOKEN>" `
-  -H "Content-Type: application/json" -d '{"post_type":"meta_event","meta_event_type":"heartbeat"}'
-```
-
-再在群里发消息，日志应出现「收到NapCat消息」且**没有**任何 Token 相关错误，数据库 `messages` 表新增记录。
-
-> 提示：后端只处理 `post_type` 为 `message` / `message_sent` 且 `message_type` 为 **`group`** 的事件；私聊消息与其它事件会被正常忽略，这不是故障。
-
-## 消息入库了，但一直显示「加载中」（media_pending = 1）
-
-**现象**：消息文字已经出现，图片/视频/语音位置一直转圈；SQL 里 `media_pending = 1` 长时间不变。
-
-**原因**：这与「收不到消息」是**两件不同的事**——消息已成功入库，卡住的是**媒体异步下载**：RabbitMQ 未运行、后端消费者未订阅、`media.download.queue` 积压或下载卡死。
-
-**处理步骤**
-
-1. 查队列是否积压（管理台 <http://127.0.0.1:15672>，或见《媒体存不下来》）；
-2. 看后端是否在消费：
-
-```powershell
-cd D:\ai\Documents\qq-web\qq-ai-assistant\backend
-Select-String -Path logs\application.log -Pattern '消费媒体下载任务|媒体下载完成|【DLQ】' |
-  Select-Object -Last 20 | ForEach-Object { $_.Line }
-```
-
-3. 完全没有「消费媒体下载任务」→ 检查 RabbitMQ（5672）是否在跑、后端启动是否报 MQ 连接失败；
-4. 按《组件启动失败》修好后回到本节验证。
-
-**验证**
-
-```sql
-USE qq_chat;
-SELECT id, message_type, media_pending, LEFT(content, 60) AS content
-FROM messages WHERE media_pending = 1 ORDER BY id DESC LIMIT 10;
-```
-
-队列深度回落、日志出现「媒体下载完成并回填」，对应消息 `media_pending = 0` 且 `content` 变为 `/images/...` 本地路径。
+修复后让群成员发一条新的纯文本并观察页面，再发一张图片验证媒体链路。只补发一条或刷新旧页面不足以验证接收正常；系统不会从 QQ 平台补回掉线期间漏掉的消息。

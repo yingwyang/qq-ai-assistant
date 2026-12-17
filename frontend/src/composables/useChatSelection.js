@@ -49,7 +49,7 @@ export function useChatSelection({ props, groupId, messages, qqNicknameMap, capa
       { value: 'topic-trend', label: '话题趋势', desc: '上升 / 稳定 / 衰退话题，把握参与时机', iconName: 'trending' },
       { value: 'integration-guide', label: '融入指南', desc: '参与建议 / 共同兴趣 / 避雷提示（核心维度）', iconName: 'compass', recommendedBadge: true },
       { value: 'meme-dictionary', label: '梗词典', desc: '群内特有梗 / 缩写 / 表情含义，看懂黑话', iconName: 'book-open' },
-      { value: 'persona-match', label: '人设匹配', desc: '形象定位建议 / 发言风格参考，塑造受欢迎的人设', iconName: 'theater' }
+      { value: 'persona-match', label: '人格匹配', desc: '形象定位建议 / 发言风格参考，塑造清晰的表达人格', iconName: 'theater' }
     ];
     return list.map(o => ({ ...o, recommended: recommended.has(o.value) }));
   });

@@ -274,7 +274,7 @@
                   </div>
                   <div class="persona-pick-preview">{{ p.preview || '（无人格提示词）' }}</div>
                   <button class="persona-view-btn" @click.stop="viewPersona(p)">
-                    <Icon name="list" :size="11" /> 看人设全文
+                    <Icon name="list" :size="11" /> 看人格全文
                   </button>
                 </div>
                 <div v-if="personaOptions.length === 0" class="empty-models">
@@ -341,11 +341,11 @@
               </div>
 
               <details v-if="personaContract" class="persona-contract">
-                <summary>查看叠加在人格之上的「运行契约」（人设与任务的边界规则）</summary>
+                <summary>查看叠加在人格之上的「运行契约」（人格与任务的边界规则）</summary>
                 <pre>{{ personaContract }}</pre>
               </details>
 
-              <!-- 人设全文：让用户选之前能看清这个人是什么样 -->
+              <!-- 人格全文：让用户选之前能看清这个人是什么样 -->
               <div v-if="personaDetail" class="persona-detail-mask" @click="personaDetail = null">
                 <div class="persona-detail" @click.stop>
                   <div class="persona-detail-head">
@@ -365,7 +365,7 @@
                   </div>
                   <pre class="persona-detail-body">{{ personaDetail.prompt || '（这个人格没有提示词）' }}</pre>
                   <div class="persona-detail-foot">
-                    <span class="persona-detail-hint">人设只决定语气；任务格式、长度由系统按岗位要求下发，并附加运行契约。</span>
+                    <span class="persona-detail-hint">人格只决定语气；任务格式、长度由系统按岗位要求下发，并附加运行契约。</span>
                     <button class="btn-mini primary" @click="applyPersona(personaDetail.personaId); personaDetail = null">
                       用这个人格
                     </button>
@@ -2274,7 +2274,7 @@ export default {
         'topic-trend': '话题趋势',
         'integration-guide': '融入指南',
         'meme-dictionary': '梗词典',
-        'persona-match': '人设匹配'
+        'persona-match': '人格匹配'
       })[data.analysisType] || 'AI分析';
 
       // 创建新对话用于分析（标题带上群名称，便于在会话列表中区分来源）
@@ -2372,7 +2372,7 @@ export default {
             'topic-trend': '话题趋势',
             'integration-guide': '融入指南',
             'meme-dictionary': '梗词典',
-            'persona-match': '人设匹配'
+            'persona-match': '人格匹配'
           };
           const labels = result.recommendedAnalysisTypes
             .filter(t => t !== data.analysisType)
