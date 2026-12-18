@@ -99,3 +99,32 @@ python bench/rag/eval_neighbors.py --token <ADMIN_JWT> --out-json bench/rag/resu
 已增长到 46,710 条有效群消息、38,835 行向量的真实快照上复测：100 题锚点命中
 93，邻域命中同为 93（0 题仅靠邻域救回），平均每题 24.83 条证据（新增邻域 19.83），
 证据正文均值 608.4 字、最大 1330 字。结论是补充对话语境，未观察到检索覆盖增益。
+
+### 冻结快照、独立裁判、重复采样与盲评（2026-12-18 工具）
+
+正式评分前先做严格模型探针；非空文本不等于答案，当前 AstrBot 在上游失败时可能返回固定错误说明：
+
+```powershell
+python bench/rag/eval_probe.py --out bench/rag/results/phase2-<日期>/probe.json
+```
+
+冻结快照（原始上下文进忽略目录 `bench/rag/runs/`，不提交群聊原文）：
+
+```powershell
+$env:QQAI_TOKEN = "<ADMIN_JWT>"
+python bench/rag/eval_prepare.py --out-dir bench/rag/runs/phase2-<日期>/snapshot
+python bench/rag/eval_answer.py --prepared bench/rag/runs/phase2-<日期>/snapshot/contexts.jsonl `
+  --run-dir bench/rag/runs/phase2-<日期>/primary --workers 4 --repeats 3 `
+  --modes none,full,rag,rag_plain `
+  --answer-model opencodego/deepseek-v4.1-flash --judge-model <实际可用的独立裁判>
+```
+
+- `selected_provider` 是完整 provider 实例 id；探针必须检查合规短回复，失败长文本标成 `provider_failure_text`。
+- `eval_answer.py --resume` 按 `(id,mode,run)` 跳过成功样本、重试错误样本；CSV 区分 `answer_status/judge_status`，失败保守记0。完整答案不截断。
+- `eval_rejudge.py` 对已保存完整回答换裁判，不重新生成；`answer_sha256` 必须对应。
+- `eval_stats.py` 先题内聚合，再报重复标准差与跨度≥2题数。`eval_judge_agreement.py` 报同一回答上两裁判的二次加权 kappa 与配对分数差。
+- `eval_review.py` 分层匿名抽样，隐藏方案、模型、轮次、自动分；空白回收表合并后仍为 `pending_human`，不算人工结果。
+
+2026-12-18 门禁失败：DeepSeek 探针通过，预定独立裁判 `opencodego/gpt-6-luna` 与
+`opencodego/claude-haiku-5-5` 均被上游403拒绝并回退失效源。详见 `doc/RAG-独立评测报告.md`；
+未以同源自评替代独立主实验，邻域默认开关不变。

@@ -24,7 +24,7 @@ class EvalAnswerTest(unittest.TestCase):
                                               judge_model="otherprovider/judge-model"))
         request = urlopen.call_args.args[0]
         body = __import__("json").loads(request.data.decode())
-        self.assertEqual("otherprovider", body["selected_provider"])
+        self.assertEqual("otherprovider/judge-model", body["selected_provider"])
         self.assertEqual("judge-model", body["selected_model"])
         self.assertEqual("fixture-token", request.get_header("X-api-key"))
 

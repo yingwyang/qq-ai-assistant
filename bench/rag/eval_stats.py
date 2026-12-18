@@ -86,6 +86,9 @@ def summarize_mode(items):
     ids = sorted(items)
     scores = []
     good_rates = []
+    within_stds = []
+    ranges = []
+    repeated = []
     errors = 0
     observations = 0
     for qid in ids:
@@ -94,6 +97,12 @@ def summarize_mode(items):
         errors += sum(1 for s in bucket["scores"] if s == 0 or s < 1 or s > 5)
         scores.append(sum(bucket["scores"]) / len(bucket["scores"]))
         good_rates.append(sum(1 for s in bucket["scores"] if s >= 4) / len(bucket["scores"]))
+        mean = scores[-1]
+        within_stds.append(math.sqrt(sum((s - mean) ** 2 for s in bucket["scores"]) / len(bucket["scores"])))
+        spread = max(bucket["scores"]) - min(bucket["scores"])
+        ranges.append(spread)
+        if spread > 0:
+            repeated.append(qid)
     return {
         "question_ids": ids,
         "score": scores,
@@ -101,6 +110,9 @@ def summarize_mode(items):
         "n": len(ids),
         "observations": observations,
         "errors": errors,
+        "withinStd": within_stds,
+        "ranges": ranges,
+        "unstableIds": repeated,
     }
 
 
@@ -126,6 +138,13 @@ def mode_report(stat, resamples, rng):
         "scoreCI95": interval(score_means),
         "goodRate": round(sum(stat["good"]) / n, 4),
         "goodRateCI95": interval(good_means),
+        "repeatability": {
+            "observationsPerQuestion": round(stat["observations"] / n, 3),
+            "meanWithinQuestionStd": round(sum(stat["withinStd"]) / n, 4),
+            "maxWithinQuestionRange": max(stat["ranges"]),
+            "questionsWithRangeGte2": sum(1 for r in stat["ranges"] if r >= 2),
+            "unstableQuestionIds": stat["unstableIds"],
+        },
     }
 
 
@@ -214,15 +233,16 @@ def render_markdown(result, source_name):
         f"配对随机化 {result['permutations']} 次，seed `{result['seed']}`，"
         "95% 百分位置信区间。`score=0` 为失败，按 0 分计入均值并单独报告。",
         "",
-        "| 方案 | 题数 n | 观测/失败 | 平均分 | 平均分 95% CI | 良好率 | 良好率 95% CI |",
-        "|---|---:|---:|---:|---|---:|---|",
+        "| 方案 | 题数 n | 观测/失败 | 平均分 | 平均分 95% CI | 良好率 | 良好率 95% CI | 题内重复标准差 | 分数跨度≥2题数 |",
+        "|---|---:|---:|---:|---|---:|---|---:|---:|",
     ]
     for mode, s in result["modes"].items():
         ci = s["scoreCI95"]
         gci = s["goodRateCI95"]
         lines.append(
             f"| {mode} | {s['n']} | {s['observations']}/{s['errors']} | {s['meanScore']:.2f} | "
-            f"[{ci[0]:.2f}, {ci[1]:.2f}] | {s['goodRate'] * 100:.1f}% | [{gci[0] * 100:.1f}%, {gci[1] * 100:.1f}%] |"
+            f"[{ci[0]:.2f}, {ci[1]:.2f}] | {s['goodRate'] * 100:.1f}% | [{gci[0] * 100:.1f}%, {gci[1] * 100:.1f}%] | "
+            f"{s['repeatability']['meanWithinQuestionStd']:.3f} | {s['repeatability']['questionsWithRangeGte2']} |"
         )
     if result["comparisons"]:
         ref = result["reference"]

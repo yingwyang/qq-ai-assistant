@@ -12,11 +12,13 @@
 import argparse
 import concurrent.futures
 import csv
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -24,6 +26,31 @@ import urllib.request
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MYSQL = r"D:\Program Files\MySQL\MySQL Server 9.5\bin\mysql.exe"
 DEFAULT_MODEL = "opencodego/deepseek-v4.1-flash"
+DEFAULT_JUDGE = "opencodego/gpt-6-luna"
+PREPARED_MODES = ("none", "full", "rag", "rag_plain")
+# AstrBot 4.28 在所选上游失败后可能回落到失效的默认源，并把非答案文本作为普通
+# 流式分片返回。它们是传输/提供方故障，不能当作待评回答或裁判 JSON。
+FAILURE_PREFIXES = (
+    "LLM 请求失败",
+    "# 特殊情况处理（按优先级从上到下判断）",
+)
+
+
+def sha256_text(value):
+    return hashlib.sha256((value or "").encode("utf-8")).hexdigest()
+
+
+class ProviderReplyError(RuntimeError):
+    """上游没有返回可用文本（含 AstrBot 回落到无效默认源后的文本）。"""
+
+
+def is_provider_failure(text):
+    value = (text or "").lstrip("\ufeff \t\r\n")
+    if not value:
+        return True
+    if value.startswith(FAILURE_PREFIXES):
+        return True
+    return "未找到指定的提供商" in value or "All chat models failed" in value
 
 
 def load_env():
@@ -69,7 +96,9 @@ def astrbot_chat(prompt, timeout=120, model_ref=DEFAULT_MODEL):
         "message": prompt,
         "enable_streaming": False,
         "flags": {"enable_streaming": False, "enable_reasoning": False},
-        "selected_provider": provider,
+        # AstrBot provider 实例 id 是配置里的完整 `来源/模型`，不是来源名。
+        # 例如 opencodego/deepseek-v4.1-flash；只传 opencodego 会被回退到默认源。
+        "selected_provider": model_ref.strip(),
         "selected_model": model_name,
     }).encode("utf-8")
     req = urllib.request.Request("http://127.0.0.1:6185/api/v1/chat", data=body)
@@ -92,6 +121,13 @@ def astrbot_chat(prompt, timeout=120, model_ref=DEFAULT_MODEL):
         if obj.get("type") == "plain" and obj.get("data"):
             out.append(str(obj["data"]))
     return "".join(out).strip()
+
+
+def checked_chat(prompt, timeout=120, model_ref=DEFAULT_MODEL):
+    result = astrbot_chat(prompt, timeout=timeout, model_ref=model_ref)
+    if is_provider_failure(result):
+        raise ProviderReplyError("AstrBot/provider returned no usable answer")
+    return result
 
 
 def kb_context(base, token, group_id, question, topk=5):
@@ -154,7 +190,7 @@ def ask_with_context(question, context, bounded=True, answer_model=DEFAULT_MODEL
                   + context + "\n\n[问题]\n" + question)
     else:
         prompt = "你是 QQ 群聊助手，请直接、简洁地回答下面的问题。\n\n[问题]\n" + question
-    return astrbot_chat(prompt, model_ref=answer_model)
+    return checked_chat(prompt, model_ref=answer_model)
 
 
 def judge(question, gold, answer, judge_model=DEFAULT_MODEL):
@@ -164,11 +200,11 @@ def judge(question, gold, answer, judge_model=DEFAULT_MODEL):
               f"[问题]\n{question}\n\n[参考答案]\n{gold}\n\n[待评回答]\n{answer}")
     for _ in range(2):
         try:
-            raw = astrbot_chat(prompt, timeout=90, model_ref=judge_model)
+            raw = checked_chat(prompt, timeout=90, model_ref=judge_model)
             m = re.search(r'"score"\s*:\s*([1-5])', raw)
             if m:
                 return int(m.group(1))
-            m = re.search(r"\b([1-5])\b", raw)
+            m = re.search(r"\b([1-5])\b", raw) if len(raw) <= 80 else None
             if m:
                 return int(m.group(1))
         except Exception:
@@ -198,12 +234,146 @@ def run_one(item, mode, base, token, run=0, answer_model=DEFAULT_MODEL, judge_mo
                 "answer_model": answer_model, "judge_model": judge_model}
 
 
+def call_with_retry(fn, attempts=3, backoff=1.0):
+    """有限重试模型调用；最终失败向上抛出，由调用者记录为显式错误而不是空答案。"""
+    last = None
+    for i in range(max(1, attempts)):
+        try:
+            return fn()
+        except Exception as exc:
+            last = exc
+            if i + 1 < attempts:
+                time.sleep(backoff * (i + 1))
+    raise last
+
+
+PREPARED_FIELDS = [
+    "id", "type", "mode", "run", "score", "answer", "answer_chars", "answer_sha256",
+    "context_sha256", "answer_status", "judge_status", "error_type",
+    "answer_latency_ms", "judge_latency_ms", "answer_model", "judge_model",
+]
+
+
+def run_prepared_one(item, mode, run, answer_model, judge_model, attempts=3):
+    """只从冻结输入作答，再由指定裁判评分；完整回答不截断，异常分类可见。"""
+    q = item["question"]
+    contexts = item.get("contexts") or {}
+    row = {
+        "id": item["id"], "type": item.get("type") or "", "mode": mode, "run": run,
+        "score": 0, "answer": "", "answer_chars": 0, "answer_sha256": sha256_text(""),
+        "context_sha256": sha256_text(""), "answer_status": "not_run", "judge_status": "not_run",
+        "error_type": "", "answer_latency_ms": 0, "judge_latency_ms": 0,
+        "answer_model": answer_model, "judge_model": judge_model,
+    }
+    try:
+        if mode not in PREPARED_MODES:
+            raise ValueError(f"prepared 不支持模式 {mode}")
+        context = "" if mode == "none" else contexts.get(mode)
+        if context is None:
+            raise ValueError(f"快照缺少 {mode} 上下文")
+        row["context_sha256"] = sha256_text(context)
+        started = time.perf_counter()
+        answer = call_with_retry(
+            lambda: ask_with_context(q, context, bounded=(mode != "none"), answer_model=answer_model),
+            attempts=attempts)
+        row["answer_latency_ms"] = round((time.perf_counter() - started) * 1000)
+        if not answer:
+            raise ProviderReplyError("empty answer")
+        row.update({"answer": answer, "answer_chars": len(answer), "answer_sha256": sha256_text(answer),
+                    "answer_status": "ok"})
+    except Exception as exc:
+        row.update({"answer_status": "answer_error", "error_type": f"answer:{type(exc).__name__}"})
+        return row
+    try:
+        started = time.perf_counter()
+        score = call_with_retry(lambda: judge(q, item.get("gold_text") or "", answer, judge_model=judge_model),
+                                attempts=attempts)
+        row["judge_latency_ms"] = round((time.perf_counter() - started) * 1000)
+        if 1 <= int(score) <= 5:
+            row.update({"score": int(score), "judge_status": "ok"})
+        else:
+            row.update({"score": 0, "judge_status": "judge_error", "error_type": "judge:invalid_score"})
+    except Exception as exc:
+        row.update({"score": 0, "judge_status": "judge_error", "error_type": f"judge:{type(exc).__name__}"})
+    return row
+
+
+def _load_jsonl_latest(path):
+    latest = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                    latest[(str(row["id"]), str(row["mode"]), int(row["run"]))] = row
+                except (ValueError, KeyError, TypeError):
+                    continue  # 容忍中断留下的末尾半行
+    return latest
+
+
+def run_prepared_main(args, items, prepared_rows, modes):
+    run_dir = args.run_dir
+    os.makedirs(run_dir, exist_ok=True)
+    checkpoint = args.checkpoint or os.path.join(run_dir, "primary.jsonl")
+    out = args.out or os.path.join(run_dir, "primary.csv")
+    if os.path.exists(checkpoint) and not args.resume:
+        raise FileExistsError(f"检查点已存在，续跑请加 --resume: {checkpoint}")
+    existing = _load_jsonl_latest(checkpoint)
+    tasks = []
+    for item in items:
+        for mode in modes:
+            for run in range(1, args.repeats + 1):
+                key = (str(item["id"]), mode, run)
+                old = existing.get(key)
+                if args.resume and old and old.get("answer_status") == "ok" and old.get("judge_status") == "ok":
+                    continue
+                tasks.append((item, mode, run))
+    print(f"prepared={len(items)} tasks={len(tasks)} reused={len(items) * len(modes) * args.repeats - len(tasks)} workers={args.workers}", flush=True)
+    lock = threading.Lock()
+    done = 0
+    if tasks:
+        with open(checkpoint, "a", encoding="utf-8") as sink:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
+                futures = [pool.submit(run_prepared_one, item, mode, run, args.answer_model, args.judge_model, args.max_attempts)
+                           for item, mode, run in tasks]
+                for fut in concurrent.futures.as_completed(futures):
+                    row = fut.result()
+                    line = json.dumps(row, ensure_ascii=False) + "\n"
+                    with lock:
+                        sink.write(line)
+                        sink.flush()
+                        existing[(str(row["id"]), row["mode"], row["run"])] = row
+                        done += 1
+                        if done % 25 == 0 or done == len(tasks):
+                            print(f"progress {done}/{len(tasks)}", flush=True)
+    rows = sorted(existing.values(), key=lambda r: (str(r["id"]), r["mode"], int(r["run"])))
+    tmp = out + ".tmp"
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    with open(tmp, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=PREPARED_FIELDS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    os.replace(tmp, out)
+    for mode in modes:
+        part = [r for r in rows if r["mode"] == mode]
+        print(f"{mode}: rows={len(part)} answer_ok={sum(r['answer_status'] == 'ok' for r in part)} "
+              f"judge_ok={sum(r['judge_status'] == 'ok' for r in part)} "
+              f"avg={sum(r['score'] for r in part) / len(part):.3f}" if part else f"{mode}: rows=0")
+    print(f"out={out} checkpoint={checkpoint}")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8081")
     ap.add_argument("--token", default=os.environ.get("QQAI_TOKEN", ""))
     ap.add_argument("--file", default=os.path.join(REPO, "bench/rag/questions.jsonl"))
-    ap.add_argument("--out", default=os.path.join(REPO, "bench/rag/results/answer-eval.csv"))
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--prepared", default="", help="eval_prepare 冻结的 contexts.jsonl；提供时只从快照作答")
+    ap.add_argument("--run-dir", default="", help="本阶段运行目录；默认保存 checkpoint 与 primary.csv")
+    ap.add_argument("--checkpoint", default="", help="可选检查点 JSONL 路径")
+    ap.add_argument("--resume", action="store_true", help="跳过已成功作答且成功评分的键，重试错误键")
+    ap.add_argument("--max-attempts", type=int, default=3)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--modes", default="none,full,rag")
@@ -212,7 +382,7 @@ def main():
     ap.add_argument("--judge-model", default=DEFAULT_MODEL,
                     help="裁判模型 provider/model；可靠性实验应指定与作答不同的模型")
     args = ap.parse_args()
-    if not args.token:
+    if not args.prepared and not args.token:
         print("missing --token or QQAI_TOKEN", file=sys.stderr)
         return 2
     if args.repeats < 1:
@@ -229,6 +399,27 @@ def main():
     if args.limit > 0:
         items = items[:args.limit]
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
+    if args.prepared:
+        if not args.run_dir:
+            print("--prepared 需要 --run-dir", file=sys.stderr)
+            return 2
+        unsupported = [m for m in modes if m not in PREPARED_MODES]
+        if unsupported:
+            print(f"--prepared 不支持模式: {unsupported}", file=sys.stderr)
+            return 2
+        prepared = {}
+        with open(args.prepared, encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    row = json.loads(line)
+                    prepared[str(row["id"])] = row
+        missing = [str(item["id"]) for item in items if str(item["id"]) not in prepared]
+        if missing:
+            print(f"快照缺少题目: {missing[:5]}", file=sys.stderr)
+            return 2
+        return run_prepared_main(args, [prepared[str(item["id"])] for item in items], prepared, modes)
+    if not args.out:
+        args.out = os.path.join(REPO, "bench/rag/results/answer-eval.csv")
     tasks = [(item, mode, run) for item in items for mode in modes for run in range(1, args.repeats + 1)]
     results = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
