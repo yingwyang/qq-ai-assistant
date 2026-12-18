@@ -1,0 +1,121 @@
+{
+  "models": {
+    "answer": "opencodego/deepseek-v4.1-flash",
+    "independentJudge": "opencodego/gpt-6-luna",
+    "selfJudge": "opencodego/deepseek-v4.1-flash"
+  },
+  "modes": {
+    "none": {
+      "nQuestions": 100,
+      "observations": 300,
+      "answerErrors": 0,
+      "independentJudgeErrors": 0,
+      "selfJudgeErrors": 0,
+      "avgAnswerChars": 201.0,
+      "medianAnswerChars": 124.0,
+      "avgAnswerLatencyMs": 20522,
+      "avgIndependentJudgeLatencyMs": 2774,
+      "independentScores": {
+        "1": 202,
+        "2": 44,
+        "3": 29,
+        "4": 23,
+        "5": 2
+      },
+      "selfScores": {
+        "1": 201,
+        "2": 59,
+        "3": 21,
+        "4": 9,
+        "5": 10
+      }
+    },
+    "full": {
+      "nQuestions": 100,
+      "observations": 300,
+      "answerErrors": 0,
+      "independentJudgeErrors": 0,
+      "selfJudgeErrors": 0,
+      "avgAnswerChars": 187.2,
+      "medianAnswerChars": 146.0,
+      "avgAnswerLatencyMs": 20794,
+      "avgIndependentJudgeLatencyMs": 2596,
+      "independentScores": {
+        "1": 118,
+        "2": 20,
+        "3": 29,
+        "4": 111,
+        "5": 22
+      },
+      "selfScores": {
+        "1": 109,
+        "2": 23,
+        "3": 12,
+        "4": 40,
+        "5": 116
+      }
+    },
+    "rag": {
+      "nQuestions": 100,
+      "observations": 300,
+      "answerErrors": 0,
+      "independentJudgeErrors": 0,
+      "selfJudgeErrors": 0,
+      "avgAnswerChars": 139.3,
+      "medianAnswerChars": 117.0,
+      "avgAnswerLatencyMs": 17544,
+      "avgIndependentJudgeLatencyMs": 2781,
+      "independentScores": {
+        "1": 16,
+        "2": 12,
+        "3": 24,
+        "4": 126,
+        "5": 122
+      },
+      "selfScores": {
+        "1": 17,
+        "2": 4,
+        "3": 15,
+        "4": 67,
+        "5": 197
+      }
+    },
+    "rag_plain": {
+      "nQuestions": 100,
+      "observations": 300,
+      "answerErrors": 0,
+      "independentJudgeErrors": 0,
+      "selfJudgeErrors": 0,
+      "avgAnswerChars": 130.6,
+      "medianAnswerChars": 121.5,
+      "avgAnswerLatencyMs": 16481,
+      "avgIndependentJudgeLatencyMs": 2737,
+      "independentScores": {
+        "1": 20,
+        "2": 16,
+        "3": 19,
+        "4": 144,
+        "5": 101
+      },
+      "selfScores": {
+        "1": 17,
+        "2": 10,
+        "3": 22,
+        "4": 65,
+        "5": 186
+      }
+    }
+  },
+  "neighborDecision": {
+    "primaryMetric": "independent mean score (rag - rag_plain)",
+    "pairedQuestions": 100,
+    "meanDelta": 0.12,
+    "wins": 40,
+    "ties": 38,
+    "losses": 22,
+    "goodRateDelta": 0.01,
+    "rule": "keep enabled iff meanDelta > 0 and bootstrap CI lower bound > 0",
+    "decision": "keep_enabled",
+    "productionChanged": false
+  }
+}

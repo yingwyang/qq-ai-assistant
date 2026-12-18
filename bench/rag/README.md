@@ -125,6 +125,10 @@ python bench/rag/eval_answer.py --prepared bench/rag/runs/phase2-<日期>/snapsh
 - `eval_stats.py` 先题内聚合，再报重复标准差与跨度≥2题数。`eval_judge_agreement.py` 报同一回答上两裁判的二次加权 kappa 与配对分数差。
 - `eval_review.py` 分层匿名抽样，隐藏方案、模型、轮次、自动分；空白回收表合并后仍为 `pending_human`，不算人工结果。
 
-2026-12-18 门禁失败：DeepSeek 探针通过，预定独立裁判 `opencodego/gpt-6-luna` 与
-`opencodego/claude-haiku-5-5` 均被上游403拒绝并回退失效源。详见 `doc/RAG-独立评测报告.md`；
-未以同源自评替代独立主实验，邻域默认开关不变。
+2026-12-18 实跑：首次探针遇上游403与失效回退源，严格拒绝错误文本后重试，三个模型均通过。冻结100题后
+完成1200条回答（4×100×3）与GPT‑6 Luna独立复评，1200条零失败、回答哈希逐条一致；同源DeepSeek复评
+也全部成功。独立裁判下 RAG 4.09、全量2.66、无检索1.60、仅锚点3.97；同源给RAG 4.41，对同一回答高估
+0.32分。邻域 RAG−仅锚点 +0.12，95% CI [+0.04,+0.20]，p=0.00700，满足预设维持开启规则；效应小、
+22/100题平均分退化，良好率差CI跨0。人工盲评30条已匿名分层生成，`human-review.json`状态为
+`pending_human`（0/30），未把模型评分当人工结果。产物在 `bench/rag/results/phase2-20261218/`，
+完整表、局限和复现命令见 `doc/RAG-独立评测报告.md`。

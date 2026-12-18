@@ -325,7 +325,8 @@ def run_prepared_main(args, items, prepared_rows, modes):
             for run in range(1, args.repeats + 1):
                 key = (str(item["id"]), mode, run)
                 old = existing.get(key)
-                if args.resume and old and old.get("answer_status") == "ok" and old.get("judge_status") == "ok":
+                if (args.resume and old and old.get("answer_status") == "ok" and old.get("judge_status") == "ok"
+                        and old.get("answer_model") == args.answer_model and old.get("judge_model") == args.judge_model):
                     continue
                 tasks.append((item, mode, run))
     print(f"prepared={len(items)} tasks={len(tasks)} reused={len(items) * len(modes) * args.repeats - len(tasks)} workers={args.workers}", flush=True)

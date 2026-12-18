@@ -12,7 +12,8 @@ import time
 
 import eval_answer
 
-FIELDS = ["id", "type", "mode", "run", "score", "judge_status", "judge_model", "judge_latency_ms", "answer_sha256"]
+FIELDS = ["id", "type", "mode", "run", "score", "judge_status", "judge_model", "judge_latency_ms", "answer_sha256",
+          "answer_status", "answer", "answer_chars"]
 
 
 def run_rejudge_one(row, question, gold, judge_model, attempts):
@@ -27,11 +28,12 @@ def run_rejudge_one(row, question, gold, judge_model, attempts):
         return {"id": row["id"], "type": row["type"], "mode": row["mode"], "run": int(row["run"]),
                 "score": int(score) if ok else 0, "judge_status": "ok" if ok else "judge_error",
                 "judge_model": judge_model, "judge_latency_ms": round((time.perf_counter() - started) * 1000),
-                "answer_sha256": digest}
+                "answer_sha256": digest, "answer_status": "ok", "answer": row["answer"], "answer_chars": len(row["answer"])}
     except Exception:
         return {"id": row["id"], "type": row["type"], "mode": row["mode"], "run": int(row["run"]),
                 "score": 0, "judge_status": "judge_error", "judge_model": judge_model,
-                "judge_latency_ms": round((time.perf_counter() - started) * 1000), "answer_sha256": digest}
+                "judge_latency_ms": round((time.perf_counter() - started) * 1000), "answer_sha256": digest,
+                "answer_status": "ok", "answer": row["answer"], "answer_chars": len(row["answer"])}
 
 
 def main():
@@ -103,6 +105,12 @@ def main():
                         if done % 25 == 0 or done == len(tasks):
                             print(f"progress {done}/{len(tasks)}", flush=True)
     rows = sorted(existing.values(), key=lambda r: (str(r["id"]), r["mode"], int(r["run"])))
+    # 早期检查点只含评分；按同一键从原回答补回正文，便于盲评且不重呼模型。
+    answer_by_key = {(str(r["id"]), r["mode"], int(r["run"])): r for r in sources}
+    for row in rows:
+        source = answer_by_key.get((str(row["id"]), row["mode"], int(row["run"])))
+        if source:
+            row.update({"answer_status": "ok", "answer": source["answer"], "answer_chars": len(source["answer"])})
     tmp = out + ".tmp"
     with open(tmp, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")

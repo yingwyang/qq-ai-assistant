@@ -125,9 +125,10 @@ def main():
     ap.add_argument("--out-json", default="")
     ap.add_argument("--out-md", default="")
     ap.add_argument("--resamples", type=int, default=20000)
+    ap.add_argument("--seed", type=int, default=20261218)
     args = ap.parse_args()
     try:
-        result = analyze(args.primary, args.rejudge, args.resamples)
+        result = analyze(args.primary, args.rejudge, args.resamples, args.seed)
     except (OSError, ValueError, KeyError) as exc:
         print(f"eval_judge_agreement: {exc}", file=sys.stderr)
         return 2

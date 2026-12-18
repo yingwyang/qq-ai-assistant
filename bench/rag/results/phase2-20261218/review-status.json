@@ -1,0 +1,6 @@
+{
+  "schema": "qqai.rag.review-key.v1",
+  "selected": 30,
+  "blindOut": "D:\\ai\\Documents\\qq-web\\qq-ai-assistant\\bench\\rag\\runs\\phase2-20261218\\self-repeated/review-blind-30.csv",
+  "keyOut": "D:\\ai\\Documents\\qq-web\\qq-ai-assistant\\bench\\rag\\runs\\phase2-20261218\\self-repeated/review-key-30.json"
+}

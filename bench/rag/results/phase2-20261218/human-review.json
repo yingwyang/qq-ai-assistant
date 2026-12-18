@@ -1,0 +1,6 @@
+{
+  "schema": "qqai.rag.human-review.v1",
+  "expected": 30,
+  "completed": 0,
+  "status": "pending_human"
+}

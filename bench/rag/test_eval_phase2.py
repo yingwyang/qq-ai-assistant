@@ -91,6 +91,9 @@ class Phase2Test(unittest.TestCase):
                 args.resume = True
                 eval_answer.run_prepared_main(args, [item], {"q1": item}, ["rag"])
                 self.assertEqual(1, run.call_count, "成功键续跑不再调用模型")
+                args.judge_model = "j/different-judge"
+                eval_answer.run_prepared_main(args, [item], {"q1": item}, ["rag"])
+                self.assertEqual(2, run.call_count, "换裁判续跑不能复用另一裁判的评分")
             with open(args.out, encoding="utf-8-sig", newline="") as f:
                 rows = list(csv.DictReader(f))
             self.assertEqual(1, len(rows))

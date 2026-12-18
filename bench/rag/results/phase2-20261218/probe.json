@@ -1,6 +1,6 @@
 {
   "schema": "qqai.rag.model-probe.v1",
-  "createdAt": "2026-12-18T10:46:27.494995+00:00",
+  "createdAt": "2026-12-18T12:20:40.526790+00:00",
   "routing": "selected_provider=full provider instance id; selected_model=model name",
   "models": [
     {
@@ -8,27 +8,27 @@
       "prompt": "Reply with exactly OK and nothing else.",
       "pass": true,
       "status": "ok",
-      "latencyMs": 2096,
+      "latencyMs": 2307,
       "responseLength": 2,
       "responseSha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3"
     },
     {
       "model": "opencodego/gpt-6-luna",
       "prompt": "Reply with exactly OK and nothing else.",
-      "pass": false,
-      "status": "provider_failure_text",
-      "latencyMs": 1272,
-      "responseLength": 1639,
-      "responseSha256": "5c024f01d001479b27e91254606ebd64a62fcae841d9ce2b301aac99ee6d8757"
+      "pass": true,
+      "status": "ok",
+      "latencyMs": 1644,
+      "responseLength": 2,
+      "responseSha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3"
     },
     {
       "model": "opencodego/claude-haiku-5-5",
       "prompt": "Reply with exactly OK and nothing else.",
-      "pass": false,
-      "status": "provider_failure_text",
-      "latencyMs": 908,
-      "responseLength": 1639,
-      "responseSha256": "5c024f01d001479b27e91254606ebd64a62fcae841d9ce2b301aac99ee6d8757"
+      "pass": true,
+      "status": "ok",
+      "latencyMs": 2224,
+      "responseLength": 2,
+      "responseSha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3"
     }
   ]
 }
