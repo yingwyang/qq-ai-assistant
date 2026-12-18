@@ -1,7 +1,7 @@
 ---
 title: 收不到 QQ 消息
 description: 按 NapCat、SnowLuma 与 QQ 官方机器人分渠道排查消息接入
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 群里正在聊天，网页没有新消息，先确认系统当前使用哪个渠道。系统支持 NapCat、SnowLuma、QQ 官方机器人；前两者通过 OneBot 接入，官方机器人通过 OpenAPI 与 WebSocket 接收事件。组件显示运行中只说明进程或端口正常，不等于 QQ 已登录、渠道已切过去或群消息权限已开启。
@@ -36,6 +36,8 @@ updated: 2026-12-17
 
 1. 在「IM 接入」确认当前渠道是 SnowLuma，并按提示重启后端。SnowLuma 可手动启停；只有当前渠道为 SnowLuma 时，后端才会在启动时自动拉起它。
 2. Windows 本机先登录 QQ 客户端，再打开 SnowLuma 控制台，执行「进程注入」并等待加载完成，确认 OneBot 显示上线。Docker 部署从管理入口进入 noVNC 操作。控制台只在新窗口打开，关掉原窗口不代表进程已登出。
+   **换 QQ 时要额外检查上报器：** SnowLuma 按登录 QQ 分别保存网络配置，旧号配好上报不代表新号自动继承。新号能正常看群、SnowLuma 日志不断出现 `[Event]`，但 `OneBot` 启动日志是 `adapters=2`、没有 `qqai-backend` 的 POST，网页也不入库，通常就是新号的 HTTP 客户端列表为空。
+   管理员先停止 SnowLuma（避免运行中的实例覆盖文件），在项目根目录执行 `node qqai-launcher/sync-snowluma-report.mjs --check-only` 检查；去掉 `--check-only` 会从已有正常账号复用后端上报节点，为缺少上报器的新账号补齐，并开启自身消息上报。脚本只改动 SnowLuma 各 QQ 的 `onebot_<QQ>.json`，写前备份，不修改其他客户端或端口。随后重新启动 SnowLuma，使其载入新号的配置；日志应显示 `adapters=3`，不再出现 `[OneBot.POST] [qqai-backend] ... failed`。只重启后端不会让 SnowLuma 重新读取账号配置。
 3. 核对 OneBot HTTP 地址、OneBot Token 和 Webhook Token。SnowLuma 后端上报地址为 `http://<后端地址>:8081/api/napcat/webhook`，Webhook Token 要与后端配置一致；地址中的后台端口和主机要按实际部署替换。管理员可点「测试配置」，它会实际向 OneBot 查询登录信息，用来确认凭据和连接可用。
 4. 需要显示机器人自己发出的消息时，确认配置开启自身消息上报（`reportSelfMessage`）；HTTP 服务端和人客户端两处都要开启。只看到群友消息、看不到机器人回复时优先检查这里。
 5. 配置已保存但新消息不入库，检查后端是否仍使用旧地址或旧 Token；涉及进程启动时读取的凭据，重启对应后端后再发送一条新消息验证。

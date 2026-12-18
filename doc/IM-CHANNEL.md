@@ -103,6 +103,14 @@ Token 与后台「Webhook Token」一致；否则后端会按 fail-closed 直接
 > **必须把 `reportSelfMessage` 设为 true**（httpServers 与 httpClients 都要）：
 > SnowLuma 默认不上报自己发的消息，网页里会「看不到自己说的话」。改完重启 SnowLuma。
 
+**换 QQ 的高频坑（2026-12-18 实测）**：SnowLuma 的 `config/onebot_<QQ>.json` 是按登录账号分别保存的 `snapshot`。
+旧号配置过 HTTP 客户端，不代表新号继承。新号默认 `httpClients: []`，它自己的日志仍会收到 `[Event]`，但只启用
+HTTP/WS 服务端（`network startup applied ... adapters=2`），不会向铃音后端 POST；后端日志看不到对应入站请求。
+在项目根目录先停止 SnowLuma，再运行 `node qqai-launcher/sync-snowluma-report.mjs`（加 `--check-only` 只检查）。
+它从已有正常账号复用后端 URL 与令牌，为所有已知 QQ 补齐 `qqai-backend` 上报器并开启自身消息上报，写前备份，
+不改其他适配器。重启 SnowLuma 后应见 `adapters=3`。再次换到从未登录过的 QQ 时也要执行并在之后重启 SnowLuma。
+脚本与回归测试位于 `qqai-launcher/sync-snowluma-report.mjs`、`sync-snowluma-report.test.mjs`。
+
 **保存后**：OneBot 地址/Token 会立刻应用到运行时；切换渠道本身仍需重启后端。
 **测试配置**：现在会真的请求 `/get_login_info`（3 秒超时），返回「可达/未登录/在线 + QQ 昵称」；不再只回“已保存”。
 
