@@ -387,7 +387,7 @@ public class AstrBotController {
     /**
      * P2：在分析提示词末尾追加群历史检索片段作为背景；开关关闭或检索不可用时原样返回。
      */
-    private String appendKbAnalysisBackground(String prompt, String groupId, String analysisType,
+    private String appendKbAnalysisBackground(String prompt, String groupId, String selfQq, String analysisType,
                                                String messageContents) {
         if (kbSearchService == null || kbProperties == null || !kbProperties.isEnabled()
                 || !kbProperties.isAnalysisHistory()) {
@@ -400,7 +400,7 @@ public class AstrBotController {
             String sample = messageContents.substring(0, Math.min(300, messageContents.length()));
             String query = (analysisType == null ? "" : analysisType + " ") + sample;
             java.util.List<com.qqai.kb.KbSnippet> hits = com.qqai.kb.KbSearchService.evidenceForPrompt(
-                    kbSearchService.searchWithNeighbors(groupId, query, 3));
+                    kbSearchService.searchWithNeighbors(groupId, selfQq, query, 3));
             if (hits == null || hits.isEmpty()) {
                 return prompt;
             }
@@ -431,11 +431,16 @@ public class AstrBotController {
         // 现在真正生效并收敛到 [1, MAX_ANALYZE_MESSAGES]，分析本来就只吃末尾若干条样本。
         int messageCount = resolveAnalyzeMessageCount(request.get("messageCount"));
         String analysisType = request.get("type") instanceof String typeStr ? typeStr : "summary";
+        String selfQq = com.qqai.service.AstrBotConversationService.normalizeScope(
+                request.get("selfQq") instanceof String value ? value : null);
 
         if (groupId == null || groupId.trim().isEmpty()) {
             Map<String, Object> errorResult = new HashMap<>();
             errorResult.put("error", "群号不能为空");
             return ResponseEntity.badRequest().body(errorResult);
+        }
+        if (selfQq == null) {
+            return ResponseEntity.badRequest().body(Map.of("status", "error", "message", "缺少群所属账号 selfQq"));
         }
 
         Long creditReservationId = null;
@@ -444,34 +449,27 @@ public class AstrBotController {
         try {
             // 1. 从数据库获取最近的消息（有界：只取最近 messageCount 条有效消息）
             // 首先尝试用 groupId 查询，如果为空，再尝试用 group_name 查询
-            String resolvedGroupId = groupId;
-            List<Message> messages = messageService.getRecentActiveMessages(groupId, messageCount);
-
-            // 如果 groupId 查询为空，尝试用 group_name 查询
-            if (messages.isEmpty() && !groupId.matches("\\d+")) {
-                // 查询群号
+            String resolvedGroupId = groupId.trim();
+            // groupId 也可以是群名：先解析出数字群号，再按账号校验与取样。
+            if (!resolvedGroupId.matches("\\d+")) {
                 String sql = "SELECT group_id FROM chat_groups WHERE group_name = ? AND active = 1 LIMIT 1";
-                log.debug("尝试用群名查询群号: {}", groupId);
                 try {
                     jakarta.persistence.Query query = entityManager.createNativeQuery(sql);
                     query.setParameter(1, groupId);
                     Object result = query.getSingleResult();
                     if (result != null) {
-                        String actualGroupId = result.toString();
-                        log.debug("找到群号: {}", actualGroupId);
-                        resolvedGroupId = actualGroupId;
-                        messages = messageService.getRecentActiveMessages(actualGroupId, messageCount);
+                        resolvedGroupId = result.toString();
                     }
                 } catch (Exception e) {
                     log.warn("群名查询失败: {}", e.getMessage());
                 }
             }
 
-            // 权限:仅允许分析自己绑定 QQ 拥有的群(管理员豁免)
-            if (!securityHelper.isAdmin() && !securityHelper.hasGroupAccess(resolvedGroupId)) {
+            if (!securityHelper.hasAccountAccess(resolvedGroupId, selfQq)) {
                 return ResponseEntity.status(403)
-                        .body(Map.of("status", "error", "message", "无权分析该群聊"));
+                        .body(Map.of("status", "error", "message", "无权分析该账号在此群的聊天记录"));
             }
+            List<Message> messages = messageService.getRecentActiveMessages(resolvedGroupId, selfQq, messageCount);
             
             // 2. 构造富媒体消息内容 + 分析提示词
             RichMessageRenderer.RenderedBatch rendered = buildRenderedBatch(messages);
@@ -513,7 +511,7 @@ public class AstrBotController {
             // 旧模板 analysis.group 可能没有 {messageContents} 变量，手动追加到 prompt 末尾
             prompt = prompt + "\n\n以下是最近群聊消息：\n" + messageContents;
             // P2：附带群历史检索片段作为背景（可关；检索不可用时静默跳过）
-            prompt = appendKbAnalysisBackground(prompt, resolvedGroupId, analysisType, messageContents);
+            prompt = appendKbAnalysisBackground(prompt, resolvedGroupId, selfQq, analysisType, messageContents);
             // 有图时补充「可以直接看图」的说明（否则模板里的保守规则会让模型答"内容未知"）
             prompt = mediaSupport.augmentPromptForImages(prompt, rendered.getAllImageUrls());
 
@@ -640,8 +638,13 @@ public class AstrBotController {
         String groupId = (String) request.get("groupId");
         Object rawIds = request.get("messageIds");
         String analysisType = (String) request.getOrDefault("analysisType", "summary");
+        String selfQq = com.qqai.service.AstrBotConversationService.normalizeScope(
+                request.get("selfQq") instanceof String value ? value : null);
 
         // 1. 校验参数
+        if (groupId == null || groupId.isBlank() || selfQq == null) {
+            return ResponseEntity.badRequest().body(Map.of("status", "error", "message", "群分析与选中分析必须指定 groupId 和 selfQq"));
+        }
         if (rawIds == null) {
             return ResponseEntity.badRequest().body(Map.of("status", "error", "message", "messageIds 不能为空"));
         }
@@ -680,17 +683,14 @@ public class AstrBotController {
         Long creditReservationUserId = securityHelper.getCurrentUserId();
         boolean creditSettled = false;
         try {
-            // 权限:分析指定群时需要该群访问权限(管理员豁免)
-            if (groupId != null && !groupId.isBlank()
-                    && !securityHelper.isAdmin() && !securityHelper.hasGroupAccess(groupId)) {
+            // 只能分析明确选择的群 + 接收账号；管理员也必须显式带 selfQq。
+            if (!securityHelper.hasAccountAccess(groupId, selfQq)) {
                 return ResponseEntity.status(403).body(Map.of(
-                        "status", "error", "message", "无权分析该群聊"));
+                        "status", "error", "message", "无权分析该账号在此群的聊天记录"));
             }
 
             // 2. 按 ID 批量查消息（原先逐个 getMessageById → N+1 查询；选中 100 条就是 100 次往返）
             List<Message> messages = new ArrayList<>();
-            List<String> userQqBindings = securityHelper.getCurrentUserQqBindings();
-            boolean isAdminUser = securityHelper.isAdmin();
             Map<Long, Message> fetched = messageService.getMessagesByIds(messageIds).stream()
                     .filter(m -> m.getId() != null)
                     .collect(java.util.stream.Collectors.toMap(Message::getId, m -> m, (a, b) -> a));
@@ -703,7 +703,7 @@ public class AstrBotController {
                 if (groupId != null && !groupId.isBlank() && !groupId.equals(m.getGroupId())) {
                     continue;
                 }
-                if (!isAdminUser && (m.getSelfQq() == null || !userQqBindings.contains(m.getSelfQq()))) {
+                if (!selfQq.equals(m.getSelfQq())) {
                     continue;
                 }
                 messages.add(m);
@@ -755,7 +755,7 @@ public class AstrBotController {
 
             String prompt = promptTemplateService.render("analysis.selected", groupType, templateVars);
             // P2：附带群历史检索片段作为背景（可关；检索不可用时静默跳过）
-            prompt = appendKbAnalysisBackground(prompt, groupId, analysisType, messageContents);
+            prompt = appendKbAnalysisBackground(prompt, groupId, selfQq, analysisType, messageContents);
             // 有图时补充「可以直接看图」的说明（同 /analyze）
             prompt = mediaSupport.augmentPromptForImages(prompt, rendered.getAllImageUrls());
 
@@ -1035,6 +1035,7 @@ public class AstrBotController {
             @RequestParam(value = "message", required = false) String message,
             @RequestParam(value = "conversationId", required = false) String conversationId,
             @RequestParam(value = "groupId", required = false) String groupId,
+            @RequestParam(value = "selfQq", required = false) String selfQq,
             @RequestParam(value = "userQq", required = false) String userQq,
             @RequestParam(value = "userNickname", required = false) String userNickname,
             @RequestParam(value = "model", required = false, defaultValue = "default") String model) {
@@ -1075,6 +1076,7 @@ public class AstrBotController {
             }
             if (conversationId != null && !conversationId.isBlank()) request.put("conversationId", conversationId);
             if (groupId != null && !groupId.isBlank()) request.put("groupId", groupId);
+            if (selfQq != null && !selfQq.isBlank()) request.put("selfQq", selfQq);
             if (userQq != null && !userQq.isBlank()) request.put("userQq", userQq);
             if (userNickname != null && !userNickname.isBlank()) request.put("userNickname", userNickname);
             request.put("model", model);
@@ -1135,6 +1137,9 @@ public class AstrBotController {
     public ResponseEntity<?> sendMessage(@RequestBody Map<String, Object> request) {
         String message = (String) request.get("message");
         String groupId = (String) request.get("groupId");
+        Object rawSelfQq = request.get("selfQq");
+        String selfQq = rawSelfQq == null || String.valueOf(rawSelfQq).isBlank()
+                ? null : String.valueOf(rawSelfQq).trim();
         String userQq = (String) request.get("userQq");
         String userNickname = (String) request.get("userNickname");
         String conversationId = (String) request.get("conversationId");
@@ -1162,6 +1167,7 @@ public class AstrBotController {
         if ((message == null || message.trim().isEmpty()) && hasImage) {
             message = "请看这张图片，说明其中的内容。";
         }
+        boolean groupScopeRequired = groupId != null && !groupId.isBlank();
 
         String currentConversationId = null;
         Long creditReservationId = null;
@@ -1171,6 +1177,18 @@ public class AstrBotController {
             Long userId = securityHelper.getCurrentUserId();
             creditReservationUserId = userId;
 
+            // 群聊会话与引用群历史都必须绑定明确的接收账号；缺失时 fail-closed。
+            if (groupScopeRequired && selfQq == null) {
+                return ResponseEntity.badRequest().body(Map.of(
+                        "status", "error", "message", "群聊对话需要指定当前群所属账号，请刷新页面并重新选择群"));
+            }
+
+            // 普通账号必须是当前用户的有效绑定且拥有该群；official 只走官方群 ACL。
+            if (groupScopeRequired && !securityHelper.hasAccountAccess(groupId, selfQq)) {
+                return ResponseEntity.status(403).body(Map.of(
+                        "status", "error", "message", "无权使用该 QQ 账号的群历史"));
+            }
+
             // 权限:带群上下文聊天时需要该群访问权限(管理员豁免)
             if (groupId != null && !groupId.isBlank()
                     && !securityHelper.isAdmin() && !securityHelper.hasGroupAccess(groupId)) {
@@ -1179,7 +1197,7 @@ public class AstrBotController {
             }
 
             AstrBotConversation conversation = conversationService.getOrCreateConversation(
-                    conversationId, userId, groupId, userQq, userNickname, model);
+                    conversationId, userId, groupId, selfQq, userQq, userNickname, model);
             currentConversationId = conversation.getConversationId();
 
             // 2. 读最近 10 条历史消息：只用于「上下文条数」计费与日志。
@@ -1196,7 +1214,7 @@ public class AstrBotController {
                 try {
                     // 先保留 Top-K 锚点排名，再将锚点与前后邻域扁平化为与 citations 一一对应的证据。
                     kbSnippets = com.qqai.kb.KbSearchService.evidenceForPrompt(
-                            kbSearchService.searchWithNeighbors(groupId, message, 0));
+                            kbSearchService.searchWithNeighbors(groupId, selfQq, message, 0));
                     if (!kbSnippets.isEmpty()) {
                         modelInput = kbContextBuilder.build(
                                 message, kbSnippets, kbProperties.getRetrieval().getMaxChars());
@@ -1369,6 +1387,7 @@ public class AstrBotController {
     @GetMapping("/conversations")
     public ResponseEntity<?> getConversations(
             @RequestParam(required = false) String groupId,
+            @RequestParam(required = false) String selfQq,
             @RequestParam(required = false) String userQq,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
@@ -1383,27 +1402,18 @@ public class AstrBotController {
 
             List<AstrBotConversation> conversations;
             if (groupId != null && !groupId.isEmpty()) {
-                // 按群筛选：需要验证当前用户是否有权访问该群
-                if (!securityHelper.hasGroupAccess(groupId)) {
+                // 群会话列表按当前用户 + 群 + 接收账号过滤，legacy 未归属记录不在此暴露。
+                String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+                if (!securityHelper.hasAccountAccess(groupId, scope)) {
                     ObjectNode error = objectMapper.createObjectNode();
                     error.put("status", "error");
-                    error.put("message", "无权访问该群");
+                    error.put("message", scope == null ? "缺少群所属账号 selfQq" : "无权访问该账号在此群的会话");
                     return ResponseEntity.status(403).body(error);
                 }
-                conversations = conversationService.getGroupConversations(groupId);
-            } else if (userQq != null && !userQq.isEmpty()) {
-                // 按 QQ 号筛选：只筛选当前用户绑定的 QQ 号
-                List<String> userQqBindings = securityHelper.getCurrentUserQqBindings();
-                if (!userQqBindings.contains(userQq)) {
-                    ObjectNode error = objectMapper.createObjectNode();
-                    error.put("status", "error");
-                    error.put("message", "无权访问该 QQ 号的对话");
-                    return ResponseEntity.status(403).body(error);
-                }
-                conversations = conversationService.getUserConversations(userQq);
+                conversations = conversationService.getAccountConversations(currentUserId, groupId, scope);
             } else {
-                // 默认返回当前用户的所有未归档对话
-                conversations = conversationService.getUserActiveConversations(currentUserId);
+                // 未选群只列普通对话，不把任何群账号的会话混进通用列表。
+                conversations = conversationService.getGeneralConversations(currentUserId);
             }
 
             ObjectNode result = objectMapper.createObjectNode();
@@ -1418,11 +1428,28 @@ public class AstrBotController {
         }
     }
 
+    /** 会话读取/修改的统一作用域判定：群会话必须同时带对接收账号并通过当前权限复核。 */
+    private boolean canAccessConversation(AstrBotConversation conv, Long currentUserId, String requestedSelfQq) {
+        if (conv == null || currentUserId == null || conv.getUserId() == null || !currentUserId.equals(conv.getUserId())) {
+            return false;
+        }
+        if (conv.getGroupId() != null && !conv.getGroupId().isBlank()) {
+            String rowScope = com.qqai.service.AstrBotConversationService.normalizeScope(conv.getSelfQq());
+            String requestScope = com.qqai.service.AstrBotConversationService.normalizeScope(requestedSelfQq);
+            if (rowScope == null || requestScope == null || !rowScope.equals(requestScope)) {
+                return false;
+            }
+            return securityHelper.hasAccountAccess(conv.getGroupId(), rowScope);
+        }
+        return conv.getSelfQq() == null;
+    }
+
     /**
      * 获取单个对话详情（验证权限）
      */
     @GetMapping("/conversations/{conversationId}")
-    public ResponseEntity<?> getConversation(@PathVariable String conversationId) {
+    public ResponseEntity<?> getConversation(@PathVariable String conversationId,
+                                             @RequestParam(required = false) String selfQq) {
         try {
             Long currentUserId = securityHelper.getCurrentUserId();
             if (currentUserId == null) {
@@ -1432,15 +1459,8 @@ public class AstrBotController {
             Optional<AstrBotConversation> conversation = conversationService.getConversation(conversationId);
             if (conversation.isPresent()) {
                 AstrBotConversation conv = conversation.get();
-                // 验证当前用户是否有权访问该会话
-                if (conv.getUserId() != null && !conv.getUserId().equals(currentUserId)) {
-                    return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权访问该对话"));
-                }
-                // 如果会话关联了群，验证群访问权限
-                if (conv.getGroupId() != null && !conv.getGroupId().isEmpty()) {
-                    if (!securityHelper.hasGroupAccess(conv.getGroupId())) {
-                        return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权访问该对话"));
-                    }
+                if (!canAccessConversation(conv, currentUserId, selfQq)) {
+                    return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权访问该账号的对话"));
                 }
                 ObjectNode result = objectMapper.createObjectNode();
                 result.put("status", "ok");
@@ -1466,7 +1486,8 @@ public class AstrBotController {
     public ResponseEntity<?> getConversationMessages(
             @PathVariable String conversationId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) String selfQq) {
         try {
             Long currentUserId = securityHelper.getCurrentUserId();
             if (currentUserId == null) {
@@ -1479,8 +1500,8 @@ public class AstrBotController {
                 return ResponseEntity.status(404).body(Map.of("status", "error", "message", "对话不存在"));
             }
             AstrBotConversation conv = conversation.get();
-            if (conv.getUserId() != null && !conv.getUserId().equals(currentUserId)) {
-                return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权访问该对话"));
+            if (!canAccessConversation(conv, currentUserId, selfQq)) {
+                return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权访问该账号的对话"));
             }
 
             List<AstrBotMessage> messages = conversationService.getConversationMessages(conversationId);
@@ -1503,14 +1524,29 @@ public class AstrBotController {
     public ResponseEntity<?> createConversation(@RequestBody Map<String, Object> request) {
         try {
             Long userId = securityHelper.getCurrentUserId();
+            if (userId == null) {
+                return ResponseEntity.status(401).body(Map.of("status", "error", "message", "未登录"));
+            }
             String groupId = (String) request.get("groupId");
+            String selfQq = (String) request.get("selfQq");
+            String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+            if (groupId != null && !groupId.isBlank()) {
+                if (scope == null) {
+                    return ResponseEntity.badRequest().body(Map.of("status", "error", "message", "缺少群所属账号 selfQq"));
+                }
+                if (!securityHelper.hasAccountAccess(groupId, scope)) {
+                    return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权使用该账号的群会话"));
+                }
+            } else {
+                scope = null;
+            }
             String userQq = (String) request.get("userQq");
             String userNickname = (String) request.get("userNickname");
             String title = (String) request.get("title");
             String model = (String) request.get("model");
 
             AstrBotConversation conversation = conversationService.createConversation(
-                    userId, groupId, userQq, userNickname, title, model);
+                    userId, groupId, scope, userQq, userNickname, title, model);
 
             ObjectNode result = objectMapper.createObjectNode();
             result.put("status", "ok");
@@ -1541,8 +1577,8 @@ public class AstrBotController {
             if (convOpt.isEmpty()) {
                 return ResponseEntity.status(404).body(Map.of("status", "error", "message", "对话不存在"));
             }
-            if (convOpt.get().getUserId() != null && !convOpt.get().getUserId().equals(currentUserId)) {
-                return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权操作该对话"));
+            if (!canAccessConversation(convOpt.get(), currentUserId, request.get("selfQq"))) {
+                return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权操作该账号的对话"));
             }
 
             String title = request.get("title");
@@ -1562,7 +1598,8 @@ public class AstrBotController {
      * 归档对话（验证权限）
      */
     @PostMapping("/conversations/{conversationId}/archive")
-    public ResponseEntity<?> archiveConversation(@PathVariable String conversationId) {
+    public ResponseEntity<?> archiveConversation(@PathVariable String conversationId,
+                                                 @RequestParam(required = false) String selfQq) {
         try {
             Long currentUserId = securityHelper.getCurrentUserId();
             if (currentUserId == null) {
@@ -1572,8 +1609,8 @@ public class AstrBotController {
             if (convOpt.isEmpty()) {
                 return ResponseEntity.status(404).body(Map.of("status", "error", "message", "对话不存在"));
             }
-            if (convOpt.get().getUserId() != null && !convOpt.get().getUserId().equals(currentUserId)) {
-                return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权操作该对话"));
+            if (!canAccessConversation(convOpt.get(), currentUserId, selfQq)) {
+                return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权操作该账号的对话"));
             }
 
             conversationService.archiveConversation(conversationId);
@@ -1592,7 +1629,8 @@ public class AstrBotController {
      * 删除对话（验证权限）
      */
     @DeleteMapping("/conversations/{conversationId}")
-    public ResponseEntity<?> deleteConversation(@PathVariable String conversationId) {
+    public ResponseEntity<?> deleteConversation(@PathVariable String conversationId,
+                                                @RequestParam(required = false) String selfQq) {
         try {
             Long currentUserId = securityHelper.getCurrentUserId();
             if (currentUserId == null) {
@@ -1602,8 +1640,8 @@ public class AstrBotController {
             if (convOpt.isEmpty()) {
                 return ResponseEntity.status(404).body(Map.of("status", "error", "message", "对话不存在"));
             }
-            if (convOpt.get().getUserId() != null && !convOpt.get().getUserId().equals(currentUserId)) {
-                return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权操作该对话"));
+            if (!canAccessConversation(convOpt.get(), currentUserId, selfQq)) {
+                return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权操作该账号的对话"));
             }
 
             conversationService.deleteConversation(conversationId);
@@ -1625,7 +1663,8 @@ public class AstrBotController {
      * 获取对话统计信息（验证权限）
      */
     @GetMapping("/conversations/{conversationId}/stats")
-    public ResponseEntity<?> getConversationStats(@PathVariable String conversationId) {
+    public ResponseEntity<?> getConversationStats(@PathVariable String conversationId,
+                                                  @RequestParam(required = false) String selfQq) {
         try {
             Long currentUserId = securityHelper.getCurrentUserId();
             if (currentUserId == null) {
@@ -1635,8 +1674,8 @@ public class AstrBotController {
             if (convOpt.isEmpty()) {
                 return ResponseEntity.status(404).body(Map.of("status", "error", "message", "对话不存在"));
             }
-            if (convOpt.get().getUserId() != null && !convOpt.get().getUserId().equals(currentUserId)) {
-                return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权访问该对话"));
+            if (!canAccessConversation(convOpt.get(), currentUserId, selfQq)) {
+                return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权访问该账号的对话"));
             }
 
             Map<String, Object> stats = conversationService.getConversationStats(conversationId);

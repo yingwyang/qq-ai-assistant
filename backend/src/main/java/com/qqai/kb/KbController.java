@@ -70,11 +70,12 @@ public class KbController {
         }
     }
 
-    /** 检索群历史片段：{@code GET /api/kb/search?q=&groupId=&topK=5} */
+    /** 检索群历史片段：{@code GET /api/kb/search?q=&groupId=&selfQq=&topK=5}；必须指定接收账号。 */
     @GetMapping("/search")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> search(
             @RequestParam String q,
             @RequestParam String groupId,
+            @RequestParam(required = false) String selfQq,
             @RequestParam(required = false, defaultValue = "0") int topK,
             @RequestParam(required = false, defaultValue = "false") boolean neighbors) {
 
@@ -82,19 +83,17 @@ public class KbController {
         if (userId == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.error(401, "未登录"));
         }
-        if (!securityHelper.isAdmin()) {
-            List<String> bindings = securityHelper.getCurrentUserQqBindings();
-            if (bindings.isEmpty()) {
-                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "请先绑定QQ账号"));
-            }
-            if (!securityHelper.hasGroupAccess(groupId, bindings)) {
-                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "无权访问该群聊"));
-            }
+        String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (scope == null) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(400, "缺少群所属账号 selfQq"));
+        }
+        if (!securityHelper.hasAccountAccess(groupId, scope)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "无权访问该账号的群聊记录"));
         }
 
         List<com.qqai.kb.KbSnippet> snippets = neighbors
-                ? searchService.searchWithNeighbors(groupId, q, topK)
-                : searchService.search(groupId, q, topK);
+                ? searchService.searchWithNeighbors(groupId, scope, q, topK)
+                : searchService.search(groupId, scope, q, topK);
         List<Map<String, Object>> data = snippets.stream()
                 .map(snippet -> KbController.toView(snippet, neighbors))
                 .toList();

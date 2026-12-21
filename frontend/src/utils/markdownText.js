@@ -61,11 +61,46 @@ export function markdownToPlain(source) {
  */
 export function markdownToSpeech(source) {
   if (!source) return '';
-  let html = md.render(String(source));
+  let input = String(source);
+  // Python 魔法方法 / 双下划线标识符在普通正文中也是数据；markdown-it 会把 __init__ 当粗体，
+  // 从而吃掉下划线。只在行内代码之外预保护，代码内部由渲染后的 <code> 分支统一保护。
+  let protectedInput = '';
+  let cursor = 0;
+  while (cursor < input.length) {
+    const tick = input.indexOf('`', cursor);
+    if (tick < 0) {
+      protectedInput += protectDunderIdentifiers(input.slice(cursor));
+      break;
+    }
+    protectedInput += protectDunderIdentifiers(input.slice(cursor, tick));
+    let runEnd = tick;
+    while (input[runEnd] === '`') runEnd += 1;
+    const fence = input.slice(tick, runEnd);
+    const close = input.indexOf(fence, runEnd);
+    if (close < 0) {
+      protectedInput += input.slice(tick);
+      break;
+    }
+    protectedInput += input.slice(tick, close + fence.length);
+    cursor = close + fence.length;
+  }
+  let html = md.render(protectedInput);
   html = html.replace(/<pre[\s\S]*?<\/pre>/gi, ' ');
+  // 行内代码是数据（路径、标识符、命令、公式），不是排版语法。
+  // 用私有区哨兵包住，交给 ttsText.normalizeSpeech 暂存并原样还原；
+  // 必须在剥标签前处理，否则 <code> 与正文就再也分不开。
+  html = html.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi,
+    (_, code) => '\uE000' + code + '\uE001');
   html = html.replace(/<\/(td|th)>/gi, '，').replace(/<\/tr>/gi, '。');
   html = html.replace(/<\/(p|h[1-6]|li|blockquote|div)>/gi, '。');
   html = html.replace(/<br\s*\/??>/gi, '。');
   html = html.replace(/<[^>]+>/g, '');
   return decodeEntities(html);
+}
+
+function protectDunderIdentifiers(segment) {
+  return segment.replace(
+    /(?<![A-Za-z0-9_])__[A-Za-z][A-Za-z0-9_]*__(?![A-Za-z0-9_])/g,
+    (name) => '\uE000' + name + '\uE001'
+  );
 }

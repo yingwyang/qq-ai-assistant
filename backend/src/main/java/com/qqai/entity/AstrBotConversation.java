@@ -12,7 +12,8 @@ import java.time.LocalDateTime;
     @Index(name = "idx_conv_group_user", columnList = "groupId, userId"),
     @Index(name = "idx_conv_time", columnList = "timeUpdated"),
     @Index(name = "idx_conv_archived", columnList = "archived"),
-    @Index(name = "idx_conv_user", columnList = "userId")
+    @Index(name = "idx_conv_user", columnList = "userId"),
+    @Index(name = "idx_conv_user_group_self_time", columnList = "userId,groupId,selfQq,timeUpdated")
 })
 public class AstrBotConversation {
 
@@ -28,6 +29,10 @@ public class AstrBotConversation {
 
     @Column(name = "group_id", length = 50)
     private String groupId;
+
+    /** 接收群消息的登录账号；null 仅用于不属于任何群账号的普通对话。 */
+    @Column(name = "self_qq", length = 20)
+    private String selfQq;
 
     @Column(name = "user_qq", length = 20)
     private String userQq;
@@ -111,6 +116,14 @@ public class AstrBotConversation {
 
     public void setGroupId(String groupId) {
         this.groupId = groupId;
+    }
+
+    public String getSelfQq() {
+        return selfQq;
+    }
+
+    public void setSelfQq(String selfQq) {
+        this.selfQq = selfQq;
     }
 
     public String getUserQq() {

@@ -88,6 +88,46 @@ check('代码块不朗读', markdownToSpeech('```\nsecret()\n```\n正文'), [
   ['保留正文', (s) => s.includes('正文')],
 ]);
 
+check('行内代码/路径中的下划线与操作符保真', toSpeechText('调用 `GET /__dsh_voice_read/tts` 取得语音。'), [
+  ['路径原样保留', (s) => s.includes('GET /__dsh_voice_read/tts')],
+  ['不得删除下划线', (s) => !s.includes('dshvoiceread')],
+  ['不得把斜杠换成或', (s) => !s.includes('或dsh_voice_read')],
+]);
+
+check('字段名、比较符、乘号与版本号保真', toSpeechText('字段 qqai_token 和 user_id；比较 a < b 与 x > y；乘除 2 * 3；版本 1.2.3。'), [
+  ['snake_case 原样', (s) => s.includes('qqai_token') && s.includes('user_id')],
+  ['比较符原样', (s) => s.includes('a < b') && s.includes('x > y')],
+  ['乘号原样', (s) => s.includes('2 * 3')],
+  ['版本号原样', (s) => s.includes('1.2.3')],
+]);
+
+check('行内代码中的引号和双下划线标识符保真', toSpeechText('调用 `const x = "a_b" / 2 < 3`，再打开 `__init__.py`。'), [
+  ['代码字面量原样', (s) => s.includes('const x = "a_b" / 2 < 3')],
+  ['__init__.py 原样', (s) => s.includes('__init__.py')],
+]);
+
+check('行内代码实体只解码一次、正文实体照常解码', toSpeechText('代码 `a &amp;&amp; b`，正文 &amp; 正常。'), [
+  ['代码字面量保留', (s) => s.includes('a &amp;&amp; b')],
+  ['正文实体解码', (s) => s.includes('正文 & 正常')],
+]);
+
+check('正文中的 Python 魔法方法与 C# 保真', toSpeechText('标识 __init__.py、__name__、C# issue #123，保留 snake_case 与 2 * 3。'), [
+  ['双下划线不被当粗体', (s) => s.includes('__init__.py') && s.includes('__name__')],
+  ['C# 与编号保留 #', (s) => s.includes('C# issue #123')],
+  ['普通标识符和乘法不变', (s) => s.includes('snake_case') && s.includes('2 * 3')],
+]);
+
+check('裸 URL 与 Windows 路径保真', toSpeechText('网址 https://example.com/a_b ，文件 D:/ai/test_file.py 。'), [
+  ['URL 协议和路径完整', (s) => s.includes('https://example.com/a_b')],
+  ['盘符、冒号和下划线完整', (s) => s.includes('D:/ai/test_file.py')],
+]);
+
+check('标题和列表换行不粘词', toSpeechText('# 免费即时GSV指南\n- Kago选择：推荐\n- 第二项'), [
+  ['标题与列表之间有停顿', (s) => s.includes('免费即时GSV指南。Kago选择')],
+  ['不把下一项粘到标题', (s) => !s.includes('免费即时GSV指南Kago')],
+  ['保留列表文字', (s) => s.includes('推荐') && s.includes('第二项')],
+]);
+
 if (failed) {
   console.error('\n❌ 文本转换守卫失败：' + failed + ' 项');
   process.exit(1);

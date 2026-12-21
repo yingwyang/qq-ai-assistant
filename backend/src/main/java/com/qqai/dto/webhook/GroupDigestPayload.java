@@ -18,6 +18,9 @@ public class GroupDigestPayload implements Serializable {
     /** 群号 */
     private String groupId;
 
+    /** 生成日报使用的消息接收账号（必填；不能按整群或只按 groupId 生成） */
+    private String selfQq;
+
     /** 归属日期（ISO-8601 字符串，可空 = 今天） */
     private String date;
 
@@ -30,12 +33,9 @@ public class GroupDigestPayload implements Serializable {
     public GroupDigestPayload() {
     }
 
-    public GroupDigestPayload(String groupId, String date, Boolean force) {
-        this(groupId, date, force, null);
-    }
-
-    public GroupDigestPayload(String groupId, String date, Boolean force, Long requestedBy) {
+    public GroupDigestPayload(String groupId, String selfQq, String date, Boolean force, Long requestedBy) {
         this.groupId = groupId;
+        this.selfQq = selfQq;
         this.date = date;
         this.force = force;
         this.requestedBy = requestedBy;
@@ -47,6 +47,14 @@ public class GroupDigestPayload implements Serializable {
 
     public void setGroupId(String groupId) {
         this.groupId = groupId;
+    }
+
+    public String getSelfQq() {
+        return selfQq;
+    }
+
+    public void setSelfQq(String selfQq) {
+        this.selfQq = selfQq;
     }
 
     public String getDate() {
@@ -75,7 +83,7 @@ public class GroupDigestPayload implements Serializable {
 
     @Override
     public String toString() {
-        return "GroupDigestPayload{groupId=" + groupId + ", date=" + date + ", force=" + force
+        return "GroupDigestPayload{groupId=" + groupId + ", selfQq=" + selfQq + ", date=" + date + ", force=" + force
                 + ", requestedBy=" + requestedBy + '}';
     }
 }

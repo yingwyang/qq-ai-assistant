@@ -42,10 +42,12 @@ public class AstrBotConversationService {
      * 创建新对话
      */
     @Transactional
-    public AstrBotConversation createConversation(Long userId, String groupId, String userQq, String userNickname, String title, String model) {
+    public AstrBotConversation createConversation(Long userId, String groupId, String selfQq,
+                                                   String userQq, String userNickname, String title, String model) {
         AstrBotConversation conversation = new AstrBotConversation();
         conversation.setUserId(userId);
         conversation.setGroupId(groupId);
+        conversation.setSelfQq(normalizeScope(selfQq));
         conversation.setUserQq(userQq);
         conversation.setUserNickname(userNickname);
         conversation.setTitle(title != null ? title : "新对话");
@@ -55,8 +57,8 @@ public class AstrBotConversationService {
         conversation.setArchived(false);
 
         AstrBotConversation saved = conversationRepository.save(conversation);
-        logger.info("创建新对话: conversationId={}, userId={}, groupId={}, userQq={}",
-                saved.getConversationId(), userId, groupId, userQq);
+        logger.info("创建新对话: conversationId={}, userId={}, groupId={}, selfQq={}",
+                saved.getConversationId(), userId, groupId, saved.getSelfQq());
         return saved;
     }
 
@@ -72,23 +74,46 @@ public class AstrBotConversationService {
      * 如果提供了 conversationId 则查找（需验证归属），否则创建新对话
      */
     @Transactional
-    public AstrBotConversation getOrCreateConversation(String conversationId, Long userId, String groupId,
+    public AstrBotConversation getOrCreateConversation(String conversationId, Long userId, String groupId, String selfQq,
                                                         String userQq, String userNickname, String model) {
+        String scope = normalizeScope(selfQq);
         if (conversationId != null && !conversationId.isEmpty()) {
             Optional<AstrBotConversation> existing = conversationRepository.findByConversationId(conversationId);
             if (existing.isPresent()) {
                 AstrBotConversation conv = existing.get();
-                // 验证会话归属
-                if (conv.getUserId() != null && !conv.getUserId().equals(userId)) {
-                    // 不属于当前用户，创建新会话
-                    logger.warn("用户尝试访问他人会话，conversationId={}, userId={}, ownerId={}",
-                            conversationId, userId, conv.getUserId());
-                    return createConversation(userId, groupId, userQq, userNickname, null, model);
+                // conversationId 不是跨账号通行证：用户、群、接收账号三者必须同时匹配。
+                boolean sameUser = userId != null && userId.equals(conv.getUserId());
+                boolean sameGroup = Objects.equals(normalizeScope(groupId), normalizeScope(conv.getGroupId()));
+                boolean sameReceiver = Objects.equals(scope, normalizeScope(conv.getSelfQq()));
+                if (!sameUser || !sameGroup || !sameReceiver) {
+                    logger.warn("会话作用域不匹配，改开新会话: conversationId={}, userId={}, groupId={}, selfQq={}",
+                            conversationId, userId, groupId, scope);
+                    return createConversation(userId, groupId, scope, userQq, userNickname, null, model);
                 }
                 return conv;
             }
         }
-        return createConversation(userId, groupId, userQq, userNickname, null, model);
+        return createConversation(userId, groupId, scope, userQq, userNickname, null, model);
+    }
+
+    /** 当前用户、群和接收账号的未归档会话；调用方必须先验证账号访问权。 */
+    public List<AstrBotConversation> getAccountConversations(Long userId, String groupId, String selfQq) {
+        String scope = normalizeScope(selfQq);
+        if (groupId != null && !groupId.isBlank()) {
+            if (scope == null) return List.of();
+            return conversationRepository.findByUserIdAndGroupIdAndSelfQqAndArchivedFalseOrderByTimeUpdatedDesc(
+                    userId, groupId.trim(), scope);
+        }
+        return conversationRepository.findByUserIdAndSelfQqAndArchivedFalseOrderByTimeUpdatedDesc(userId, scope);
+    }
+
+    public List<AstrBotConversation> getGeneralConversations(Long userId) {
+        return conversationRepository
+                .findByUserIdAndGroupIdIsNullAndSelfQqIsNullAndArchivedFalseOrderByTimeUpdatedDesc(userId);
+    }
+
+    public static String normalizeScope(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     /**

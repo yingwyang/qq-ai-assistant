@@ -49,6 +49,23 @@ class TtsAudioUtilTest {
     }
 
     @Test
+    @DisplayName("分片上限不可被配置放宽或关闭，每片最多 120 字且拼接完整")
+    void unsafeConfigurationCannotDisableOrExpandChunking() {
+        String text = "这是一句用于验证朗读分片安全上限的完整中文句子。".repeat(12);
+        assertTrue(text.length() > 240);
+        for (int configured : new int[]{0, -1, 121, 400, Integer.MAX_VALUE}) {
+            assertEquals(120, TtsAudioUtil.effectiveMaxChars(configured));
+            List<String> chunks = TtsAudioUtil.splitIntoChunks(text, configured);
+            assertTrue(chunks.size() > 1, "不得通过配置关闭分片: " + configured);
+            for (String chunk : chunks) {
+                assertTrue(chunk.length() <= 120, "配置 " + configured + " 产出超长片段 " + chunk.length());
+            }
+            assertEquals(text, String.join("", chunks), "拼接必须保持原文和顺序");
+        }
+        assertEquals(80, TtsAudioUtil.effectiveMaxChars(80), "允许收紧到更小阈值");
+    }
+
+    @Test
     @DisplayName("WAV 拼接：头部长度正确、PCM 累加且插入静音")
     void concatWavProducesValidHeader() throws Exception {
         byte[] a = makeWav(new byte[]{1, 2, 3, 4});

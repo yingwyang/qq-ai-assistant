@@ -579,7 +579,7 @@ export default {
     const isAdmin = computed(() => props.isAdmin || (localStorage.getItem('user_role') || '') === 'ADMIN');
 
     // 各 composable 只通过明确参数协作：digest/search/composer/selection 不直接共享隐式单例
-    const digest = useChatDigest(groupId);
+const digest = useChatDigest(groupId, selfQq);
     const messages = useChatMessages({
       props,
       emit,

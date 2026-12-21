@@ -7,7 +7,11 @@ import logger from '../utils/logger';
  * 群聊「今日速览」：最新日报、生成/重新生成、历史分页、Markdown 导出与管理员手动推送。
  * 只依赖 groupId；没有日报或无权限时静默降级，不影响消息浏览。
  */
-export function useChatDigest(groupId) {
+export function useChatDigest(groupId, selfQq) {
+  const currentSelfQq = () => String(selfQq?.value ?? selfQq ?? '').trim();
+  const contextKey = () => `${groupId.value || ''}\u0000${currentSelfQq()}`;
+  let digestLoadSeq = 0;
+  let historySeq = 0;
   const groupDigest = ref(null);
   const digestGenerating = ref(false);
   const digestExpanded = ref(false);
@@ -44,8 +48,8 @@ export function useChatDigest(groupId) {
   };
 
   const fetchDigestHistory = async (gid, limit) => {
-    if (!gid) return [];
-    const res = await messageApi.getGroupDigests(gid, limit);
+    if (!gid || !currentSelfQq()) return [];
+    const res = await messageApi.getGroupDigests(gid, currentSelfQq(), limit);
     const arr = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
     return arr.filter(Boolean);
   };
@@ -54,12 +58,16 @@ export function useChatDigest(groupId) {
     historyPanelOpen.value = !historyPanelOpen.value;
     if (!historyPanelOpen.value || !groupId.value) return;
     digestHistoryLoading.value = true;
+    const seq = ++historySeq;
+    const key = contextKey();
     try {
-      digestHistory.value = await fetchDigestHistory(groupId.value, digestHistoryLimit.value);
+      const list = await fetchDigestHistory(groupId.value, digestHistoryLimit.value);
+      if (seq !== historySeq || key !== contextKey()) return;
+      digestHistory.value = list;
     } catch (e) {
-      showToast(e?.message || '加载历史速览失败', 'error');
+      if (seq === historySeq && key === contextKey()) showToast(e?.message || '加载历史速览失败', 'error');
     } finally {
-      digestHistoryLoading.value = false;
+      if (seq === historySeq) digestHistoryLoading.value = false;
     }
   };
 
@@ -67,14 +75,17 @@ export function useChatDigest(groupId) {
     if (!groupId.value) return;
     const next = Math.min(digestHistoryLimit.value + 30, 200);
     digestHistoryLoading.value = true;
+    const seq = ++historySeq;
+    const key = contextKey();
     try {
       const list = await fetchDigestHistory(groupId.value, next);
+      if (seq !== historySeq || key !== contextKey()) return;
       digestHistory.value = list;
       digestHistoryLimit.value = next;
     } catch (e) {
-      showToast(e?.message || '加载更多失败', 'error');
+      if (seq === historySeq && key === contextKey()) showToast(e?.message || '加载更多失败', 'error');
     } finally {
-      digestHistoryLoading.value = false;
+      if (seq === historySeq) digestHistoryLoading.value = false;
     }
   };
 
@@ -97,14 +108,16 @@ export function useChatDigest(groupId) {
   };
 
   const confirmPush = async () => {
-    if (!groupId.value || !groupDigest.value) return;
+    if (!groupId.value || !currentSelfQq() || !groupDigest.value) return;
     digestPushing.value = true;
+    const key = contextKey();
     try {
-      const res = await messageApi.pushGroupDigest(groupId.value, groupDigest.value.digestDate);
+      const res = await messageApi.pushGroupDigest(groupId.value, currentSelfQq(), groupDigest.value.digestDate);
+      if (key !== contextKey()) return;
       pushConfirmOpen.value = false;
       showToast(res?.pushed ? '已推送到群' : '推送完成', 'success');
     } catch (e) {
-      showToast(e?.message || '推送失败', 'error');
+      if (key === contextKey()) showToast(e?.message || '推送失败', 'error');
     } finally {
       digestPushing.value = false;
     }
@@ -112,23 +125,34 @@ export function useChatDigest(groupId) {
 
   /** 拉取该群最新一期日报；没有日报时静默置空，不打扰用户 */
   const loadGroupDigest = async (gid) => {
-    if (!gid) {
-      groupDigest.value = null;
-      digestHistory.value = [];
+    const seq = ++digestLoadSeq;
+    historySeq += 1;
+    const key = `${gid || ''}\u0000${currentSelfQq()}`;
+    // 切换群/接收账号时先清空旧展示，慢响应回来也不得覆盖新作用域。
+    groupDigest.value = null;
+    digestHistory.value = [];
+    digestExpanded.value = false;
+    digestHistoryLoading.value = false;
+    if (!gid || !currentSelfQq()) {
       return;
     }
     try {
-      groupDigest.value = normalizeDigest(await messageApi.getLatestGroupDigest(gid));
+      const latest = normalizeDigest(await messageApi.getLatestGroupDigest(gid, currentSelfQq()));
+      if (seq !== digestLoadSeq || key !== contextKey()) return;
+      groupDigest.value = latest;
       digestExpanded.value = false;
     } catch (error) {
+      if (seq !== digestLoadSeq || key !== contextKey()) return;
       groupDigest.value = null;
       logger.warn('[digest] 加载今日速览失败:', error);
     }
     try {
-      const list = await messageApi.getGroupDigests(gid, 10);
+      const list = await messageApi.getGroupDigests(gid, currentSelfQq(), 10);
+      if (seq !== digestLoadSeq || key !== contextKey()) return;
       const arr = Array.isArray(list) ? list : (Array.isArray(list?.data) ? list.data : []);
       digestHistory.value = arr.filter(Boolean);
     } catch (e) {
+      if (seq !== digestLoadSeq || key !== contextKey()) return;
       digestHistory.value = [];
     }
   };
@@ -137,11 +161,14 @@ export function useChatDigest(groupId) {
    * 首次生成 force=false（后端幂等）；已有速览时按钮含义是重新生成，force=true。
    */
   const generateDigest = async () => {
-    if (digestGenerating.value || !groupId.value) return;
+    if (digestGenerating.value || !groupId.value || !currentSelfQq()) return;
     const hadDigest = !!groupDigest.value;
     digestGenerating.value = true;
+    const seq = digestLoadSeq;
+    const key = contextKey();
     try {
-      const view = normalizeDigest(await messageApi.generateGroupDigest(groupId.value, null, hadDigest));
+      const view = normalizeDigest(await messageApi.generateGroupDigest(groupId.value, currentSelfQq(), null, hadDigest));
+      if (seq !== digestLoadSeq || key !== contextKey()) return;
       if (!view) {
         showToast('速览返回为空，请稍后重试', 'warning');
         return;
@@ -150,6 +177,7 @@ export function useChatDigest(groupId) {
       digestExpanded.value = true;
       showToast(hadDigest ? '今日速览已重新生成' : '今日速览生成完成', 'success');
     } catch (error) {
+      if (seq !== digestLoadSeq || key !== contextKey()) return;
       logger.warn('[digest] 生成今日速览失败:', error);
       showToast(error?.message || '生成今日速览失败', 'error');
     } finally {
@@ -160,16 +188,24 @@ export function useChatDigest(groupId) {
   const toggleDigestExpand = () => { digestExpanded.value = !digestExpanded.value; };
 
   const resetDigest = () => {
+    digestLoadSeq += 1;
+    historySeq += 1;
     groupDigest.value = null;
+    digestHistory.value = [];
     digestExpanded.value = false;
+    digestHistoryLoading.value = false;
+    historyPanelOpen.value = false;
+    pushConfirmOpen.value = false;
   };
 
   /** 导出为 Markdown（纯前端拼装 + Blob 下载，不新增后端接口） */
   const exportDigests = async () => {
-    if (!groupId.value || digestExporting.value) return;
+    if (!groupId.value || !currentSelfQq() || digestExporting.value) return;
     digestExporting.value = true;
+    const key = contextKey();
     try {
       const list = await fetchDigestHistory(groupId.value, 200);
+      if (key !== contextKey()) return;
       if (!list.length) {
         showToast('该群还没有速览可以导出', 'warning');
         return;

@@ -800,6 +800,8 @@ export default {
   props: {
     groupId: { type: String, default: null },
     groupName: { type: String, default: null },
+    // 当前选中群所属的登录 QQ（官方群为 official）；用于隔离同群多账号的群历史与上下文
+    selfQq: { type: String, default: null },
     userId: { type: String, default: null },
     userNickname: { type: String, default: null }
   },
@@ -881,6 +883,21 @@ export default {
     const conversations = ref([]);
     const currentConversationId = ref(null);
     const currentConversationTitle = ref('');
+    // 同一登录用户在同一群可绑定多个接收账号；会话状态、当前选中项都必须带账号作用域。
+    const conversationScopeKey = () => {
+      if (!props.userId) return null;
+      return `astrbot_current_conversation_${props.userId}_${props.groupId || 'general'}_${props.selfQq || 'general'}`;
+    };
+    const rememberCurrentConversation = (conversationId) => {
+      localStorage.removeItem('astrbot_current_conversation');
+      const key = conversationScopeKey();
+      if (key && conversationId) localStorage.setItem(key, conversationId);
+    };
+    const forgetCurrentConversation = () => {
+      localStorage.removeItem('astrbot_current_conversation');
+      const key = conversationScopeKey();
+      if (key) localStorage.removeItem(key);
+    };
     const showConversationList = ref(false);
     const conversationsLoading = ref(false);
     const conversationsError = ref('');
@@ -1747,7 +1764,12 @@ export default {
       conversationsLoading.value = true;
       conversationsError.value = '';
       try {
-        const response = await astrBotApi.getConversations({});
+        const scope = {};
+        if (props.groupId) {
+          scope.groupId = props.groupId;
+          scope.selfQq = props.selfQq || '';
+        }
+        const response = await astrBotApi.getConversations(scope);
         // 兼容多种响应结构：直接数组、{ data: [...] }、{ status: 'ok', data: [...] }
         const list = response?.data !== undefined ? response.data : (response || []);
         if (seq !== conversationsRequestSeq) return;
@@ -1768,7 +1790,7 @@ export default {
         currentConversationId.value = null;
         currentConversationTitle.value = '';
         messages.value = [];
-        localStorage.removeItem('astrbot_current_conversation');
+        forgetCurrentConversation();
         showToast('请选择或新建一个对话', 'warning');
         return;
       }
@@ -1778,13 +1800,13 @@ export default {
       try {
         isLoading.value = true;
 
-        const convData = await astrBotApi.getConversation(conversationId);
+        const convData = await astrBotApi.getConversation(conversationId, props.groupId ? props.selfQq : undefined);
         const conv = convData && convData.status === 'ok' ? convData.data : convData;
         if (conv) {
           currentConversationTitle.value = conv.title || '新对话';
         }
 
-        const msgData = await astrBotApi.getConversationMessages(conversationId);
+        const msgData = await astrBotApi.getConversationMessages(conversationId, 0, 50, props.groupId ? props.selfQq : undefined);
         const msgList = msgData && msgData.status === 'ok'
           ? msgData.data
           : (Array.isArray(msgData) ? msgData : []);
@@ -1796,7 +1818,7 @@ export default {
         }));
 
         currentConversationId.value = conversationId;
-        localStorage.setItem('astrbot_current_conversation', conversationId);
+        rememberCurrentConversation(conversationId);
         showConversationList.value = false;
 
         // ========== 会话级模型恢复 ==========
@@ -1833,7 +1855,7 @@ export default {
           currentConversationId.value = null;
           currentConversationTitle.value = '';
           messages.value = [];
-          localStorage.removeItem('astrbot_current_conversation');
+          forgetCurrentConversation();
           showToast('当前对话已失效，请新建对话', 'warning');
         } else {
           logger.error('加载对话失败:', error);
@@ -1854,6 +1876,7 @@ export default {
       try {
         const request = {};
         if (props.groupId) request.groupId = props.groupId;
+        if (props.groupId && props.selfQq) request.selfQq = props.selfQq;
         if (props.userId) request.userId = props.userId;
         if (props.userNickname) request.userNickname = props.userNickname;
         if (customTitle) request.title = customTitle;
@@ -1865,7 +1888,7 @@ export default {
           currentConversationId.value = newConv.conversationId;
           currentConversationTitle.value = String(newConv.title || customTitle || '新对话');
           messages.value = [];
-          localStorage.setItem('astrbot_current_conversation', newConv.conversationId);
+          rememberCurrentConversation(newConv.conversationId);
         } else {
           throw new Error('服务端未返回新对话信息');
         }
@@ -1897,7 +1920,7 @@ export default {
       isLoading.value = true;
 
       try {
-        const response = await astrBotApi.deleteConversation(conversationId);
+        const response = await astrBotApi.deleteConversation(conversationId, props.groupId ? props.selfQq : undefined);
 
         if (!response || response.status === 'ok' || response.deleted) {
           // 从列表中移除
@@ -1910,7 +1933,7 @@ export default {
             currentConversationId.value = null;
             currentConversationTitle.value = '';
             messages.value = [];
-            localStorage.removeItem('astrbot_current_conversation');
+            forgetCurrentConversation();
           }
         } else {
           logger.error('API 返回错误:', response);
@@ -2080,6 +2103,7 @@ export default {
         const request = { message: userMessage };
         if (currentConversationId.value) request.conversationId = currentConversationId.value;
         if (props.groupId) request.groupId = props.groupId;
+        if (props.selfQq) request.selfQq = props.selfQq;
         if (props.userId) request.userId = props.userId;
         if (props.userNickname) request.userNickname = props.userNickname;
         if (useKb.value && props.groupId) request.useKb = true;
@@ -2097,6 +2121,7 @@ export default {
               message: userMessage,
               conversationId: request.conversationId,
               groupId: request.groupId,
+              selfQq: request.selfQq,
               userQq: request.userQq,
               userNickname: request.userNickname,
               model: request.model
@@ -2110,7 +2135,7 @@ export default {
         if (response) {
           if (response.conversationId) {
             currentConversationId.value = response.conversationId;
-            localStorage.setItem('astrbot_current_conversation', response.conversationId);
+            rememberCurrentConversation(response.conversationId);
           }
           // 后端带图时可能自动切换到支持图片的模型，明确告知用户
           if (response.modelSwitched) {
@@ -2168,7 +2193,8 @@ export default {
 
     // 从本地存储恢复对话
     const restoreConversation = async () => {
-      const savedConvId = localStorage.getItem('astrbot_current_conversation');
+      const key = conversationScopeKey();
+      const savedConvId = key ? localStorage.getItem(key) : null;
       if (savedConvId) {
         await loadConversation(savedConvId);
       }
@@ -2364,7 +2390,8 @@ export default {
             messageIds: data.messageIds,
             analysisType: data.analysisType || 'summary',
             model: currentModel.value || 'default',
-            userPrompt: data.userPrompt || ''
+            userPrompt: data.userPrompt || '',
+            selfQq: props.selfQq || ''
           };
           // groupId 优先用请求传的（ChatInterface 已经从 props 带了），fallback 到组件 props
           if (data.groupId || props.groupId) {
@@ -2388,6 +2415,7 @@ export default {
           };
           if (currentConversationId.value) request.conversationId = currentConversationId.value;
           if (props.groupId) request.groupId = props.groupId;
+          if (props.selfQq) request.selfQq = props.selfQq;
           if (props.userId) request.userId = props.userId;
           if (props.userNickname) request.userNickname = props.userNickname;
           logger.debug('[fallback sendMessage] 分析请求:', request);
@@ -2395,7 +2423,7 @@ export default {
           result = response || {};
           if (response && response.conversationId) {
             currentConversationId.value = response.conversationId;
-            localStorage.setItem('astrbot_current_conversation', response.conversationId);
+            rememberCurrentConversation(response.conversationId);
           }
         } else {
           throw new Error('缺少分析参数（messageIds 或 prompt 至少一个）');
@@ -2558,6 +2586,23 @@ export default {
         loadSettings();
         await loadConversations();
       }
+    });
+
+    // 切换群或同一群的接收账号：立即清空旧作用域的可见会话，再按新作用域加载。
+    // localStorage 中各自保存的当前会话互不覆盖，切回原账号可恢复原账号的对话。
+    watch(() => [props.groupId, props.selfQq], async (next, prev) => {
+      if (!props.userId || !prev || (next[0] === prev[0] && next[1] === prev[1])) return;
+      conversationsRequestSeq += 1;
+      currentConversationId.value = null;
+      currentConversationTitle.value = '';
+      messages.value = [];
+      conversations.value = [];
+      conversationsError.value = '';
+      conversationError.value = '';
+      retryConversationError = null;
+      showConversationList.value = false;
+      await loadConversations();
+      await restoreConversation();
     });
 
     return {

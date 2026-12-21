@@ -181,6 +181,7 @@
       v-model:visible="groupTypeSelectorVisible"
       :group-id="groupTypeTarget?.groupId ?? null"
       :owner-qq="groupTypeTarget?.ownerQq ?? null"
+      :self-qq="groupTypeTarget?.official ? 'official' : (groupTypeTarget?.ownerQq ?? null)"
       :group-name="groupTypeTarget?.groupName ?? null"
       :initial-group-type="computedTargetGroupType"
       @save="handleGroupTypeSaved"
@@ -363,6 +364,7 @@ export default {
       groupTypeTarget.value = {
         groupId: g.groupId,
         ownerQq: g.ownerQq,
+        official: !!g.official,
         groupName: g.groupName || null
       };
       groupTypeSelectorVisible.value = true;

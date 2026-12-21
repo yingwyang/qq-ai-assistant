@@ -282,7 +282,7 @@ class AstrBotReservationOrderTest {
                         .cookie(cookie)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "groupId", message.getGroupId(), "messageCount", 1, "type", "summary"))))
+                                "groupId", message.getGroupId(), "selfQq", "10001", "messageCount", 1, "type", "summary"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ok"))
                 .andReturn();
@@ -317,6 +317,7 @@ class AstrBotReservationOrderTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "groupId", message.getGroupId(),
+                                "selfQq", "10001",
                                 "messageIds", List.of(message.getId()),
                                 "analysisType", "summary"))))
                 .andExpect(status().isOk())
@@ -382,7 +383,7 @@ class AstrBotReservationOrderTest {
                         .cookie(cookie)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "groupId", message.getGroupId(), "messageCount", 1,
+                                "groupId", message.getGroupId(), "selfQq", "10001", "messageCount", 1,
                                 "type", "summary", "model", "opencodego/model-own"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ok"))
@@ -415,7 +416,7 @@ class AstrBotReservationOrderTest {
                         .cookie(cookie)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "groupId", message.getGroupId(), "messageIds", List.of(message.getId()),
+                                "groupId", message.getGroupId(), "selfQq", "10001", "messageIds", List.of(message.getId()),
                                 "analysisType", "summary", "model", "opencodego/model-own"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ok"))

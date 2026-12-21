@@ -151,7 +151,7 @@ public class GroupDigestScheduler implements SchedulingConfigurer {
                 return;
             }
 
-            // 当天已有日报的群：跳过，避免重复调用大模型
+            // 当天已有日报的「群 + 接收账号」：跳过，避免重复调用大模型
             Set<String> alreadyDone = digestsOfDay(today);
             int queued = 0;
             int skipped = 0;
@@ -165,12 +165,17 @@ public class GroupDigestScheduler implements SchedulingConfigurer {
                     denied++;   // 白名单外的群不投递（否则消费者会因 403 反复重试）
                     continue;
                 }
-                if (alreadyDone.contains(groupId)) {
-                    skipped++;
-                    continue;
+                List<String> receivers = resolveReceivers(groupId, today);
+                for (String selfQq : receivers) {
+                    if (selfQq == null || selfQq.isBlank()) continue;
+                    String scopeKey = scopeKey(groupId, selfQq.trim());
+                    if (alreadyDone.contains(scopeKey)) {
+                        skipped++;
+                        continue;
+                    }
+                    messageQueueService.sendGroupDigest(new GroupDigestPayload(groupId, selfQq.trim(), today.toString(), false, null));
+                    queued++;
                 }
-                messageQueueService.sendGroupDigest(new GroupDigestPayload(groupId, today.toString(), false));
-                queued++;
             }
 
             String detail = String.format("date=%s, 目标群=%d, 投递=%d, 跳过(当天已有日报)=%d, 跳过(不在白名单)=%d",
@@ -182,6 +187,18 @@ public class GroupDigestScheduler implements SchedulingConfigurer {
             auditLogService.log(SYSTEM_USER, AUDIT_ACTION, AUDIT_TARGET, "FAILURE",
                     "date=" + today + " 异常: " + e.getMessage());
         }
+    }
+
+    /** 当天该群实际收到消息的账号；每个账号只用自己的消息副本生成日报。 */
+    public List<String> resolveReceivers(String groupId, LocalDate date) {
+        LocalDateTime start = date.atStartOfDay();
+        LocalDateTime end = start.plusDays(1);
+        List<String> receivers = messageRepository.findDigestReceivers(groupId, start, end);
+        return receivers == null ? List.of() : receivers;
+    }
+
+    private static String scopeKey(String groupId, String selfQq) {
+        return groupId + "\u0000" + selfQq;
     }
 
     /**
@@ -199,15 +216,15 @@ public class GroupDigestScheduler implements SchedulingConfigurer {
         return groups == null ? List.of() : groups;
     }
 
-    /** 当天已生成日报的群号集合（一次查完，避免每群一次 count 查询） */
+    /** 当天已生成日报的账号作用域集合（一次查完，避免每个账号一次查询）。 */
     private Set<String> digestsOfDay(LocalDate date) {
         Set<String> done = new HashSet<>();
         try {
             List<GroupDigest> list = groupDigestRepository.findByDigestDate(date);
             if (list != null) {
                 for (GroupDigest d : list) {
-                    if (d != null && d.getGroupId() != null) {
-                        done.add(d.getGroupId());
+                    if (d != null && d.getGroupId() != null && d.getSelfQq() != null) {
+                        done.add(scopeKey(d.getGroupId(), d.getSelfQq()));
                     }
                 }
             }

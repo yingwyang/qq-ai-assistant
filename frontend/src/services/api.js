@@ -257,24 +257,28 @@ export const messageApi = {
 
   // ===== AI 摘要阶段 3：群日报 =====
   /** 生成/获取指定日期群日报（幂等：当天已有则直接返回；force=true 才重新调用大模型生成） */
-  generateGroupDigest: (groupId, date, force = false) => {
+  generateGroupDigest: (groupId, selfQq, date, force = false) => {
     const qs = [];
+    if (selfQq) qs.push(`selfQq=${encodeURIComponent(selfQq)}`);
     if (date) qs.push(`date=${date}`);
     if (force) qs.push('force=true');
     return request(`/groups/${encodeURIComponent(groupId)}/digest${qs.length ? `?${qs.join('&')}` : ''}`, { method: 'POST' });
   },
   /** 最新一期群日报 */
-  getLatestGroupDigest: (groupId) =>
-    request(`/groups/${encodeURIComponent(groupId)}/digest/latest`),
+  getLatestGroupDigest: (groupId, selfQq) =>
+    request(`/groups/${encodeURIComponent(groupId)}/digest/latest?selfQq=${encodeURIComponent(selfQq || '')}`),
   /** 历史群日报列表 */
-  getGroupDigests: (groupId, limit = 30) =>
-    request(`/groups/${encodeURIComponent(groupId)}/digests?limit=${limit}`),
+  getGroupDigests: (groupId, selfQq, limit = 30) =>
+    request(`/groups/${encodeURIComponent(groupId)}/digests?limit=${limit}&selfQq=${encodeURIComponent(selfQq || '')}`),
   /**
    * 手动把某期日报推送到该 QQ 群（仅管理员；后端不隐式生成，当天没有日报会返回 400）
    * @returns {Promise<{pushed:boolean, groupId:string, digestDate:string, text:string, napcatMessageId:any}>}
    */
-  pushGroupDigest: (groupId, date) =>
-    request(`/groups/${encodeURIComponent(groupId)}/digest/push${date ? `?date=${date}` : ''}`, { method: 'POST' }),
+  pushGroupDigest: (groupId, selfQq, date) => {
+    const qs = [`selfQq=${encodeURIComponent(selfQq || '')}`];
+    if (date) qs.push(`date=${date}`);
+    return request(`/groups/${encodeURIComponent(groupId)}/digest/push?${qs.join('&')}`, { method: 'POST' });
+  },
 
   /**
    * 按标签 / 关键词搜索群内消息（tag 与 keyword 至少给一个）
@@ -457,9 +461,12 @@ export const messageApi = {
       method: 'PUT',
       body: JSON.stringify({ groupType }),
     }),
-  recognizeGroupType: (groupId, force = false) => {
-    const qs = force ? '?forceRefresh=true' : '';
-    return request(`/groups/${encodeURIComponent(groupId)}/recognize-type${qs}`, { method: 'POST' });
+  recognizeGroupType: (groupId, selfQq, force = false) => {
+    const qs = new URLSearchParams();
+    if (selfQq) qs.set('selfQq', selfQq);
+    if (force) qs.set('forceRefresh', 'true');
+    const query = qs.toString();
+    return request(`/groups/${encodeURIComponent(groupId)}/recognize-type${query ? `?${query}` : ''}`, { method: 'POST' });
   },
 };
 
@@ -525,14 +532,15 @@ export const astrBotApi = {
     formData.append('message', params.message || '');
     if (params.conversationId) formData.append('conversationId', params.conversationId);
     if (params.groupId) formData.append('groupId', params.groupId);
+    if (params.selfQq) formData.append('selfQq', params.selfQq);
     if (params.userQq) formData.append('userQq', params.userQq);
     if (params.userNickname) formData.append('userNickname', params.userNickname);
     formData.append('model', params.model || 'default');
     return uploadRequest('/astrbot/send-with-image', formData);
   },
-  analyzeGroup: (groupId, messageCount = 50, type = 'summary') => request('/astrbot/analyze', {
+  analyzeGroup: (groupId, messageCount = 50, type = 'summary', selfQq = '') => request('/astrbot/analyze', {
     method: 'POST',
-    body: JSON.stringify({ groupId, messageCount, type }),
+    body: JSON.stringify({ groupId, messageCount, type, ...(selfQq ? { selfQq } : {}) }),
   }),
   // 分析前端选中的消息（按 analysisType 定制模板（6 种融入导向分析）
   analyzeSelected: (params) => request('/astrbot/analyze-selected', {
@@ -555,30 +563,32 @@ export const astrBotApi = {
   getConversations: (params = {}) => {
     const queryParams = new URLSearchParams();
     if (params.groupId) queryParams.append('groupId', params.groupId);
+    if (params.selfQq) queryParams.append('selfQq', params.selfQq);
     if (params.userQq) queryParams.append('userQq', params.userQq);
     if (params.page) queryParams.append('page', params.page);
     if (params.size) queryParams.append('size', params.size);
     const query = queryParams.toString();
     return request(`/astrbot/conversations${query ? '?' + query : ''}`);
   },
-  getConversation: (conversationId) => request(`/astrbot/conversations/${conversationId}`),
-  getConversationMessages: (conversationId, page = 0, size = 50) =>
-    request(`/astrbot/conversations/${conversationId}/messages?page=${page}&size=${size}`),
+  getConversation: (conversationId, selfQq) =>
+    request(`/astrbot/conversations/${conversationId}${selfQq ? `?selfQq=${encodeURIComponent(selfQq)}` : ''}`),
+  getConversationMessages: (conversationId, page = 0, size = 50, selfQq) =>
+    request(`/astrbot/conversations/${conversationId}/messages?page=${page}&size=${size}${selfQq ? `&selfQq=${encodeURIComponent(selfQq)}` : ''}`),
   createConversation: (params) => request('/astrbot/conversations', {
     method: 'POST',
     body: JSON.stringify(params),
   }),
-  updateConversationTitle: (conversationId, title) =>
+  updateConversationTitle: (conversationId, title, selfQq) =>
     request(`/astrbot/conversations/${conversationId}/title`, {
       method: 'PUT',
-      body: JSON.stringify({ title }),
+      body: JSON.stringify({ title, selfQq }),
     }),
-  archiveConversation: (conversationId) =>
-    request(`/astrbot/conversations/${conversationId}/archive`, { method: 'POST' }),
-  deleteConversation: (conversationId) =>
-    request(`/astrbot/conversations/${conversationId}`, { method: 'DELETE' }),
-  getConversationStats: (conversationId) =>
-    request(`/astrbot/conversations/${conversationId}/stats`),
+  archiveConversation: (conversationId, selfQq) =>
+    request(`/astrbot/conversations/${conversationId}/archive${selfQq ? `?selfQq=${encodeURIComponent(selfQq)}` : ''}`, { method: 'POST' }),
+  deleteConversation: (conversationId, selfQq) =>
+    request(`/astrbot/conversations/${conversationId}${selfQq ? `?selfQq=${encodeURIComponent(selfQq)}` : ''}`, { method: 'DELETE' }),
+  getConversationStats: (conversationId, selfQq) =>
+    request(`/astrbot/conversations/${conversationId}/stats${selfQq ? `?selfQq=${encodeURIComponent(selfQq)}` : ''}`),
   // 模型管理
   getModels: () => request('/astrbot/models'),
   setModel: (model) => request('/astrbot/set-model', {

@@ -85,16 +85,22 @@ public class GroupTypeRecognitionService {
      * @param groupId 群号
      * @param forceRefresh 是否强制刷新缓存
      */
-    public RecognitionResult recognizeGroupType(String groupId, boolean forceRefresh) {
+    public RecognitionResult recognizeGroupType(String groupId, String selfQq, boolean forceRefresh) {
         if (groupId == null || groupId.isBlank()) {
             return new RecognitionResult("OTHER", 0.0, "群号为空");
         }
+        String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (scope == null) {
+            return new RecognitionResult("OTHER", 0.0, "缺少群消息接收账号 selfQq");
+        }
+        // 缓存也按群 + 接收账号隔离，否则 A 的类型会自动返回成 B 的识别结果。
+        String cacheKey = groupId + "\u0000" + scope;
 
         // 检查缓存
         if (!forceRefresh) {
-            long[] ts = cacheTimestamps.get(groupId);
+            long[] ts = cacheTimestamps.get(cacheKey);
             if (ts != null && System.currentTimeMillis() < ts[0]) {
-                RecognitionResult cached = cacheResults.get(groupId);
+                RecognitionResult cached = cacheResults.get(cacheKey);
                 if (cached != null) return cached;
             }
         }
@@ -102,10 +108,10 @@ public class GroupTypeRecognitionService {
         // 1. 取最近消息样本（有界查询：只取最近 SAMPLE_COUNT 条）
         //    原先查全量后 subList(size-N, size)，而查询是「新→旧」排序，尾部其实是最旧的 N 条，
         //    与「取最近消息样本」的意图相反；改为有界查询后取到的才是真正最近的样本。
-        List<Message> recent = messageService.getRecentActiveMessages(groupId, SAMPLE_COUNT);
+        List<Message> recent = messageService.getRecentActiveMessages(groupId, scope, SAMPLE_COUNT);
         if (recent == null || recent.isEmpty()) {
             RecognitionResult result = new RecognitionResult("OTHER", 0.0, "群聊无消息，无法判断");
-            cacheResult(groupId, result);
+            cacheResult(cacheKey, result);
             return result;
         }
 
@@ -120,7 +126,7 @@ public class GroupTypeRecognitionService {
 
         if (samples.length() == 0) {
             RecognitionResult result = new RecognitionResult("OTHER", 0.0, "消息内容均为空");
-            cacheResult(groupId, result);
+            cacheResult(cacheKey, result);
             return result;
         }
 
@@ -136,13 +142,13 @@ public class GroupTypeRecognitionService {
         } catch (Exception e) {
             log.error("群类型识别 LLM 调用失败 groupId={}: {}", groupId, e.getMessage());
             RecognitionResult result = new RecognitionResult("OTHER", 0.0, "LLM 调用失败: " + e.getMessage());
-            cacheResult(groupId, result);
+            cacheResult(cacheKey, result);
             return result;
         }
 
         // 4. 解析返回
         RecognitionResult result = parseRecognitionResult(llmResponse);
-        cacheResult(groupId, result);
+            cacheResult(cacheKey, result);
         log.info("群类型识别完成 groupId={}: type={}, confidence={}, reason={}",
                 groupId, result.groupType, result.confidence, result.reason);
         return result;

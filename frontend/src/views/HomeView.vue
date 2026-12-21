@@ -92,6 +92,7 @@
                   ref="astrBotChatRef"
                   :groupId="selectedGroup?.groupId"
                   :groupName="selectedGroup?.groupName"
+                  :selfQq="selectedGroup?.official ? 'official' : (selectedGroup?.ownerQq || '')"
                   :userId="userInfo?.id ? String(userInfo.id) : ''"
                   :userNickname="userInfo?.nickname || userInfo?.username || ''"
                 />
@@ -116,6 +117,7 @@
                   ref="astrBotChatRef"
                   :groupId="selectedGroup?.groupId"
                   :groupName="selectedGroup?.groupName"
+                  :selfQq="selectedGroup?.official ? 'official' : (selectedGroup?.ownerQq || '')"
                   :userId="userInfo?.id ? String(userInfo.id) : ''"
                   :userNickname="userInfo?.nickname || userInfo?.username || ''"
                 />
@@ -184,6 +186,7 @@
                 ref="astrBotChatRef"
                 :groupId="selectedGroup?.groupId"
                 :groupName="selectedGroup?.groupName"
+                :selfQq="selectedGroup?.official ? 'official' : (selectedGroup?.ownerQq || '')"
                 :userId="userInfo?.id ? String(userInfo.id) : ''"
                 :userNickname="userInfo?.nickname || userInfo?.username || ''"
               />
@@ -443,16 +446,22 @@ export default {
       }
 
       // localStorage 里的群对象可能是旧结构（例如缺少 official 标记）。
-      // 登录态确认后按 groupId 回查一次群列表，补齐 official / groupName 等字段，
-      // 否则官方群会丢语音按钮、且实时消息按错误的身份被过滤掉。
+      // 登录态确认后回查群列表补齐字段；同一 groupId 可被多个 QQ 分别接收，
+      // 必须同时匹配 ownerQq，不能拿列表里碰巧排第一的账号覆盖当前选择。
       const refreshSelectedGroup = async () => {
-        const gid = selectedGroup.value?.groupId;
-        if (!gid) return;
+        const current = selectedGroup.value;
+        const gid = current?.groupId;
+        const ownerQq = current?.ownerQq;
+        if (!gid || ownerQq == null || ownerQq === '') return;
         try {
           const groups = await messageApi.getRecentGroups();
-          const fresh = (Array.isArray(groups) ? groups : []).find(g => g.groupId === gid);
+          const fresh = (Array.isArray(groups) ? groups : []).find(g =>
+            String(g.groupId) === String(gid) &&
+            String(g.ownerQq ?? '') === String(ownerQq) &&
+            Boolean(g.official) === Boolean(current.official)
+          );
           if (fresh) {
-            selectedGroup.value = { ...selectedGroup.value, ...fresh };
+            selectedGroup.value = { ...current, ...fresh };
             localStorage.setItem('selectedGroup', JSON.stringify(selectedGroup.value));
           }
         } catch (err) {

@@ -90,7 +90,7 @@ class MessageFetchBoundTest {
         newest.setDeleted(true);
         messageRepository.save(newest);
 
-        List<Message> active = messageService.getRecentActiveMessages(GROUP_ID, 10);
+        List<Message> active = messageService.getRecentActiveMessages(GROUP_ID, QQ, 10);
 
         assertEquals(4, active.size(), "已软删除的消息不应进入分析样本");
         assertTrue(active.stream().noneMatch(Message::isDeleted));

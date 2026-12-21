@@ -315,7 +315,7 @@ public class RootWebhookController {
                         .replaceAll("\\s+", " ").trim();
                 if (!aiText.isEmpty()) {
                     try {
-                        groupMessageReplyService.replyAsync(groupIdStr, String.valueOf(parsed.getUserId()),
+                        groupMessageReplyService.replyAsync(groupIdStr, currentSelfQq, String.valueOf(parsed.getUserId()),
                                 nickname, aiText);
                     } catch (Exception e) {
                         log.debug("投递群聊 AI 回复失败: {}", e.getMessage());
@@ -408,7 +408,7 @@ public class RootWebhookController {
         // 对方发来的私聊文本 → 异步生成 AI 回复（自己发送的回传消息不触发，避免自问自答）
         if (!isSelf && msgType == Message.MessageType.TEXT && !content.isBlank()) {
             try {
-                privateMessageReplyService.replyAsync(peer, gid, content);
+                privateMessageReplyService.replyAsync(peer, gid, selfQq, content);
             } catch (Exception e) {
                 log.debug("投递私聊 AI 回复失败: {}", e.getMessage());
             }

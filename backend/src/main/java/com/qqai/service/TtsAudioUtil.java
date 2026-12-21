@@ -19,6 +19,9 @@ import java.util.List;
  */
 final class TtsAudioUtil {
 
+    /** GSV 单段实测上限：超过约 120 字会提前结束、漏读；配置只能收紧，不能放宽或关闭。 */
+    static final int MAX_SAFE_CHUNK_CHARS = 120;
+
     private TtsAudioUtil() {
     }
 
@@ -35,13 +38,19 @@ final class TtsAudioUtil {
      *   <li>单句自身就超过 {@code maxChars} 时，退化为在逗号处切，仍超长才硬切。</li>
      * </ul>
      */
-    static List<String> splitIntoChunks(String text, int maxChars) {
+    static int effectiveMaxChars(int configured) {
+        return configured <= 0 || configured > MAX_SAFE_CHUNK_CHARS
+                ? MAX_SAFE_CHUNK_CHARS : configured;
+    }
+
+    static List<String> splitIntoChunks(String text, int configuredMaxChars) {
         List<String> chunks = new ArrayList<>();
         if (text == null || text.isBlank()) {
             return chunks;
         }
         String s = text.trim();
-        if (maxChars <= 0 || s.length() <= maxChars) {
+        int maxChars = effectiveMaxChars(configuredMaxChars);
+        if (s.length() <= maxChars) {
             chunks.add(s);
             return chunks;
         }

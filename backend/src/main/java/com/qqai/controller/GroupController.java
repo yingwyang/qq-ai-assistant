@@ -174,11 +174,19 @@ public class GroupController {
      */
     @PostMapping("/{groupId}/recognize-type")
     public ResponseEntity<?> recognizeGroupType(@PathVariable String groupId,
+                                                @RequestParam(required = false) String selfQq,
                                                 @RequestParam(defaultValue = "false") boolean forceRefresh) {
         try {
             Long userId = securityHelper.getCurrentUserId();
             if (userId == null) {
                 return ResponseEntity.status(401).body(Map.of("status", "error", "message", "未登录"));
+            }
+            String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+            if (scope == null) {
+                return ResponseEntity.badRequest().body(Map.of("status", "error", "message", "群类型识别需要指定接收账号 selfQq"));
+            }
+            if (!securityHelper.hasAccountAccess(groupId, scope)) {
+                return ResponseEntity.status(403).body(Map.of("status", "error", "message", "无权识别该账号在此群的聊天记录"));
             }
 
             boolean isAdmin = securityHelper.isAdmin();
@@ -196,7 +204,7 @@ public class GroupController {
             }
 
             GroupTypeRecognitionService.RecognitionResult result =
-                    recognitionService.recognizeGroupType(groupId, forceRefresh);
+                    recognitionService.recognizeGroupType(groupId, scope, forceRefresh);
 
             if (!result.success) {
                 // 识别失败不扣积分，失败原因原样返回（前端会弹 error toast）
@@ -241,12 +249,20 @@ public class GroupController {
     @PostMapping("/{groupId}/digest")
     public ResponseEntity<ApiResponse<?>> generateGroupDigest(
             @PathVariable String groupId,
+            @RequestParam(required = false) String selfQq,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(defaultValue = "false") boolean force) {
 
         ResponseEntity<ApiResponse<?>> denied = checkGroupAccess(groupId);
         if (denied != null) {
             return denied;
+        }
+        String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (scope == null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, "群日报需要指定接收账号 selfQq"));
+        }
+        if (!securityHelper.hasAccountAccess(groupId, scope)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "无权读取该账号的群日报"));
         }
 
         LocalDate targetDate = (date == null) ? LocalDate.now() : date;
@@ -257,7 +273,7 @@ public class GroupController {
         } catch (Exception ignored) {
             // 取不到就当系统调用（用默认人格）
         }
-        GroupDigest digest = groupDigestService.generateDailyDigest(groupId, targetDate, force, personaUserId);
+        GroupDigest digest = groupDigestService.generateDailyDigest(groupId, scope, targetDate, force, personaUserId);
         return ResponseEntity.ok(ApiResponse.success(groupDigestService.toView(digest)));
     }
 
@@ -278,12 +294,20 @@ public class GroupController {
     @PostMapping("/{groupId}/digest/async")
     public ResponseEntity<ApiResponse<?>> generateGroupDigestAsync(
             @PathVariable String groupId,
+            @RequestParam(required = false) String selfQq,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(defaultValue = "false") boolean force) {
 
         ResponseEntity<ApiResponse<?>> denied = checkGroupAccess(groupId);
         if (denied != null) {
             return denied;
+        }
+        String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (scope == null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, "群日报需要指定接收账号 selfQq"));
+        }
+        if (!securityHelper.hasAccountAccess(groupId, scope)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "无权生成该账号的群日报"));
         }
 
         LocalDate targetDate = (date == null) ? LocalDate.now() : date;
@@ -296,12 +320,13 @@ public class GroupController {
         } catch (Exception ignored) {
             // 系统调用，无用户上下文
         }
-        messageQueueService.sendGroupDigest(new GroupDigestPayload(groupId, targetDate.toString(), force, requester));
+        messageQueueService.sendGroupDigest(new GroupDigestPayload(groupId, scope, targetDate.toString(), force, requester));
         log.info("群日报任务已投递到 group.digest.queue groupId={}, date={}, force={}", groupId, targetDate, force);
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("status", "queued");
         data.put("groupId", groupId);
+        data.put("selfQq", scope);
         data.put("date", targetDate.toString());
         data.put("force", force);
         return ResponseEntity.ok(ApiResponse.success(data));
@@ -313,15 +338,23 @@ public class GroupController {
      * <p>该群还没有任何日报时 {@code data} 为 null（不是错误），前端据此显示「今日暂无速览」。</p>
      */
     @GetMapping("/{groupId}/digest/latest")
-    public ResponseEntity<ApiResponse<?>> getLatestGroupDigest(@PathVariable String groupId) {
+    public ResponseEntity<ApiResponse<?>> getLatestGroupDigest(@PathVariable String groupId,
+                                                              @RequestParam(required = false) String selfQq) {
         ResponseEntity<ApiResponse<?>> denied = checkGroupAccess(groupId);
         if (denied != null) {
             return denied;
         }
+        String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (scope == null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, "群日报需要指定接收账号 selfQq"));
+        }
+        if (!securityHelper.hasAccountAccess(groupId, scope)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "无权读取该账号的群日报"));
+        }
         // 白名单外的群连日报也不允许读取（enabled=false 时同理 → 403）
         groupDigestService.assertDigestAllowed(groupId);
 
-        Optional<GroupDigest> latest = groupDigestService.findLatest(groupId);
+        Optional<GroupDigest> latest = groupDigestService.findLatest(groupId, scope);
         return ResponseEntity.ok(ApiResponse.success(latest.map(groupDigestService::toView).orElse(null)));
     }
 
@@ -333,15 +366,23 @@ public class GroupController {
     @GetMapping("/{groupId}/digests")
     public ResponseEntity<ApiResponse<?>> getGroupDigests(
             @PathVariable String groupId,
+            @RequestParam(required = false) String selfQq,
             @RequestParam(defaultValue = "30") int limit) {
 
         ResponseEntity<ApiResponse<?>> denied = checkGroupAccess(groupId);
         if (denied != null) {
             return denied;
         }
+        String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (scope == null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, "群日报需要指定接收账号 selfQq"));
+        }
+        if (!securityHelper.hasAccountAccess(groupId, scope)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "无权读取该账号的群日报"));
+        }
         groupDigestService.assertDigestAllowed(groupId);
 
-        List<Map<String, Object>> views = groupDigestService.findHistory(groupId, limit)
+        List<Map<String, Object>> views = groupDigestService.findHistory(groupId, scope, limit)
                 .stream()
                 .map(groupDigestService::toView)
                 .toList();
@@ -367,10 +408,18 @@ public class GroupController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<?>> pushGroupDigest(
             @PathVariable String groupId,
+            @RequestParam(required = false) String selfQq,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
 
         LocalDate targetDate = (date == null) ? LocalDate.now() : date;
         String username = securityHelper.getCurrentUsername();
+        String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (scope == null) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, "群日报需要指定接收账号 selfQq"));
+        }
+        if (!securityHelper.hasAccountAccess(groupId, scope)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "无权推送该账号的群日报"));
+        }
 
         try {
             // 开关 / 群白名单：不满足直接 403（BizException 由 GlobalExceptionHandler 统一转 ApiResponse）
@@ -382,7 +431,7 @@ public class GroupController {
         }
 
         // 不隐式生成：当天没有日报 → 400
-        Optional<GroupDigest> existing = groupDigestService.findByDate(groupId, targetDate);
+        Optional<GroupDigest> existing = groupDigestService.findByDate(groupId, scope, targetDate);
         if (existing.isEmpty()) {
             auditLogService.log(username, "AI_SUMMARY_DIGEST_PUSH", "group:" + groupId, "FAIL",
                     "推送 " + targetDate + " 速览到群 " + groupId + " 失败：该群当天还没有速览");
@@ -408,6 +457,7 @@ public class GroupController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("pushed", true);
         data.put("groupId", groupId);
+        data.put("selfQq", scope);
         data.put("digestDate", digestDate);
         data.put("text", text);
         data.put("napcatMessageId", sendResult.messageId());

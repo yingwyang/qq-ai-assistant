@@ -15,10 +15,12 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 群内检索：关键词（C1）+ 向量（B2）双路召回 → RRF 融合。
@@ -76,9 +78,12 @@ public class KbSearchService {
      * 生成链路使用：在普通检索结果上补充同群邻域，Top-K 锚点排名不变。
      * 邻域只读、失败不影响锚点；随后用 {@link #evidenceForPrompt(List)} 展开编号。
      */
-    public List<KbSnippet> searchWithNeighbors(String groupId, String query, int topK) {
-        List<KbSnippet> anchors = search(groupId, query, topK);
-        return neighborhoodExpander == null ? anchors : neighborhoodExpander.expand(groupId, anchors);
+    /** 账号隔离的生成链路检索；selfQq 对应 messages.self_qq，缺失时不返回任何历史。 */
+    public List<KbSnippet> searchWithNeighbors(String groupId, String selfQq, String query, int topK) {
+        String account = normalizeSelfQq(selfQq);
+        List<KbSnippet> anchors = search(groupId, account, query, topK);
+        if (account == null) return List.of();
+        return neighborhoodExpander == null ? anchors : neighborhoodExpander.expand(groupId, account, anchors);
     }
 
     /** 将带邻域的锚点扁平化为与 citations 一一对应的证据序列。 */
@@ -86,22 +91,19 @@ public class KbSearchService {
         return KbNeighborhoodExpander.flattenEvidence(anchors);
     }
 
-    /**
-     * @param groupId 群号（检索强制按群隔离）
-     * @param query   用户问题
-     * @param topK    覆盖配置的 finalK；<=0 时用配置值
-     */
-    public List<KbSnippet> search(String groupId, String query, int topK) {
+    /** 按群 + 接收账号隔离的关键词+向量检索；selfQq 缺失时直接返回空，不执行整群扫描。 */
+    public List<KbSnippet> search(String groupId, String selfQq, String query, int topK) {
+        String account = normalizeSelfQq(selfQq);
         if (!properties.isEnabled() || groupId == null || groupId.isBlank()
-                || query == null || query.isBlank()) {
+                || account == null || query == null || query.isBlank()) {
             return List.of();
         }
         int finalK = topK > 0 ? topK : Math.max(1, properties.getRetrieval().getFinalK());
         int maxChars = Math.max(20, properties.getRetrieval().getMaxChars());
 
         List<String> terms = KbQueryTerms.extract(query, Math.max(1, properties.getRetrieval().getMaxTerms()));
-        Map<Long, Candidate> keyword = keywordCandidates(groupId, terms);
-        List<VectorHit> vectorHits = vectorCandidates(groupId, query);
+        Map<Long, Candidate> keyword = keywordCandidates(groupId, account, terms);
+        List<VectorHit> vectorHits = vectorCandidates(groupId, account, query);
 
         if (vectorHits.isEmpty()) {
             return rankKeyword(keyword, query, finalK, maxChars);
@@ -134,6 +136,7 @@ public class KbSearchService {
         for (Long id : ids) {
             Message message = messages.get(id);
             if (message == null || message.isDeleted() || message.isRecalled() || message.isArchived()) continue;
+            if (account != null && !account.equals(normalizeSelfQq(message.getSelfQq()))) continue;
             VectorHit hit = vectorById.get(id);
             Candidate candidate = keyword.get(id);
             String text = hit != null ? hit.chunkText
@@ -145,13 +148,16 @@ public class KbSearchService {
         return result;
     }
 
-    private Map<Long, Candidate> keywordCandidates(String groupId, List<String> terms) {
+    private Map<Long, Candidate> keywordCandidates(String groupId, String selfQq, List<String> terms) {
         Map<Long, Candidate> merged = new LinkedHashMap<>();
         for (String term : terms) {
             try {
-                List<Message> hits = messageService.searchMessages(
-                        groupId, null, term, Math.max(1, properties.getRetrieval().getRecallPerTerm()));
+                int recall = Math.max(1, properties.getRetrieval().getRecallPerTerm());
+                List<Message> hits = selfQq == null
+                        ? messageService.searchMessages(groupId, null, term, recall)
+                        : messageService.searchMessages(groupId, selfQq, null, term, recall);
                 for (Message message : hits) {
+                    if (selfQq != null && !selfQq.equals(normalizeSelfQq(message.getSelfQq()))) continue;
                     Candidate candidate = merged.computeIfAbsent(message.getId(), id -> new Candidate(message));
                     candidate.addTermHit(term, message);
                 }
@@ -184,13 +190,21 @@ public class KbSearchService {
         return result;
     }
 
-    private List<VectorHit> vectorCandidates(String groupId, String query) {
+    private List<VectorHit> vectorCandidates(String groupId, String selfQq, String query) {
         try {
             float[] queryVector = embeddingClient.embedOne(query);
             List<KbVectorCache.CachedVector> rows = vectorCache != null
                     ? vectorCache.get(groupId, () -> loadVectorRows(groupId))
                     : loadVectorRows(groupId);
             if (rows == null || rows.isEmpty()) return List.of();
+            // 必须在 recall 截断和打分前排除其他账号的消息，否则别的 self_qq 会挤占当前账号的召回名额。
+            // 缓存仍保存整群解析后的向量，只按当前账号消息 id 集做轻量过滤，避免重复解析 JSON。
+            if (selfQq != null) {
+                List<Long> allowedIds = messageRepository.findIdsByGroupIdAndSelfQq(groupId, selfQq);
+                if (allowedIds == null || allowedIds.isEmpty()) return List.of();
+                Set<Long> allowed = new HashSet<>(allowedIds);
+                rows = rows.stream().filter(row -> allowed.contains(row.messageId())).toList();
+            }
             List<VectorHit> hits = new ArrayList<>();
             for (KbVectorCache.CachedVector row : rows) {
                 float[] vector = row.vector();
@@ -268,6 +282,10 @@ public class KbSearchService {
 
     private static String normalize(String query) {
         return query.toLowerCase(Locale.ROOT).replaceAll("\\s+", "");
+    }
+
+    private static String normalizeSelfQq(String selfQq) {
+        return selfQq == null || selfQq.isBlank() ? null : selfQq.trim();
     }
 
     private record VectorHit(Long messageId, String chunkText, double score) {

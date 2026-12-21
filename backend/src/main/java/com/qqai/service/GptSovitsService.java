@@ -29,6 +29,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class GptSovitsService {
@@ -121,9 +123,17 @@ public class GptSovitsService {
     @Value("${gpt-sovits.cache-enabled:true}")
     private boolean cacheEnabled;
 
-    /** 单次合成最大字数；超过则按句切分再拼接。&lt;=0 表示不分片 */
-    @Value("${gpt-sovits.chunk-max-chars:400}")
+    /** 单次合成最大字数；超过则按句切分再拼接。运行时由 TtsAudioUtil 钳制到有效安全上限。 */
+    @Value("${gpt-sovits.chunk-max-chars:120}")
     private int chunkMaxChars;
+
+    /**
+     * 每次合成前都重载 GSV 权重。默认开启：DSH 朗读插件等其它客户端可能直连同一 GSV 实例，
+     * 它们切换角色后本进程缓存的 loadedCharacter 会陈旧，跳过设置权重就会用错音色。
+     * 独占 GSV 的部署可设为 false 恢复「同角色连续请求只切一次」的性能优化。
+     */
+    @Value("${gpt-sovits.force-weight-reload:true}")
+    private boolean forceWeightReload = true;
 
     /** 分片之间的静音间隔（毫秒），0 表示不留间隔 */
     @Value("${gpt-sovits.fragment-interval-ms:120}")
@@ -293,7 +303,7 @@ public class GptSovitsService {
         }
 
         // 该端点已加载相同角色则跳过（判断粒度从「全局」变成「端点」）
-        if (characterName.equals(ep.loadedCharacter)) {
+        if (!forceWeightReload && characterName.equals(ep.loadedCharacter)) {
             log.debug("端点 {} 已是角色 {}，跳过切换", ep.baseUrl, characterName);
             return characterName;
         }
@@ -360,10 +370,11 @@ public class GptSovitsService {
         try {
             // 「跳过切换」是建立在本端点已加载该角色的内存记忆上的。记忆可能陈旧：
             // 实例在背后重启过（进程被 manual kill / 崩溃重启）就什么都没加载，而这里以为已加载。
-            boolean skippedSwitch = targetChar != null && !targetChar.isBlank()
+            boolean skippedSwitch = !forceWeightReload && targetChar != null && !targetChar.isBlank()
                     && targetChar.equals(ep.loadedCharacter);
             try {
-                if (targetChar != null && !targetChar.isBlank() && !targetChar.equals(ep.loadedCharacter)) {
+                if (targetChar != null && !targetChar.isBlank()
+                        && (forceWeightReload || !targetChar.equals(ep.loadedCharacter))) {
                     switchWeightsOn(ep, targetChar);
                 }
                 String voice = generateVoiceLocked(text, userId, targetChar, ep);
@@ -494,12 +505,13 @@ public class GptSovitsService {
         // 文件按内容寻址，且放在该用户目录下，保证 MediaAccessFilter 的所有权校验仍成立
         // 缓存 key 必须包含「会改变音频的所有参数」：角色、权重文件、合成语言、语速。
         // 只按角色+文本做 key 会命中历史坏音频（例如修好 text_lang 后仍返回旧结果）。
+        int effectiveChunkMaxChars = TtsAudioUtil.effectiveMaxChars(chunkMaxChars);
         String cacheKey = sha256Hex(String.join("|",
                 targetChar == null ? "default" : targetChar,
                 cc == null ? "" : String.valueOf(cc.getGptPath()),
                 cc == null ? "" : String.valueOf(cc.getSovitsPath()),
                 useTextLang, String.valueOf(speedFactor),
-                String.valueOf(chunkMaxChars), String.valueOf(splitBucket), fullText));
+                String.valueOf(effectiveChunkMaxChars), String.valueOf(splitBucket), fullText));
         File cacheDir = new File(userDir, "cache");
         File cacheFile = new File(cacheDir, cacheKey + ".wav");
         if (cacheEnabled && cacheFile.isFile() && cacheFile.length() > 0) {
@@ -508,7 +520,7 @@ public class GptSovitsService {
         }
 
         // ---- 长文本分片：超过阈值才切，按句末标点切分，逐段合成后拼接 ----
-        List<String> segments = TtsAudioUtil.splitIntoChunks(fullText, chunkMaxChars);
+        List<String> segments = TtsAudioUtil.splitIntoChunks(fullText, effectiveChunkMaxChars);
         List<byte[]> parts = new ArrayList<>(segments.size());
         for (int i = 0; i < segments.size(); i++) {
             if (segments.size() > 1) {
@@ -644,33 +656,54 @@ public class GptSovitsService {
         return sb.substring(0, 32);
     }
 
+    private static final Pattern TTS_INLINE_CODE = Pattern.compile("`([^`\\n]+)`");
+    private static final Pattern TTS_HTML_TAG = Pattern.compile(
+            "</?[A-Za-z][A-Za-z0-9:-]*(?:\\s+[^<>]*?)?/?>");
+    private static final Pattern TTS_INLINE_LINK = Pattern.compile("\\[([^]]+)]\\([^)]+\\)");
+    /** Python 魔法方法等双下划线标识符；在 Markdown 强调符处理前当数据保护。 */
+    private static final Pattern TTS_DUNDER_IDENTIFIER = Pattern.compile(
+            "(?<![A-Za-z0-9_])__[A-Za-z][A-Za-z0-9_]*__(?![A-Za-z0-9_])");
+    /** 裸 URL、Windows/POSIX 相对或绝对路径：标点属于数据，不能参与朗读标点归一。 */
+    private static final Pattern TTS_DATA_TOKEN = Pattern.compile(
+            "(?i)(?:https?|ftp)://[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]+"
+            + "|(?<![A-Za-z0-9_])[A-Za-z]:[\\\\/][A-Za-z0-9._~%@!$&'()+,;=\\-\\\\/]+"
+            + "|[A-Za-z0-9._~%@!$&'()+,;=\\-]*[\\\\/][A-Za-z0-9._~%@!$&'()+,;=\\-\\\\/]+");
+
     /**
-     * 清理文本用于 TTS 合成
-     * 去除 emoji、Markdown 符号、特殊标点等不适合语音合成的字符
-     * 将 markdown 结构转为自然口语化文本，避免 TTS 断句混乱
+     * 清理文本用于 TTS 合成。
+     *
+     * <p>只有 Markdown 结构标记和普通朗读标点可以改写；行内代码、双下划线标识符、
+     * URL、文件路径先存入私有区占位符，最后原样还原。不再全局删除 {@code _ *}，
+     * 也不再把所有斜杠替换成「或」，否则 snake_case、公式、路径和版本号会被读错。</p>
      */
     String cleanTextForTTS(String text) {
-        // HTML 实体必须最先解码：否则下面的 `#` 规则会把 &#91; 切成 &91;
-        String result = decodeHtmlEntities(text);
-        // 去除 Markdown 代码块
-        result = result.replaceAll("```[\\s\\S]*?```", "");
-        // 去除 HTML 标签
-        result = result.replaceAll("<[^>]+>", "");
-        // 去除 Markdown 链接，保留文本
-        result = result.replaceAll("\\[([^]]+)]\\([^)]+\\)", "$1");
+        // 去除 Markdown 代码块（整块跳过是既有产品契约）
+        String result = text.replaceAll("```[\\s\\S]*?```", "");
+        // 行内代码在解码/标点归一前原样保护，连 &amp; 这类字面量也不参与正文实体解码。
+        List<String> protectedData = new ArrayList<>();
+        result = protectInlineCode(result, protectedData);
+        // 正文 HTML 实体解码必须在标题/去符号前：否则 &#91; 会被切成 &91;。
+        result = decodeHtmlEntities(result);
+        // 只剥真实 HTML 标签，不能把 `a < b > c` 当标签整段吃掉。
+        result = TTS_HTML_TAG.matcher(result).replaceAll("");
+        // 去除 Markdown 链接，保留显示文本。
+        result = TTS_INLINE_LINK.matcher(result).replaceAll("$1");
         // 去除 Markdown 目录标记 TOC（通常出现在开头）
         result = result.replaceAll("(?i)\\bTOC\\b", "");
-        // 去除 Markdown 标题标记（# ## ### 等）
-        result = result.replaceAll("#{1,6}\\s*", "");
-        // 去除 Markdown 引用标记 >
-        result = result.replaceAll("^>+\\s*", "");
+        result = protectMatches(result, TTS_DUNDER_IDENTIFIER, protectedData);
+        // 在冒号、斜杠、引号、括号归一前保护 URL / 路径 / 算术操作符 token。
+        result = protectMatches(result, TTS_DATA_TOKEN, protectedData);
+        // 去除行首 Markdown 标题标记（# ## ### 等）；C#、issue #123 等正文 # 保留。
+        result = result.replaceAll("(?m)^[ \\t]{0,3}#{1,6}(?:[ \\t]+|$)", "");
+        // 去除行首 Markdown 引用标记 >
+        result = result.replaceAll("(?m)^[ \\t]{0,3}>+[ \\t]*", "");
         // 去除 Markdown 水平分割线
-        result = result.replaceAll("^[-*_]{3,}\\s*$", "");
-        // 去除 Markdown 加粗/斜体
-        result = result.replaceAll("\\*{1,3}", "");
-        result = result.replaceAll("_{1,3}", "");
-        // 去除行内代码
-        result = result.replaceAll("`[^`]+`", "");
+        result = result.replaceAll("(?m)^[-*_]{3,}\\s*$", "");
+        // 只去掉成对、边界正确的 Markdown 强调符；标识符内部的 _ / * 与数学乘号保持原样。
+        result = result.replaceAll("(?<![\\p{L}\\p{N}_])\\*\\*(?=\\S)(.+?)(?<=\\S)\\*\\*(?![\\p{L}\\p{N}_*])", "$1");
+        result = result.replaceAll("(?<![\\p{L}\\p{N}_])__(?=\\S)(.+?)(?<=\\S)__(?![\\p{L}\\p{N}_])", "$1");
+        result = result.replaceAll("(?<![\\p{L}\\p{N}*])\\*(?=[^\\s*])(.+?)(?<=[^\\s*])\\*(?![\\p{L}\\p{N}*])", "$1");
+        result = result.replaceAll("(?<![\\p{L}\\p{N}_])_(?=[^\\s_])(.+?)(?<=[^\\s_])_(?![\\p{L}\\p{N}_])", "$1");
         // 去除 Markdown 表格分隔符
         result = result.replaceAll("\\|", "，");
 
@@ -713,8 +746,7 @@ public class GptSovitsService {
         result = result.replaceAll("(?i)^\\s*(?:tool_?call|function_call)\\b[\\s:：-]*", "");
         // 去除各类括号，保留内容
         result = result.replaceAll("[【】「」『』《》\\[\\]（）()]", "");
-        // 斜杠替换为"或"（如"编号/选项" → "编号或选项"）
-        result = result.replaceAll("[/\\\\]", "或");
+        // 不再把斜杠全局替换为「或」：URL、路径、a/b 数学语义需要保留。
 
         // ---- 标点符号统一：转为适合 TTS 的自然断句 ----
         // 顿号、分号 → 逗号（顿号会导致 TTS 断句过碎）
@@ -753,7 +785,44 @@ public class GptSovitsService {
         // 去除句末多余的逗号
         result = result.replaceAll("，+$", "。");
         result = result.trim();
-        return result;
+        return restoreProtected(result, protectedData);
+    }
+
+    private static String protectInlineCode(String input, List<String> out) {
+        Matcher m = TTS_INLINE_CODE.matcher(input);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            out.add(m.group(1));
+            m.appendReplacement(sb, Matcher.quoteReplacement(tokenFor(out.size() - 1)));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    private static String protectMatches(String input, Pattern pattern, List<String> out) {
+        Matcher m = pattern.matcher(input);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            out.add(m.group());
+            m.appendReplacement(sb, Matcher.quoteReplacement(tokenFor(out.size() - 1)));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    private static String tokenFor(int index) {
+        return "\uE100" + index + "\uE101";
+    }
+
+    private static String restoreProtected(String input, List<String> data) {
+        Matcher m = Pattern.compile("\uE100(\\d+)\uE101").matcher(input);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            int index = Integer.parseInt(m.group(1));
+            m.appendReplacement(sb, Matcher.quoteReplacement(data.get(index)));
+        }
+        m.appendTail(sb);
+        return sb.toString();
     }
 
     /**

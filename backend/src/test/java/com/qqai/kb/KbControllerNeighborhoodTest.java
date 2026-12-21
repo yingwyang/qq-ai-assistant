@@ -27,14 +27,15 @@ class KbControllerNeighborhoodTest {
         SecurityHelper security = mock(SecurityHelper.class);
         when(security.getCurrentUserId()).thenReturn(2L);
         when(security.isAdmin()).thenReturn(true);
+        when(security.hasAccountAccess("g1", "2488130337")).thenReturn(true);
         LocalDateTime time = LocalDateTime.of(2026, 12, 17, 20, 0);
         KbSnippet anchor = new KbSnippet(10L, time, "甲(QQ 1)", "锚点", 0.7, List.of(
                 new KbNeighbor(9L, time.minusMinutes(1), "乙", "前文", -1)));
         KbSnippet isolated = new KbSnippet(20L, time, "丙", "无邻域锚点", 0.5);
-        when(search.searchWithNeighbors("g1", "问题", 5)).thenReturn(List.of(anchor, isolated));
+        when(search.searchWithNeighbors("g1", "2488130337", "问题", 5)).thenReturn(List.of(anchor, isolated));
         KbController controller = new KbController(search, mock(KbIndexService.class), new KbProperties(), security);
 
-        ResponseEntity<ApiResponse<List<Map<String, Object>>>> response = controller.search("问题", "g1", 5, true);
+        ResponseEntity<ApiResponse<List<Map<String, Object>>>> response = controller.search("问题", "g1", "2488130337", 5, true);
 
         assertEquals(200, response.getStatusCode().value());
         List<Map<String, Object>> data = response.getBody().getData();
@@ -48,7 +49,7 @@ class KbControllerNeighborhoodTest {
         assertEquals("前文", neighbors.get(0).get("content"));
         assertEquals(List.of(), data.get(1).get("neighbors"),
                 "显式 neighbors=true 时无邻域的锚点也返回空数组，响应形状稳定");
-        verify(search).searchWithNeighbors("g1", "问题", 5);
+        verify(search).searchWithNeighbors("g1", "2488130337", "问题", 5);
     }
 
     @Test
@@ -57,16 +58,33 @@ class KbControllerNeighborhoodTest {
         SecurityHelper security = mock(SecurityHelper.class);
         when(security.getCurrentUserId()).thenReturn(2L);
         when(security.isAdmin()).thenReturn(true);
+        when(security.hasAccountAccess("g1", "2488130337")).thenReturn(true);
         KbSnippet raw = new KbSnippet(10L, LocalDateTime.now(), "甲", "锚点", 0.7);
-        when(search.search("g1", "问题", 5)).thenReturn(List.of(raw));
+        when(search.search("g1", "2488130337", "问题", 5)).thenReturn(List.of(raw));
         KbController controller = new KbController(search, mock(KbIndexService.class), new KbProperties(), security);
 
-        ResponseEntity<ApiResponse<List<Map<String, Object>>>> response = controller.search("问题", "g1", 5, false);
+        ResponseEntity<ApiResponse<List<Map<String, Object>>>> response = controller.search("问题", "g1", "2488130337", 5, false);
 
         assertEquals(200, response.getStatusCode().value());
         assertFalse(response.getBody().getData().get(0).containsKey("neighbors"),
                 "未显式开启时不增加响应字段，原检索评测只读取锚点");
-        verify(search, never()).searchWithNeighbors("g1", "问题", 5);
+        verify(search, never()).searchWithNeighbors("g1", "2488130337", "问题", 5);
         assertTrue(raw.neighbors().isEmpty());
+    }
+
+    @Test
+    void missingOrForeignScopeIsRejectedBeforeRetrieval() {
+        KbSearchService search = mock(KbSearchService.class);
+        SecurityHelper security = mock(SecurityHelper.class);
+        when(security.getCurrentUserId()).thenReturn(2L);
+        when(security.hasAccountAccess("g1", "2488130337")).thenReturn(false);
+        KbController controller = new KbController(search, mock(KbIndexService.class), new KbProperties(), security);
+
+        assertEquals(400, controller.search("问题", "g1", null, 5, true).getStatusCode().value());
+        assertEquals(403, controller.search("问题", "g1", "2488130337", 5, true).getStatusCode().value());
+        verify(search, never()).searchWithNeighbors(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyInt());
+        verify(search, never()).search(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyInt());
     }
 }

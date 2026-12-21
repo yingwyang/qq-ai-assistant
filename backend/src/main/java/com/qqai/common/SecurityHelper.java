@@ -81,6 +81,31 @@ public class SecurityHelper {
         return hasGroupAccess(groupId, userQqList);
     }
 
+    /** 仅官方群绑定 ACL（不含普通 QQ 的 owner_qq 访问权）。 */
+    public boolean hasOfficialGroupAccess(String groupId) {
+        Long currentUserId = getCurrentUserId();
+        return currentUserId != null && officialBindingService.hasAccess(currentUserId, groupId);
+    }
+
+    /**
+     * 以某个消息接收账号访问群：普通 QQ 必须是当前用户的有效绑定且确实是该群 owner；
+     * official 只走官方群绑定 ACL。管理员保留跨租户排障能力，但仍须显式给出账号标识。
+     */
+    public boolean hasAccountAccess(String groupId, String selfQq) {
+        if (groupId == null || groupId.isBlank() || selfQq == null || selfQq.isBlank()) {
+            return false;
+        }
+        if (isAdmin()) {
+            return true;
+        }
+        String scope = selfQq.trim();
+        if ("official".equals(scope)) {
+            return hasOfficialGroupAccess(groupId.trim());
+        }
+        return getCurrentUserQqBindings().contains(scope)
+                && hasOwnerQqAccess(groupId.trim(), List.of(scope));
+    }
+
     public String getCurrentUserRole() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.isAuthenticated()) {

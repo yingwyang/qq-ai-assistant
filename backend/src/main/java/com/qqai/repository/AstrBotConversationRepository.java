@@ -49,6 +49,17 @@ public interface AstrBotConversationRepository extends JpaRepository<AstrBotConv
      */
     List<AstrBotConversation> findByUserIdAndGroupIdOrderByTimeUpdatedDesc(Long userId, String groupId);
 
+    /** 账号作用域：当前用户在同群只读取由指定接收账号产生的、未归档的会话。 */
+    List<AstrBotConversation> findByUserIdAndGroupIdAndSelfQqAndArchivedFalseOrderByTimeUpdatedDesc(
+            Long userId, String groupId, String selfQq);
+
+    /** 没有群上下文时按接收账号筛选（普通无群对话的 selfQq 为 null）。 */
+    List<AstrBotConversation> findByUserIdAndSelfQqAndArchivedFalseOrderByTimeUpdatedDesc(
+            Long userId, String selfQq);
+
+    /** 普通无群对话；不会带出任何群账号会话或无法判定归属的旧群记录。 */
+    List<AstrBotConversation> findByUserIdAndGroupIdIsNullAndSelfQqIsNullAndArchivedFalseOrderByTimeUpdatedDesc(Long userId);
+
     /**
      * 查找未归档的对话
      */

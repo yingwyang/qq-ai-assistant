@@ -122,46 +122,43 @@ public class GroupDigestService {
      * @return 已存在或新生成的日报记录
      * @throws BizException 400 当天没有可摘要的消息；403 功能已关闭 / 群不在白名单；503 大模型不可用
      */
-    public GroupDigest generateDailyDigest(String groupId, LocalDate date) {
-        return generateDailyDigest(groupId, date, false, null);
-    }
-
-    public GroupDigest generateDailyDigest(String groupId, LocalDate date, boolean force) {
-        return generateDailyDigest(groupId, date, force, null);
-    }
-
     /**
      * 生成（或读取）某群某天的日报。
      *
      * @param groupId       群号
+     * @param selfQq        消息接收账号（日报按该账号的聊天副本生成、存储和读取）
      * @param date          归属日期，为空表示今天
      * @param force         true = 即使当天已有日报也重新调用大模型生成（就地覆盖同一条记录，不新增行）
      * @param personaUserId 触发者的用户 id（「人层」用他选定的人格）；定时任务/系统调用传 null 用默认
      * @return 已存在或新生成的日报记录
      * @throws BizException 400 当天没有可摘要的消息；403 功能已关闭 / 群不在白名单；503 大模型不可用
      */
-    public GroupDigest generateDailyDigest(String groupId, LocalDate date, boolean force, Long personaUserId) {
+    public GroupDigest generateDailyDigest(String groupId, String selfQq, LocalDate date, boolean force, Long personaUserId) {
         if (groupId == null || groupId.isBlank()) {
             throw new BizException(400, "群号不能为空");
+        }
+        String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (scope == null) {
+            throw new BizException(400, "生成群日报需要指定接收账号 selfQq");
         }
         // 总开关 + 群白名单：不在白名单的群不允许生成日报（也不允许读取，见 assertDigestAllowed 的调用方）
         assertDigestAllowed(groupId);
         LocalDate target = (date == null) ? LocalDate.now() : date;
 
         // 幂等：同群同天已有日报且未要求重算 → 直接返回缓存，不调用大模型、不重复消耗额度
-        Optional<GroupDigest> existing = groupDigestRepository.findByGroupIdAndDigestDate(groupId, target);
+        Optional<GroupDigest> existing = groupDigestRepository.findByGroupIdAndSelfQqAndDigestDate(groupId, scope, target);
         if (existing.isPresent() && !force) {
-            log.info("群日报已存在，返回缓存 groupId={}, date={}", groupId, target);
+            log.info("群日报已存在，返回缓存 groupId={}, selfQq={}, date={}", groupId, scope, target);
             return existing.get();
         }
 
-        List<Message> candidates = loadDailyMessages(groupId, target);
+        List<Message> candidates = loadDailyMessages(groupId, scope, target);
         if (candidates.isEmpty()) {
             throw new BizException(400, "该群当天没有可摘要的消息");
         }
 
         String input = buildDigestInput(candidates);
-        java.util.List<com.qqai.kb.KbSnippet> history = historyForDigest(groupId, target, candidates);
+        java.util.List<com.qqai.kb.KbSnippet> history = historyForDigest(groupId, scope, target, candidates);
         String raw;
         try {
             // 人层：按调用方（触发者）选定的人格挑档案；后台定时任务没有用户 → 用默认
@@ -169,7 +166,7 @@ public class GroupDigestService {
                     ? null : astrBotPersonaService.resolveConfigName(personaUserId, false);
             raw = astrBotService.chat(buildPrompt(groupId, target, input, history), null, MODEL_TAG, personaConfig);
         } catch (Exception e) {
-            log.warn("群日报调用大模型失败 groupId={}, date={}: {}", groupId, target, e.getMessage());
+            log.warn("群日报调用大模型失败 groupId={}, selfQq={}, date={}: {}", groupId, scope, target, e.getMessage());
             throw new BizException(503, "AI 服务暂不可用：" + e.getMessage());
         }
         if (raw == null || raw.isBlank()) {
@@ -178,6 +175,7 @@ public class GroupDigestService {
 
         GroupDigest digest = existing.orElseGet(GroupDigest::new);   // force 重算时复用同一行（唯一键 group+date）
         digest.setGroupId(groupId);
+        digest.setSelfQq(scope);
         digest.setDigestDate(target);
         digest.setMessageCount(candidates.size());
         digest.setModel(resolveModelName());
@@ -188,31 +186,33 @@ public class GroupDigestService {
             saved = groupDigestRepository.save(digest);
         } catch (DataIntegrityViolationException e) {
             // 并发下另一个请求抢先写入了同一 (group_id, digest_date)：回读已有记录，保持幂等语义
-            log.warn("群日报并发写入冲突，回读已有记录 groupId={}, date={}: {}", groupId, target, e.getMessage());
-            saved = groupDigestRepository.findByGroupIdAndDigestDate(groupId, target)
+            log.warn("群日报并发写入冲突，回读已有记录 groupId={}, selfQq={}, date={}: {}", groupId, scope, target, e.getMessage());
+            saved = groupDigestRepository.findByGroupIdAndSelfQqAndDigestDate(groupId, scope, target)
                     .orElseThrow(() -> new BizException(500, "群日报保存失败"));
             return saved;
         }
-        log.info("群日报生成完成 groupId={}, date={}, messages={}, model={}",
-                groupId, target, saved.getMessageCount(), saved.getModel());
+        log.info("群日报生成完成 groupId={}, selfQq={}, date={}, messages={}, model={}",
+                groupId, scope, target, saved.getMessageCount(), saved.getModel());
         return saved;
     }
 
     /** 最新一期日报（无则空）。调用前建议先过 {@link #assertDigestAllowed(String)} */
-    public Optional<GroupDigest> findLatest(String groupId) {
-        if (groupId == null || groupId.isBlank()) {
+    public Optional<GroupDigest> findLatest(String groupId, String selfQq) {
+        String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (groupId == null || groupId.isBlank() || scope == null) {
             return Optional.empty();
         }
-        return groupDigestRepository.findFirstByGroupIdOrderByDigestDateDesc(groupId);
+        return groupDigestRepository.findFirstByGroupIdAndSelfQqOrderByDigestDateDesc(groupId, scope);
     }
 
     /** 历史日报列表（按日期倒序，limit 会被收敛到 1 ~ {@value #MAX_HISTORY_LIMIT}） */
-    public List<GroupDigest> findHistory(String groupId, int limit) {
-        if (groupId == null || groupId.isBlank()) {
+    public List<GroupDigest> findHistory(String groupId, String selfQq, int limit) {
+        String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (groupId == null || groupId.isBlank() || scope == null) {
             return Collections.emptyList();
         }
         int size = Math.min(Math.max(limit, 1), MAX_HISTORY_LIMIT);
-        return groupDigestRepository.findByGroupIdOrderByDigestDateDesc(groupId, PageRequest.of(0, size));
+        return groupDigestRepository.findByGroupIdAndSelfQqOrderByDigestDateDesc(groupId, scope, PageRequest.of(0, size));
     }
 
     /**
@@ -220,11 +220,12 @@ public class GroupDigestService {
      *
      * <p>「手动推送到 QQ 群」接口用它判断「当天还没有速览」：没有就 400，绝不隐式生成。</p>
      */
-    public Optional<GroupDigest> findByDate(String groupId, LocalDate date) {
-        if (groupId == null || groupId.isBlank() || date == null) {
+    public Optional<GroupDigest> findByDate(String groupId, String selfQq, LocalDate date) {
+        String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (groupId == null || groupId.isBlank() || scope == null || date == null) {
             return Optional.empty();
         }
-        return groupDigestRepository.findByGroupIdAndDigestDate(groupId, date);
+        return groupDigestRepository.findByGroupIdAndSelfQqAndDigestDate(groupId, scope, date);
     }
 
     /**
@@ -240,6 +241,7 @@ public class GroupDigestService {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("id", digest.getId());
         view.put("groupId", digest.getGroupId());
+        view.put("selfQq", digest.getSelfQq());
         view.put("digestDate", digest.getDigestDate() == null ? null : digest.getDigestDate().toString());
         view.put("summary", digest.getSummary());
         view.put("tags", digest.getTags());
@@ -336,11 +338,13 @@ public class GroupDigestService {
     // ==================== 取数与拼接（纯逻辑，便于单测） ====================
 
     /** 取某群某天的日报候选消息（长度下限取运行时配置的 minLength） */
-    public List<Message> loadDailyMessages(String groupId, LocalDate date) {
+    public List<Message> loadDailyMessages(String groupId, String selfQq, LocalDate date) {
+        String scope = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (scope == null) return Collections.emptyList();
         LocalDateTime start = date.atStartOfDay();
         LocalDateTime end = start.plusDays(1);
         List<Message> list = messageRepository.findDigestCandidates(
-                groupId, Message.MessageType.TEXT, configuredMinLength(), start, end);
+                groupId, scope, Message.MessageType.TEXT, configuredMinLength(), start, end);
         return list == null ? Collections.emptyList() : list;
     }
 
@@ -458,7 +462,7 @@ public class GroupDigestService {
      * P1：用当天标签/消息生成查询，检索该群更早的相关片段（排除当天消息，取前 3 条）。
      * 检索不可用或未启用时返回空列表，日报退化为原逻辑。
      */
-    private java.util.List<com.qqai.kb.KbSnippet> historyForDigest(String groupId, LocalDate date,
+    private java.util.List<com.qqai.kb.KbSnippet> historyForDigest(String groupId, String selfQq, LocalDate date,
                                                                    List<Message> candidates) {
         if (kbSearchService == null || kbProperties == null || !kbProperties.isEnabled()
                 || !kbProperties.isDigestHistory()) {
@@ -484,14 +488,14 @@ public class GroupDigestService {
             }
             if (query.length() == 0) return java.util.List.of();
             java.util.List<com.qqai.kb.KbSnippet> hits =
-                    kbSearchService.search(groupId, query.toString(), 10);
+                    kbSearchService.search(groupId, selfQq, query.toString(), 10);
             java.util.List<com.qqai.kb.KbSnippet> selected = hits.stream()
                     .filter(h -> h.messageId() != null && !todayIds.contains(h.messageId()))
                     .filter(h -> h.sendTime() == null || h.sendTime().toLocalDate().isBefore(date))
                     .limit(3)
                     .toList();
             if (!selected.isEmpty()) {
-                log.info("群日报附带历史片段 {} 条 groupId={}, date={}", selected.size(), groupId, date);
+                log.info("群日报附带历史片段 {} 条 groupId={}, selfQq={}, date={}", selected.size(), groupId, selfQq, date);
             }
             return selected;
         } catch (Exception e) {

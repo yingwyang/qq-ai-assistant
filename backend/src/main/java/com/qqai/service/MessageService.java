@@ -222,8 +222,9 @@ public class MessageService {
      * 只取最近 limit 条<b>有效</b>消息（排除已归档/已删除），供 AI 分析、群类型识别等抽取场景。
      * 这些场景本来就只用末尾若干条样本，全量加载纯属浪费且会 OOM。
      */
-    public List<Message> getRecentActiveMessages(String groupId, int limit) {
-        return messageRepository.findMessagesByGroupIdWithLimit(groupId, pageOf(limit));
+    /** 供 AI 分析/识别取样的最近消息；必须在数据库查询层按接收账号过滤。 */
+    public List<Message> getRecentActiveMessages(String groupId, String selfQq, int limit) {
+        return messageRepository.findMessagesByGroupIdAndSelfQqWithLimit(groupId, selfQq, pageOf(limit));
     }
 
     private static Pageable pageOf(int limit) {
@@ -1058,6 +1059,15 @@ public class MessageService {
      * @throws BizException 400 tag 与 keyword 都没给
      */
     public List<Message> searchMessages(String groupId, String tag, String keyword, int limit) {
+        return searchMessages(groupId, null, tag, keyword, limit);
+    }
+
+    /**
+     * 群内消息检索，可按接收账号（messages.self_qq）隔离。
+     * selfQq 为空时保留旧的整群检索语义；同群可由多个绑定 QQ 分别接收时必须传具体账号。
+     */
+    public List<Message> searchMessages(String groupId, String selfQq, String tag, String keyword, int limit) {
+        String account = selfQq == null || selfQq.isBlank() ? null : selfQq.trim();
         String tagValue = tag == null ? null : tag.trim();
         String keywordValue = keyword == null ? null : keyword.trim();
         boolean hasTag = tagValue != null && !tagValue.isEmpty();
@@ -1073,8 +1083,10 @@ public class MessageService {
         if (hasKeyword && !hasTag && keywordValue.length() >= 2
                 && fullTextSearchSupport != null && fullTextSearchSupport.isAvailable()) {
             try {
-                List<Message> hits = messageRepository.searchFullText(
-                        groupId, toBooleanPhrase(keywordValue), size);
+                String booleanQuery = toBooleanPhrase(keywordValue);
+                List<Message> hits = account == null
+                        ? messageRepository.searchFullText(groupId, booleanQuery, size)
+                        : messageRepository.searchFullTextBySelfQq(groupId, account, booleanQuery, size);
                 if (!hits.isEmpty()) return hits;
             } catch (Exception e) {
                 fullTextSearchSupport.markUnavailable();
@@ -1085,11 +1097,11 @@ public class MessageService {
         // 先扫最近 SEARCH_RECENT_DAYS 天，命中不足再全量回退：
         // 前置通配 LIKE 仍然无法走索引，但把扫描窗口从「全历史」缩到「最近 30 天」。
         long windowStartMs = System.currentTimeMillis() - SEARCH_RECENT_DAYS * 24L * 3600 * 1000;
-        List<Message> recent = runSearch(groupId, hasTag, tagValue, hasKeyword, keywordValue, size, windowStartMs);
+        List<Message> recent = runSearch(groupId, account, hasTag, tagValue, hasKeyword, keywordValue, size, windowStartMs);
         if (recent.size() >= size) {
             return recent;
         }
-        List<Message> full = runSearch(groupId, hasTag, tagValue, hasKeyword, keywordValue, size, null);
+        List<Message> full = runSearch(groupId, account, hasTag, tagValue, hasKeyword, keywordValue, size, null);
         return full.isEmpty() ? recent : full;
     }
 
@@ -1105,12 +1117,15 @@ public class MessageService {
         return "\"" + cleaned + "\"";
     }
 
-    private List<Message> runSearch(String groupId, boolean hasTag, String tagValue,
+    private List<Message> runSearch(String groupId, String selfQq, boolean hasTag, String tagValue,
                                     boolean hasKeyword, String keywordValue, int size, Long minServerRecvMs) {
         Specification<Message> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.equal(root.get("groupId"), groupId));
             predicates.add(cb.isFalse(root.get("deleted")));
+            if (selfQq != null) {
+                predicates.add(cb.equal(root.get("selfQq"), selfQq));
+            }
             if (minServerRecvMs != null) {
                 predicates.add(cb.greaterThanOrEqualTo(root.get("serverRecvMs"), minServerRecvMs));
             }

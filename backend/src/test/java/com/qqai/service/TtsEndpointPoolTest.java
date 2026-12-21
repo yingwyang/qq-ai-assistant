@@ -89,6 +89,8 @@ class TtsEndpointPoolTest {
         ReflectionTestUtils.setField(svc, "splitBucket", false);
         ReflectionTestUtils.setField(svc, "speedFactor", 1.0d);
         ReflectionTestUtils.setField(svc, "cacheEnabled", false);
+        // 这些用例验证独占 GSV 时的角色缓存/并行契约；共享实例的安全默认见下方 reload 用例。
+        ReflectionTestUtils.setField(svc, "forceWeightReload", false);
         ReflectionTestUtils.setField(svc, "chunkMaxChars", 400);
         ReflectionTestUtils.setField(svc, "fragmentIntervalMs", 0);
         ReflectionTestUtils.setField(svc, "queueTimeoutMs", 60000L);
@@ -186,6 +188,20 @@ class TtsEndpointPoolTest {
 
         assertEquals(1, switchesOf(0));
         assertEquals(3, s1.ttsCalls.get());
+    }
+
+    @Test
+    void sharedEndpointReloadsWeightsEvenWhenLocalMemoryMatches() throws Exception {
+        StubTts s1 = stub();
+        service = buildService(s1.baseUrl(), "");
+        ReflectionTestUtils.setField(service, "forceWeightReload", true);
+
+        service.generateVoice("第一句", null, "A");
+        service.generateVoice("第二句", null, "A");
+
+        assertEquals(2, switchesOf(0), "另一客户端可能已切换 GSV，连续同角色也必须重载权重");
+        assertEquals(4, s1.weightCalls.get(), "每次合成前 GPT + SoVITS 各重载一次");
+        assertEquals(2, s1.ttsCalls.get());
     }
 
     /**

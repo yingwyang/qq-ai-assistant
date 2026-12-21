@@ -67,4 +67,55 @@ class TtsTextCleaningTest {
         assertTrue(out.contains("TheShy"), "英文专有名词应保留: " + out);
         assertTrue(out.length() > 20, out);
     }
+
+    @Test
+    @DisplayName("行内代码中的路径、下划线、斜杠和操作符原样保留")
+    void preservesInlineCodeData() {
+        String code = "GET /__dsh_voice_read/tts";
+        String out = service.cleanTextForTTS("调用 `" + code + "` 取得语音，表达式 `2 * 3` 和 `a < b` 保持原样。");
+        assertTrue(out.contains(code), "路径不得被删下划线或把斜杠换成或: " + out);
+        assertTrue(out.contains("2 * 3"), "乘号不得被当 Markdown 删除: " + out);
+        assertTrue(out.contains("a < b"), "比较符不得被当 HTML 标签删除: " + out);
+        assertFalse(out.contains("dshvoiceread"), out);
+        assertFalse(out.contains("或dsh_voice_read"), out);
+        String literals = service.cleanTextForTTS("代码 `a &amp;&amp; b` 与 `x &lt; y`，正文 &amp; 仍解码。");
+        assertTrue(literals.contains("a &amp;&amp; b"), "代码里的实体字面量不得被二次解码: " + literals);
+        assertTrue(literals.contains("x &lt; y"), literals);
+        assertTrue(literals.contains("正文 & 仍解码"), literals);
+    }
+
+    @Test
+    @DisplayName("snake_case、双下划线标识符、版本号、比较和乘法保真")
+    void preservesIdentifiersAndMath() {
+        String raw = "字段 qqai_token 和 user_id；比较 a < b 与 x > y；乘除 2 * 3；版本 1.2.3。"
+                + "标识 __init__.py、__name__ 与 C# issue #123。";
+        String out = service.cleanTextForTTS(raw);
+        for (String expected : new String[]{"qqai_token", "user_id", "a < b", "x > y", "2 * 3",
+                "1.2.3", "__init__.py", "__name__", "C# issue #123"}) {
+            assertTrue(out.contains(expected), "丢失原文数据「" + expected + "」: " + out);
+        }
+    }
+
+    @Test
+    @DisplayName("裸 URL 与 Windows/POSIX 路径不被标点归一改坏")
+    void preservesBareUrlsAndPaths() {
+        String raw = "网址 https://example.com/a_b ，文件 D:/ai/test_file.py ，缓存 /uploads/tts/a_b.wav 。";
+        String out = service.cleanTextForTTS(raw);
+        assertTrue(out.contains("https://example.com/a_b"), out);
+        assertTrue(out.contains("D:/ai/test_file.py"), out);
+        assertTrue(out.contains("/uploads/tts/a_b.wav"), out);
+        assertFalse(out.contains("或uploads或tts"), out);
+        assertFalse(out.contains("https，"), out);
+    }
+
+    @Test
+    @DisplayName("真正成对的 Markdown 强调符仍清理，但数学乘号与标识符不动")
+    void stripsOnlyRealMarkdownEmphasis() {
+        String out = service.cleanTextForTTS("这是 **重点** 和 *斜体*，以及 _强调_，但 2 * 3 与 snake_case 不动。");
+        assertTrue(out.contains("重点") && out.contains("斜体") && out.contains("强调"), out);
+        assertFalse(out.contains("**"), out);
+        assertFalse(out.contains("*斜体*"), out);
+        assertTrue(out.contains("2 * 3"), out);
+        assertTrue(out.contains("snake_case"), out);
+    }
 }

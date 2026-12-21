@@ -127,6 +127,7 @@ export default {
     visible: { type: Boolean, default: false },
     groupId: { type: String, default: null },
     ownerQq: { type: String, default: null },
+    selfQq: { type: String, default: null },
     groupName: { type: String, default: null },
     initialGroupType: { type: String, default: null }
   },
@@ -163,7 +164,7 @@ export default {
       if (!props.groupId) return;
       isRecognizing.value = true;
       try {
-        const res = await messageApi.recognizeGroupType(props.groupId, true);
+      const res = await messageApi.recognizeGroupType(props.groupId, props.selfQq, true);
         if (res && res.status === 'ok') {
           const { recognizedType, confidence, reason } = res;
           if (recognizedType && GT_MAP[recognizedType]) {

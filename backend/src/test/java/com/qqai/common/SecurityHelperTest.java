@@ -61,6 +61,36 @@ class SecurityHelperTest {
         verify(groupRepository).countByGroupIdAndOwnerQqInAndActiveTrue("100", List.of("2488130337"));
     }
 
+    @Test
+    void accountAccessRequiresOwnedBindingForThatExactReceiverAndFailsClosedWhenMissing() {
+        SecurityHelper gate = spy(new SecurityHelper());
+        doReturn(false).when(gate).isAdmin();
+        doReturn(List.of("2488130337", "3649735451")).when(gate).getCurrentUserQqBindings();
+        doReturn(true).when(gate).hasOwnerQqAccess("100", List.of("2488130337"));
+        doReturn(false).when(gate).hasOwnerQqAccess("100", List.of("3649735451"));
+
+        assertTrue(gate.hasAccountAccess("100", "2488130337"));
+        assertFalse(gate.hasAccountAccess("100", "3649735451"), "绑定账号但并非该群此账号的 owner，须拒绝");
+        assertFalse(gate.hasAccountAccess("100", "99999"));
+        assertFalse(gate.hasAccountAccess("100", null));
+        assertFalse(gate.hasAccountAccess("", "2488130337"));
+    }
+
+    @Test
+    void officialAccountUsesOnlyOfficialBindingAndAdminStillNeedsExplicitReceiver() {
+        SecurityHelper gate = spy(new SecurityHelper());
+        doReturn(false).when(gate).isAdmin();
+        doReturn(true).when(gate).hasOfficialGroupAccess("official-group");
+        assertTrue(gate.hasAccountAccess("official-group", "official"));
+        assertFalse(gate.hasAccountAccess("normal-group", "official"));
+        verify(gate, never()).hasOwnerQqAccess(anyString(), anyList());
+
+        doReturn(true).when(gate).isAdmin();
+        assertTrue(gate.hasAccountAccess("any-group", "2488130337"), "管理员可显式代查");
+        assertFalse(gate.hasAccountAccess("any-group", null));
+        assertFalse(gate.hasAccountAccess("any-group", "  "));
+    }
+
     private void inject(String name, Object value) throws Exception {
         Field f = SecurityHelper.class.getDeclaredField(name);
         f.setAccessible(true);

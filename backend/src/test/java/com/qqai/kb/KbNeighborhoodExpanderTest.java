@@ -134,4 +134,19 @@ class KbNeighborhoodExpanderTest {
         assertTrue(flat.stream().allMatch(s -> s.neighbors().isEmpty()), "扁平化后不再嵌套，避免重复展开");
         assertFalse(flat.stream().anyMatch(s -> "A作为邻域".equals(s.content())));
     }
+
+    @Test
+    void scopedExpansionNeverUsesGroupWideNeighborQueries() {
+        when(repository.findValidNeighborsBeforeBySelfQq(eq("g1"), eq("3649735451"), eq(T), eq(10L), any()))
+                .thenReturn(List.of(msg(9, "同账号前一条", T.minusMinutes(1))));
+        when(repository.findValidNeighborsAfterBySelfQq(eq("g1"), eq("3649735451"), eq(T), eq(10L), any()))
+                .thenReturn(List.of(msg(11, "同账号后一条", T.plusMinutes(1))));
+
+        KbSnippet out = expander.expand("g1", "3649735451", List.of(anchor())).get(0);
+
+        assertEquals(List.of(9L, 11L),
+                out.neighbors().stream().map(KbNeighbor::messageId).toList());
+        verify(repository, never()).findValidNeighborsBefore(eq("g1"), eq(T), eq(10L), any());
+        verify(repository, never()).findValidNeighborsAfter(eq("g1"), eq(T), eq(10L), any());
+    }
 }

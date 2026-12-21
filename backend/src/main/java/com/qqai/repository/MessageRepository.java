@@ -61,16 +61,25 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
      * <p>消息类型以参数传入（而不是在 JPQL 里写枚举字面量），
      * 避免不同 Hibernate 版本对枚举字面量写法的差异。</p>
      */
-    @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.deleted = false "
+    @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.selfQq = :selfQq AND m.deleted = false "
             + "AND m.messageType = :messageType AND m.content IS NOT NULL "
             + "AND LENGTH(m.content) >= :minLength "
             + "AND m.sendTime >= :start AND m.sendTime < :end "
             + "ORDER BY m.sendTime ASC, m.id ASC")
     List<Message> findDigestCandidates(@Param("groupId") String groupId,
+                                       @Param("selfQq") String selfQq,
                                        @Param("messageType") Message.MessageType messageType,
                                        @Param("minLength") int minLength,
                                        @Param("start") LocalDateTime start,
                                        @Param("end") LocalDateTime end);
+
+    /** 定时日报：某群在某天实际有消息的接收账号（每个账号各自生成摘要）。 */
+    @Query("SELECT DISTINCT m.selfQq FROM Message m WHERE m.groupId = :groupId AND m.selfQq IS NOT NULL "
+            + "AND m.deleted = false AND m.content IS NOT NULL AND m.content <> '' "
+            + "AND m.sendTime >= :start AND m.sendTime < :end ORDER BY m.selfQq")
+    List<String> findDigestReceivers(@Param("groupId") String groupId,
+                                     @Param("start") LocalDateTime start,
+                                     @Param("end") LocalDateTime end);
 
     /**
      * 查询在 [start, end) 内有消息的群号（定时群日报用来确定「今天有消息的群」）。
@@ -163,6 +172,32 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
                                           @Param("anchorId") Long anchorId,
                                           Pageable pageable);
 
+    /** 账号隔离的邻域：只取同一登录账号接收的消息，不能跨 self_qq 补上下文。 */
+    @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.selfQq = :selfQq AND m.deleted = false "
+            + "AND m.recalled = false AND m.archived = false AND m.sendTime IS NOT NULL "
+            + "AND (m.sendTime < :anchorTime OR (m.sendTime = :anchorTime AND m.id < :anchorId)) "
+            + "ORDER BY m.sendTime DESC, m.id DESC")
+    List<Message> findValidNeighborsBeforeBySelfQq(@Param("groupId") String groupId,
+                                                   @Param("selfQq") String selfQq,
+                                                   @Param("anchorTime") LocalDateTime anchorTime,
+                                                   @Param("anchorId") Long anchorId,
+                                                   Pageable pageable);
+
+    @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.selfQq = :selfQq AND m.deleted = false "
+            + "AND m.recalled = false AND m.archived = false AND m.sendTime IS NOT NULL "
+            + "AND (m.sendTime > :anchorTime OR (m.sendTime = :anchorTime AND m.id > :anchorId)) "
+            + "ORDER BY m.sendTime ASC, m.id ASC")
+    List<Message> findValidNeighborsAfterBySelfQq(@Param("groupId") String groupId,
+                                                  @Param("selfQq") String selfQq,
+                                                  @Param("anchorTime") LocalDateTime anchorTime,
+                                                  @Param("anchorId") Long anchorId,
+                                                  Pageable pageable);
+
+    /** 某群内由指定登录账号接收的全部消息主键，用于向量召回在截断前按账号过滤。 */
+    @Query("SELECT m.id FROM Message m WHERE m.groupId = :groupId AND m.selfQq = :selfQq")
+    List<Long> findIdsByGroupIdAndSelfQq(@Param("groupId") String groupId,
+                                         @Param("selfQq") String selfQq);
+
     /**
      * keyset 分页：按 (serverRecvMs, id) 游标取更早的一页。
      * 相比 OFFSET，深度翻页始终是索引范围扫描 O(log N + k)。
@@ -174,6 +209,16 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
     List<Message> searchFullText(@Param("groupId") String groupId,
                                  @Param("query") String query,
                                  @Param("limit") int limit);
+
+    /** 账号隔离的关键词倒排检索；同群不同 self_qq 的记录不参与召回。 */
+    @Query(value = "SELECT * FROM messages WHERE group_id = :groupId AND self_qq = :selfQq "
+            + "AND deleted = 0 AND recalled = 0 AND archived = 0 "
+            + "AND MATCH(content) AGAINST(:query IN BOOLEAN MODE) "
+            + "ORDER BY send_time DESC, id DESC LIMIT :limit", nativeQuery = true)
+    List<Message> searchFullTextBySelfQq(@Param("groupId") String groupId,
+                                         @Param("selfQq") String selfQq,
+                                         @Param("query") String query,
+                                         @Param("limit") int limit);
 
     @Query("SELECT m FROM Message m WHERE m.groupId = :groupId AND m.archived = false AND m.deleted = false "
             + "AND m.selfQq IN :selfQqs "

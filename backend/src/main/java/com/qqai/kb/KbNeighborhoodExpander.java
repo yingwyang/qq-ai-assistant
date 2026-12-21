@@ -36,6 +36,15 @@ public class KbNeighborhoodExpander {
 
     /** 返回带邻域的新片段列表；锚点 ID、顺序、得分与原检索结果一致。 */
     public List<KbSnippet> expand(String groupId, List<KbSnippet> anchors) {
+        return expand(groupId, null, anchors);
+    }
+
+    /**
+     * 账号隔离的邻域扩展：selfQq 非空时，只取同一接收账号的有效消息，
+     * 防止同群不同绑定 QQ 的聊天上下文互相混入。
+     */
+    public List<KbSnippet> expand(String groupId, String selfQq, List<KbSnippet> anchors) {
+        String account = selfQq == null || selfQq.isBlank() ? null : selfQq.trim();
         KbProperties.Retrieval cfg = properties.getRetrieval();
         if (anchors == null || anchors.isEmpty() || groupId == null || groupId.isBlank()
                 || !cfg.isNeighborExpansionEnabled()) {
@@ -55,7 +64,7 @@ public class KbNeighborhoodExpander {
                 continue;
             }
             try {
-                List<KbNeighbor> neighbors = load(groupId, anchor, before, after, maxChars, totalBudget);
+                List<KbNeighbor> neighbors = load(groupId, account, anchor, before, after, maxChars, totalBudget);
                 out.add(new KbSnippet(anchor.messageId(), anchor.sendTime(), anchor.sender(),
                         anchor.content(), anchor.score(), neighbors));
             } catch (Exception e) {
@@ -66,15 +75,21 @@ public class KbNeighborhoodExpander {
         return out;
     }
 
-    private List<KbNeighbor> load(String groupId, KbSnippet anchor, int before, int after,
+    private List<KbNeighbor> load(String groupId, String selfQq, KbSnippet anchor, int before, int after,
                                   int maxChars, int totalBudget) {
         List<Message> beforeRows = before > 0
-                ? messageRepository.findValidNeighborsBefore(groupId, anchor.sendTime(), anchor.messageId(),
-                        PageRequest.of(0, before + EXTRA_FETCH))
+                ? (selfQq == null
+                        ? messageRepository.findValidNeighborsBefore(groupId, anchor.sendTime(), anchor.messageId(),
+                                PageRequest.of(0, before + EXTRA_FETCH))
+                        : messageRepository.findValidNeighborsBeforeBySelfQq(groupId, selfQq, anchor.sendTime(),
+                                anchor.messageId(), PageRequest.of(0, before + EXTRA_FETCH)))
                 : List.of();
         List<Message> afterRows = after > 0
-                ? messageRepository.findValidNeighborsAfter(groupId, anchor.sendTime(), anchor.messageId(),
-                        PageRequest.of(0, after + EXTRA_FETCH))
+                ? (selfQq == null
+                        ? messageRepository.findValidNeighborsAfter(groupId, anchor.sendTime(), anchor.messageId(),
+                                PageRequest.of(0, after + EXTRA_FETCH))
+                        : messageRepository.findValidNeighborsAfterBySelfQq(groupId, selfQq, anchor.sendTime(),
+                                anchor.messageId(), PageRequest.of(0, after + EXTRA_FETCH)))
                 : List.of();
         List<Stamped> candidates = new ArrayList<>();
         int offset = 0;

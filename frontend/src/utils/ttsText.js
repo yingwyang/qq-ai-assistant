@@ -15,7 +15,20 @@ const CJK_PUNCT = '，。！？、；：';
 
 /** 把「结构化文本」规范成适合 TTS 的语流 */
 export function normalizeSpeech(input) {
-  let text = decodeEntities(String(input ?? ''));
+  let text = String(input ?? '');
+  // 行内代码（markdownToSpeech 用私有区哨兵标记）与裸反引号内容原样保留。
+  // 它们是数据，不能参与引号、括号、冒号、emoji 等正文清洗。
+  const protectedData = [];
+  const protect = (value) => {
+    const token = '\uE100' + protectedData.length + '\uE101';
+    protectedData.push(value);
+    return token;
+  };
+  text = text
+    .replace(/\uE000([\s\S]*?)\uE001/g, (_, value) => protect(value))
+    .replace(/`([^`\n]+)`/g, (_, value) => protect(value));
+  // 哨兵内的代码已完成一次 HTML 实体解码；先保护再解码正文，避免 &amp; 被二次吃掉。
+  text = decodeEntities(text);
 
   // 工具调用信封（AstrBot Agent 管线残留）：
   //   <toolcall ...> / <tool_call>…</tool_call> / <function_call>，以及被去符号后只剩
@@ -25,8 +38,10 @@ export function normalizeSpeech(input) {
     .replace(/^\s*(?:tool_?call|function_call)\b[\s:：-]*/i, '')
     .replace(/\b(?:tool_?call|function_call)\b[\s:：-]*/gi, '');
 
-  // Markdown 残留符号（兜底，正常已由 markdownToSpeech 处理）
-  text = text.replace(/[#>*_~`]/g, '');
+  // URL、文件路径、标识符/公式里的标点属于数据。只保护这些无空白的数据 token，
+  // 普通正文的标点仍走下面的朗读优化；不再全局删除 # > * _ ~ 或反引号。
+  const dataPattern = /(?:https?|ftp):\/\/[A-Za-z0-9._~:\/?#@!$&'()*+,;=%-]+|(?:[A-Za-z]:[\\/]|\\\\[A-Za-z0-9._$-]+[\\/])[A-Za-z0-9._~%@!$&'()+,;=\-\\/]+|[A-Za-z0-9._~%@!$&'()+,;=\-]*[\\/][A-Za-z0-9._~%@!$&'()+,;=\-\\/]+/g;
+  text = text.replace(dataPattern, (value) => protect(value));
   // 引号 / 括号类包裹符
   text = text.replace(/["'“”‘’「」『』\[\]【】]/g, '');
   // 列表符 → 逗号
@@ -51,9 +66,10 @@ export function normalizeSpeech(input) {
   // emoji / 装饰符号
   text = text.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{2B00}-\u{2BFF}]/gu, '');
   // 去首尾孤立标点：句号保留（是正常句末），只去掉首尾多余的逗号类分隔符
-  return text
+  const normalized = text
     .replace(new RegExp('^[' + CJK_PUNCT + '\\s]+'), '')
     .replace(/[，、；：\s]+$/, '');
+  return normalized.replace(/\uE100(\d+)\uE101/g, (_, index) => protectedData[Number(index)]);
 }
 
 /**

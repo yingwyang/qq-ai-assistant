@@ -53,16 +53,21 @@ public class GroupDigestConsumer {
             log.warn("群日报任务载荷非法（缺少 groupId），丢弃: {}", payload);
             return;
         }
+        if (payload.getSelfQq() == null || payload.getSelfQq().isBlank()) {
+            log.warn("群日报任务载荷缺少 selfQq，拒绝回退到整群生成，丢弃: {}", payload);
+            return;
+        }
         String groupId = payload.getGroupId().trim();
+        String selfQq = payload.getSelfQq().trim();
         LocalDate date = parseDate(payload.getDate());
         boolean force = Boolean.TRUE.equals(payload.getForce());
 
-        log.info("消费群日报任务 groupId={}, date={}, force={}", groupId, date, force);
+        log.info("消费群日报任务 groupId={}, selfQq={}, date={}, force={}", groupId, selfQq, date, force);
         try {
             GroupDigest digest = groupDigestService.generateDailyDigest(
-                    groupId, date, force, payload.getRequestedBy());
-            log.info("群日报任务完成 groupId={}, date={}, messages={}, model={}",
-                    groupId, date, digest.getMessageCount(), digest.getModel());
+                    groupId, selfQq, date, force, payload.getRequestedBy());
+            log.info("群日报任务完成 groupId={}, selfQq={}, date={}, messages={}, model={}",
+                    groupId, selfQq, date, digest.getMessageCount(), digest.getModel());
         } catch (BizException e) {
             // 400（当天没有可摘要的消息）/ 403（功能已关闭、群不在白名单）：重试无意义，直接确认
             log.warn("群日报任务业务性失败，不重试 groupId={}, date={}, code={}: {}",
