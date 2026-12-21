@@ -13,11 +13,14 @@ import java.util.List;
 public class ComponentProperties {
 
     private long healthIntervalMs = 5000;
+    private long bootStartDelayMs = 3000;
     private String stateFile = "data/components-state.json";
     private List<ComponentModel.ComponentDescriptor> components = new ArrayList<>();
 
     public long getHealthIntervalMs() { return healthIntervalMs; }
     public void setHealthIntervalMs(long healthIntervalMs) { this.healthIntervalMs = healthIntervalMs; }
+    public long getBootStartDelayMs() { return bootStartDelayMs; }
+    public void setBootStartDelayMs(long bootStartDelayMs) { this.bootStartDelayMs = bootStartDelayMs; }
     public String getStateFile() { return stateFile; }
     public void setStateFile(String stateFile) { this.stateFile = stateFile; }
     public List<ComponentModel.ComponentDescriptor> getComponents() { return components; }

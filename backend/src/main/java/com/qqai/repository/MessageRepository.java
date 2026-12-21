@@ -15,6 +15,16 @@ import java.util.List;
 
 @Repository
 public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpecificationExecutor<Message> {
+
+    /** Mirrors KbChunker.clean() so health/pending SQL and indexing agree. */
+    String KB_CLEANED_CONTENT = "TRIM(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE("
+            + "m.content, '\\\\[CQ:[^]]*\\\\]', ' '), "
+            + "'\\\\[(图片已过期|视频已过期|媒体已过期|语音转码失败)\\\\]', ' '), '\\\\s+', ' '))";
+    String KB_INDEXABLE_FILTER = "m.message_type IN ('TEXT','AT','REPLY','APP') "
+            + "AND m.deleted=0 AND m.recalled=0 AND m.archived=0 "
+            + "AND CHAR_LENGTH(" + KB_CLEANED_CONTENT + ") >= 2 "
+            + "AND " + KB_CLEANED_CONTENT
+            + " NOT REGEXP '^(/?images?/\\\\S+|/uploads/\\\\S+|https?://\\\\S+)$'";
     
     /**
      * 根据群聊ID查询消息（按服务端接收时间倒序）
@@ -656,11 +666,8 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
      */
     List<Message> findByGroupIdIn(List<String> groupIds);
 
-    /** RAG 补索引：按群 + 时间范围取「尚未索引」的文本消息主键（倒序，排除删除/撤回/归档/媒体）。 */
-    @Query(value = "SELECT m.id FROM messages m WHERE m.group_id = :groupId AND m.deleted = 0 "
-            + "AND m.recalled = 0 AND m.archived = 0 AND m.message_type IN ('TEXT','AT','REPLY','APP') "
-            + "AND m.content NOT LIKE '/images/%' AND m.content NOT LIKE '/uploads/%' "
-            + "AND m.content NOT LIKE 'http%' AND CHAR_LENGTH(TRIM(REGEXP_REPLACE(m.content, '\\\\[CQ:[^]]*\\\\]', ' '))) >= 2 AND NOT EXISTS "
+    /** RAG 补索引：按群 + 时间范围取「尚未索引」的可切片文本消息主键（倒序）。 */
+    @Query(value = "SELECT m.id FROM messages m WHERE m.group_id = :groupId AND " + KB_INDEXABLE_FILTER + " AND NOT EXISTS "
             + "(SELECT 1 FROM message_embedding e WHERE e.message_id = m.id) "
             + "AND m.send_time BETWEEN :start AND :end ORDER BY m.send_time DESC LIMIT :limit",
             nativeQuery = true)
@@ -670,17 +677,12 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
                                  @Param("limit") int limit);
 
     /** RAG 状态：该群尚未建索引的有效文本消息数。 */
-    @Query(value = "SELECT COUNT(*) FROM messages m WHERE m.group_id = :groupId AND m.deleted = 0 "
-            + "AND m.recalled = 0 AND m.archived = 0 AND m.message_type IN ('TEXT','AT','REPLY','APP') "
-            + "AND m.content NOT LIKE '/images/%' AND m.content NOT LIKE '/uploads/%' "
-            + "AND m.content NOT LIKE 'http%' AND CHAR_LENGTH(TRIM(REGEXP_REPLACE(m.content, '\\\\[CQ:[^]]*\\\\]', ' '))) >= 2 AND NOT EXISTS "
+    @Query(value = "SELECT COUNT(*) FROM messages m WHERE m.group_id = :groupId AND " + KB_INDEXABLE_FILTER + " AND NOT EXISTS "
             + "(SELECT 1 FROM message_embedding e WHERE e.message_id = m.id)", nativeQuery = true)
     long countKbPending(@Param("groupId") String groupId);
 
     /** RAG 状态：该群可索引的有效文本消息总数。 */
-    @Query(value = "SELECT COUNT(*) FROM messages m WHERE m.group_id = :groupId AND m.deleted = 0 "
-            + "AND m.recalled = 0 AND m.archived = 0 AND m.message_type IN ('TEXT','AT','REPLY','APP') "
-            + "AND m.content NOT LIKE '/images/%' AND m.content NOT LIKE '/uploads/%' "
-            + "AND m.content NOT LIKE 'http%' AND CHAR_LENGTH(TRIM(REGEXP_REPLACE(m.content, '\\\\[CQ:[^]]*\\\\]', ' '))) >= 2", nativeQuery = true)
+    @Query(value = "SELECT COUNT(*) FROM messages m WHERE m.group_id = :groupId AND " + KB_INDEXABLE_FILTER,
+            nativeQuery = true)
     long countKbEligible(@Param("groupId") String groupId);
 }

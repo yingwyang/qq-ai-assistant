@@ -52,6 +52,8 @@ public class KbProperties {
         private int dim = 512;
         private String localPath = "embedding/models/bge-small-zh-v1.5";
         private int timeoutMs = 3000;
+        private boolean warmupOnStart = true;
+        private int warmupTimeoutMs = 180000;
 
         public String getBaseUrl() { return baseUrl; }
         public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
@@ -63,6 +65,10 @@ public class KbProperties {
         public void setLocalPath(String localPath) { this.localPath = localPath; }
         public int getTimeoutMs() { return timeoutMs; }
         public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+        public boolean isWarmupOnStart() { return warmupOnStart; }
+        public void setWarmupOnStart(boolean warmupOnStart) { this.warmupOnStart = warmupOnStart; }
+        public int getWarmupTimeoutMs() { return warmupTimeoutMs; }
+        public void setWarmupTimeoutMs(int warmupTimeoutMs) { this.warmupTimeoutMs = warmupTimeoutMs; }
     }
 
     /** message_embedding 的保守巡检与孤儿清理；只删除消息事实源已失效的向量。 */

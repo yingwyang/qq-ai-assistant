@@ -101,6 +101,11 @@ component:
   state-file: ./target/test-components-state.json
   components: []
 
+kb:
+  embedding:
+    # 测试环境不连接真实 embedding sidecar；预热行为由单元测试覆盖。
+    warmup-on-start: false
+
 logging:
   file:
     name: ./target/test-logs/application.log

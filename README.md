@@ -330,7 +330,7 @@ docker-compose up -d
 | 事项 | 做法 | 验证 |
 |------|------|------|
 | 长驻进程自愈 | 计划任务 `qqai-watchdog` + `watchdog-qqai.ps1`，5 分钟巡检 8081/5173/6185，异常即重启 | 手动杀掉三个进程，50 秒内全部恢复，日志可见 `actions` |
-| 计划任务闪黑框 | Task Scheduler 先建控制台、`-WindowStyle Hidden` 来不及生效；改用 `wscript.exe` 执行 `run-hidden.vbs`（`Run(cmd,0,False)`） | 手动触发任务日志 1 秒内落盘，无窗口闪现 |
+| 计划任务闪黑框 | Task Scheduler 先建控制台、`-WindowStyle Hidden` 来不及生效；改用 `wscript.exe` 执行 `run-hidden.vbs`（`Run(cmd,0,True)` 隐藏等待并透传退出码） | 全程无窗口，任务结果能反映子进程失败 |
 | 指标暴露 | `micrometer-registry-prometheus`，`/actuator/prometheus` 仅本机回环或 ADMIN 可读 | `curl 127.0.0.1:8081/actuator/prometheus` 可见 `qqai_*` |
 | 业务指标 | `qqai.inbound`、`qqai.ai.chat`（provider/result）、`qqai.reply.send`（channel）、`qqai.tts.queue` / `qqai.tts.synthesize`，含 P50/P95 | 后台「运行指标」与 summary 接口数字一致 |
 | 失败口径 | 只有 `result=ok` 计成功，`timeout/error` 均计失败（否则 TTS 排队超时会显示 100% 成功率） | `AdminMetricsControllerTest` 覆盖 |

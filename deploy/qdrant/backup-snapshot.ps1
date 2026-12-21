@@ -4,10 +4,15 @@ param(
     [string]$RepoRoot = '',
     [string]$Collection = 'qqai_messages_v1_512_cosine',
     [string]$Container = 'qqai-qdrant',
-    [int]$Keep = 7
+    [int]$Keep = 7,
+    [string]$BackupKeyFile = 'D:\ai\Documents\qq-web\backup-secrets\qqai-backup.key',
+    [bool]$Encrypt = $true
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $RepoRoot) { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
+Import-Module (Join-Path $RepoRoot 'backend\scripts\lib\BackupCrypto.psm1') -Force
+if ($Encrypt -and -not (Test-Path -LiteralPath $BackupKeyFile)) { throw "Backup encryption key not found: $BackupKeyFile" }
 $envFile = Join-Path $RuntimeDir 'qdrant.env'
 if (-not (Test-Path -LiteralPath $envFile)) { throw "Missing $envFile" }
 $apiKey = (Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^QDRANT_API_KEY=' } |
@@ -73,6 +78,20 @@ if ($snapshot.checksum -and $hash -ne $snapshot.checksum) {
 
 $collectionInfo = Invoke-RestMethod -Uri "http://127.0.0.1:6333/collections/$Collection" `
     -Headers @{ 'api-key' = $apiKey }
+$encryptedFile = $null
+$encryptedHash = $null
+$encryptedBytes = $null
+$encryptedKeyFingerprint = $null
+if ($Encrypt) {
+    $encryptedFile = "$($file.FullName).qqbak"
+    $encrypted = Protect-QqaiBackupFile -InputFile $file.FullName -OutputFile $encryptedFile -KeyFile $BackupKeyFile
+    $inspect = Test-QqaiBackupFile -InputFile $encryptedFile -KeyFile $BackupKeyFile
+    if (-not $inspect.hmacValid) { throw 'Qdrant encrypted snapshot HMAC verification failed' }
+    $encryptedHash = $encrypted.sha256
+    $encryptedBytes = $encrypted.encryptedBytes
+    $encryptedKeyFingerprint = $encrypted.keyFingerprint
+    "$encryptedHash  $(Split-Path $encryptedFile -Leaf)" | Set-Content -LiteralPath "$encryptedFile.sha256" -Encoding ascii
+}
 $manifest = [ordered]@{
     createdAt = (Get-Date).ToString('o')
     collection = $Collection
@@ -80,6 +99,11 @@ $manifest = [ordered]@{
     snapshot = $snapshot.name
     bytes = $file.Length
     sha256 = $hash
+    encrypted = [bool]$Encrypt
+    encryptedSnapshot = if ($encryptedFile) { Split-Path $encryptedFile -Leaf } else { $null }
+    encryptedBytes = $encryptedBytes
+    encryptedSha256 = $encryptedHash
+    encryptionKeyFingerprint = $encryptedKeyFingerprint
 }
 $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $export "snapshot-$($snapshot.name).manifest.json") -Encoding UTF8
 
@@ -89,9 +113,15 @@ foreach ($old in $retention) {
     if (-not $old.FullName.StartsWith((Resolve-Path -LiteralPath $export).Path, [StringComparison]::OrdinalIgnoreCase)) {
         throw "Unsafe retention path: $($old.FullName)"
     }
+    if (-not (Test-Path -LiteralPath ($old.FullName + '.qqbak'))) {
+        Write-Host "Preserving pre-encryption snapshot: $($old.Name)"
+        continue
+    }
     Remove-Item -LiteralPath $old.FullName -Force
     $oldManifest = Join-Path $export "snapshot-$($old.Name).manifest.json"
     if (Test-Path -LiteralPath $oldManifest) { Remove-Item -LiteralPath $oldManifest -Force }
+    Remove-Item -LiteralPath ($old.FullName + '.qqbak') -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath ($old.FullName + '.qqbak.sha256') -Force -ErrorAction SilentlyContinue
 }
 
 [pscustomobject]@{
@@ -99,5 +129,7 @@ foreach ($old in $retention) {
     points = $collectionInfo.result.points_count
     bytes = $file.Length
     sha256 = $hash
+    encryptedSnapshot = if ($encryptedFile) { Split-Path $encryptedFile -Leaf } else { $null }
+    encryptedSha256 = $encryptedHash
     exportedTo = $file.FullName
 } | Format-List

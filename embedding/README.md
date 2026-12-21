@@ -69,7 +69,8 @@ kb:
 
 - 运行入口：`${EMBEDDING_PYTHON:python} server.py`，工作目录 `${EMBEDDING_HOME:../embedding}`；
   需要覆盖解释器或目录时设置 `EMBEDDING_PYTHON` / `EMBEDDING_HOME`。
-- 只允许手动启停：设置 `EMBEDDING_AUTO_START=false`（自动启动序列会跳过，但组件页仍可手动启动）。
+- 后端启动完成后会自动拉起并预热 sidecar，不依赖管理员登录；由 `EMBEDDING_START_ON_BOOT=true` 和 `KB_EMBEDDING_WARMUP_ON_START=true` 控制，预热最长等待 `KB_EMBEDDING_WARMUP_TIMEOUT_MS=180000`。
+- 只允许手动启停：设置 `EMBEDDING_AUTO_START=false`（登录与开机自动启动都会跳过，但组件页仍可手动启动）。
 - 探活：`GET http://127.0.0.1:8099/health`（HTTP 2xx），启动超时 120 秒，日志在
   `backend/logs/components/embedding.log`。
 - `/health` 在模型首次加载前会返回 `not_loaded`；组件显示“运行中”表示 Python 进程与 HTTP 端口已就绪，

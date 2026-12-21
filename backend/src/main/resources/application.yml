@@ -324,6 +324,8 @@ kb:
     dim: ${KB_EMBEDDING_DIM:512}
     local-path: ${KB_MODEL_PATH:D:/ai/Documents/qq-web/qq-ai-assistant/embedding/models/bge-small-zh-v1.5}
     timeout-ms: ${KB_EMBEDDING_TIMEOUT_MS:3000}
+    warmup-on-start: ${KB_EMBEDDING_WARMUP_ON_START:true}
+    warmup-timeout-ms: ${KB_EMBEDDING_WARMUP_TIMEOUT_MS:180000}
   maintenance:
     # 只清理消息已删除/撤回/归档或源消息不存在的向量，不改消息事实源。
     enabled: ${KB_VECTOR_MAINTENANCE_ENABLED:true}
@@ -472,6 +474,7 @@ ai:
 # 组件插件化描述符：启动命令/端口/探测/顺序，默认值与改造前一致
 component:
   health-interval-ms: ${COMPONENT_HEALTH_INTERVAL_MS:5000}
+  boot-start-delay-ms: ${COMPONENT_BOOT_START_DELAY_MS:3000}
   state-file: ${COMPONENT_STATE_FILE:data/components-state.json}
   components:
     - id: napcat
@@ -558,6 +561,7 @@ component:
       adopt-external: true
       # 登录/自动启动时随组件拉起；设为 false 后只允许在组件控制页手动启停
       auto-start: ${EMBEDDING_AUTO_START:true}
+      start-on-boot: ${EMBEDDING_START_ON_BOOT:true}
       order: 40
 
 ---

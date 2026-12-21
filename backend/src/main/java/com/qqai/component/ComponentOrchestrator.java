@@ -279,6 +279,23 @@ public class ComponentOrchestrator {
         }
     }
 
+    /** 后端启动完成后拉起基础 sidecar；与登录触发的 startAll 分离，避免开机抢占 IM 渠道端口。 */
+    public void startBootComponentsIfNotRunning() {
+        for (ComponentModel.ComponentDescriptor d : registry.ordered()) {
+            if (!isEnabled(d.getId()) || !d.isAutoStart() || !d.isStartOnBoot()) {
+                continue;
+            }
+            try {
+                if (runtime(d).probe(d).reachable()) {
+                    continue;
+                }
+                start(d.getId(), false);
+            } catch (Exception e) {
+                log.warn("开机自动启动组件 {} 失败: {}", d.getId(), e.getMessage());
+            }
+        }
+    }
+
     /** 定时巡检：连续 3 次失败进入 DEGRADED，恢复 1 次回到 RUNNING。 */
     public void healthCheckAll() {
         for (ComponentModel.ComponentDescriptor d : registry.ordered()) {

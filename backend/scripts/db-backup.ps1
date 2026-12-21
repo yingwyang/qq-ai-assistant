@@ -18,10 +18,16 @@ param(
     [string]$OutDir,
     [int]$Keep = 14,
     [switch]$Verify,
-    [string]$MysqlBin
+    [string]$MysqlBin,
+    [string]$BackupKeyFile = 'D:\ai\Documents\qq-web\backup-secrets\qqai-backup.key',
+    [bool]$Encrypt = $true
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'lib\BackupCrypto.psm1') -Force
+if ($Encrypt -and -not (Test-Path -LiteralPath $BackupKeyFile)) {
+    throw "Backup encryption key not found: $BackupKeyFile"
+}
 
 function Resolve-MysqlTool {
     param([string]$Name)
@@ -113,42 +119,72 @@ try {
     "$hash  $(Split-Path $file -Leaf)" | Set-Content -Path "$file.sha256" -Encoding ascii
     $sizeMb = [math]::Round((Get-Item $file).Length / 1MB, 1)
     Write-Host ("[backup] {0}  {1} MB  sha256={2}" -f $file, $sizeMb, $hash)
+    $encryptedFile = $null
+    if ($Encrypt) {
+        $encryptedFile = "$file.qqbak"
+        $enc = Protect-QqaiBackupFile -InputFile $file -OutputFile $encryptedFile -KeyFile $BackupKeyFile
+        $inspect = Test-QqaiBackupFile -InputFile $encryptedFile -KeyFile $BackupKeyFile
+        if (-not $inspect.hmacValid) { throw "Encrypted backup HMAC verification failed: $encryptedFile" }
+        "$($enc.sha256)  $(Split-Path $encryptedFile -Leaf)" | Set-Content -Path "$encryptedFile.sha256" -Encoding ascii
+        Write-Host ("[encrypt] {0}  {1} MB  sha256={2}" -f $encryptedFile,
+            [math]::Round($enc.encryptedBytes / 1MB, 1), $enc.sha256)
+    }
 
     # 保留策略：只清理本脚本生成的本库备份
     $old = Get-ChildItem -Path $OutDir -Filter "$dbName-*.sql" |
         Sort-Object LastWriteTime -Descending | Select-Object -Skip $Keep
     foreach ($f in $old) {
-        Remove-Item $f.FullName -Force -ErrorAction SilentlyContinue
-        Remove-Item ($f.FullName + '.sha256') -Force -ErrorAction SilentlyContinue
+        if (-not (Test-Path -LiteralPath ($f.FullName + '.qqbak'))) {
+            Write-Host "[retention] 保留迁移前未加密备份 $($f.Name)"
+            continue
+        }
+        foreach ($companion in @($f.FullName, $f.FullName + '.sha256', $f.FullName + '.qqbak', $f.FullName + '.qqbak.sha256')) {
+            Remove-Item $companion -Force -ErrorAction SilentlyContinue
+        }
         Write-Host "[retention] 删除旧备份 $($f.Name)"
     }
 
     if ($Verify) {
         $scratch = "${dbName}_restore_$stamp"
-        Write-Host "[verify] 恢复到临时库 $scratch"
-        Invoke-MysqlScalar -Mysql $mysql -Db 'mysql' -Sql "DROP DATABASE IF EXISTS ``$scratch``; CREATE DATABASE ``$scratch`` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" | Out-Null
-        $restoreCmd = '"' + $mysql + '" --host=' + $dbHost + ' --port=' + $dbPort + ' --user=' + $dbUser +
-            ' --default-character-set=utf8mb4 "' + $scratch + '" < "' + $file + '"'
-        & cmd.exe /c $restoreCmd
-        if ($LASTEXITCODE -ne 0) { throw "恢复失败，退出码 $LASTEXITCODE" }
+        try {
+            Write-Host "[verify] 恢复到临时库 $scratch"
+            Invoke-MysqlScalar -Mysql $mysql -Db 'mysql' -Sql "DROP DATABASE IF EXISTS ``$scratch``; CREATE DATABASE ``$scratch`` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" | Out-Null
+            $restoreCmd = '"' + $mysql + '" --host=' + $dbHost + ' --port=' + $dbPort + ' --user=' + $dbUser +
+                ' --default-character-set=utf8mb4 "' + $scratch + '" < "' + $file + '"'
+            & cmd.exe /c $restoreCmd
+            if ($LASTEXITCODE -ne 0) { throw "恢复失败，退出码 $LASTEXITCODE" }
 
-        $tables = & $mysql "--host=$dbHost" "--port=$dbPort" "--user=$dbUser" '-N' '-B' '-e' `
-            "SELECT table_name FROM information_schema.tables WHERE table_schema='$dbName' AND table_type='BASE TABLE' ORDER BY table_name" 'mysql'
-        $mismatch = 0
-        $checked = 0
-        foreach ($t in $tables) {
-            if ([string]::IsNullOrWhiteSpace($t)) { continue }
-            $src = Invoke-MysqlScalar -Mysql $mysql -Db $dbName -Sql "SELECT COUNT(*) FROM ``$t``"
-            $dst = Invoke-MysqlScalar -Mysql $mysql -Db $scratch -Sql "SELECT COUNT(*) FROM ``$t``"
-            $checked++
-            if ($src -ne $dst) {
-                $mismatch++
-                Write-Warning "[verify] $t 行数不一致：原库=$src 恢复库=$dst"
+            $tables = & $mysql "--host=$dbHost" "--port=$dbPort" "--user=$dbUser" '-N' '-B' '-e' `
+                "SELECT table_name FROM information_schema.tables WHERE table_schema='$dbName' AND table_type='BASE TABLE' ORDER BY table_name" 'mysql'
+            $mismatch = 0
+            $checked = 0
+            foreach ($t in $tables) {
+                if ([string]::IsNullOrWhiteSpace($t)) { continue }
+                $src = Invoke-MysqlScalar -Mysql $mysql -Db $dbName -Sql "SELECT COUNT(*) FROM ``$t``"
+                $dst = Invoke-MysqlScalar -Mysql $mysql -Db $scratch -Sql "SELECT COUNT(*) FROM ``$t``"
+                $checked++
+                if ($src -ne $dst) {
+                    $mismatch++
+                    Write-Warning "[verify] $t 行数不一致：原库=$src 恢复库=$dst"
+                }
+            }
+            if ($mismatch -gt 0) { throw "恢复核对失败：$mismatch/$checked 张表行数不一致" }
+        } finally {
+            Invoke-MysqlScalar -Mysql $mysql -Db 'mysql' -Sql "DROP DATABASE IF EXISTS ``$scratch``;" | Out-Null
+        }
+        Write-Host "[verify] OK：$checked 张表行数全部一致，临时库已删除"
+
+        if ($Encrypt) {
+            $decrypted = Join-Path $OutDir ("restore-check-" + $stamp + '.sql')
+            try {
+                $null = Unprotect-QqaiBackupFile -InputFile $encryptedFile -OutputFile $decrypted -KeyFile $BackupKeyFile -Force
+                $encHash = (Get-FileHash -LiteralPath $decrypted -Algorithm SHA256).Hash
+                if ($encHash -ne $hash) { throw 'Encrypted backup decrypt round-trip hash mismatch' }
+                Write-Host '[verify] Encrypted backup decrypt round-trip: ok'
+            } finally {
+                Remove-Item $decrypted -Force -ErrorAction SilentlyContinue
             }
         }
-        Invoke-MysqlScalar -Mysql $mysql -Db 'mysql' -Sql "DROP DATABASE IF EXISTS ``$scratch``;" | Out-Null
-        if ($mismatch -gt 0) { throw "恢复核对失败：$mismatch/$checked 张表行数不一致" }
-        Write-Host "[verify] OK：$checked 张表行数全部一致，临时库已删除"
     }
 
     $elapsed = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)

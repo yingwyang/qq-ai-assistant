@@ -50,6 +50,7 @@ class ComponentEmbeddingDescriptorTest {
         assertEquals("PROCESS_TREE", embedding.get("stop-strategy"));
         assertEquals(Boolean.TRUE, embedding.get("adopt-external"));
         assertEquals("${EMBEDDING_AUTO_START:true}", embedding.get("auto-start"));
+        assertEquals("${EMBEDDING_START_ON_BOOT:true}", embedding.get("start-on-boot"));
         assertEquals(40, ((Number) embedding.get("order")).intValue());
         assertFalse(embedding.containsKey("web-ui"), "sidecar 没有 WebUI，不应让前端渲染死链");
 
