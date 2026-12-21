@@ -139,7 +139,7 @@ Qdrant Collection 使用版本化名称，例如 `qqai_messages_v1_512_cosine`�
 
 ## P4 准备验收记录（2026-12-21）
 
-P4-A 至 P4-C 已在隔离分支 `p4/retire-mysql-vector` 完成并推送；该分支尚未合并到 `main`。当前最新提交为 `c60f173`，包含向量退役代码、重建工具、切换预检、切换后验收和回滚手册。
+P4-A 至 P4-C 已在隔离分支 `p4/retire-mysql-vector` 完成并推送；该分支尚未合并到 `main`。当前最新提交为 `30b6521`，包含向量退役代码、重建工具、切换预检、切换后验收和回滚手册。
 
 - 后端已移除 `MessageEmbedding.vector` 字段、MySQL/SHADOW 查询实现和旧向量缓存；检索只保留 Qdrant 路径，Qdrant 不可用时降级关键词。
 - 索引写入改为直接使用本次 Embedding 返回的 `float[]`；不再从 MySQL JSON 列解析向量。
@@ -151,6 +151,7 @@ P4-A 至 P4-C 已在隔离分支 `p4/retire-mysql-vector` 完成并推送；该�
 - 2026-12-21 蓝屏恢复后，预检发现 3 条 Outbox FAILED，根因均为 Embedding sidecar `8099` 未恢复导致连接拒绝。按原配置启动并预热 sidecar 后，3 条任务自动重试成功，当前 FAILED 为 0，MySQL/Qdrant 均为 `199516`。
 - 修正门禁脚本支持隔离 worktree 显式传入主线 `backend/.env`。最新预检除稳定期天数和证据天数外无其他 blocker。
 - 新增 `p4-post-cutover-verify.ps1`，只读核对 Flyway V10、关键列、切换前行数/文本基线、Outbox、Qdrant 总数与 Alias、当前模型群/账号对账、表空间和 8081 健康。切换前实测会准确拒绝“基线未就绪、向量列仍存在、V10 未记录”三项预期条件；对账已按当前完整范围 `199516/199516` 通过。
+- 切换预检补充 Qdrant Alias、后端健康、Embedding sidecar 预热状态、模型路径和磁盘余量检查。最近实测 Alias 正确、后端 `ok`、Embedding `ok`、D 盘可用 `72.21 GiB`，除稳定期外无 blocker。
 
 当前停在 P4-D 门禁：最早 `2027-01-04T17:06:31+08:00` 后才能运行只读就绪检查；门禁通过前不执行生产 V10、不合并 P4 分支。
 
