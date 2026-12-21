@@ -34,6 +34,7 @@ $dim = if ($backendEnv['KB_EMBEDDING_DIM']) { [int]$backendEnv['KB_EMBEDDING_DIM
 $qdrantHealthy = $false
 $qdrantCount = -1
 try {
+    & (Join-Path $PSScriptRoot 'ensure-qdrant.ps1') -RuntimeDir $RuntimeDir -RepoRoot $RepoRoot | Out-Null
     try {
         $health = Invoke-WebRequest 'http://127.0.0.1:6333/healthz' -UseBasicParsing -TimeoutSec 5
         $qdrantHealthy = $health.StatusCode -eq 200

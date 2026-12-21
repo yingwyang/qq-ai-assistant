@@ -112,3 +112,11 @@ P4 退役前只读检查：
 ```
 
 该脚本只检查稳定期、漂移、失败任务、孤儿向量和快照新鲜度，不会删除或修改 MySQL 向量列。
+
+P4 表空间回收演练：
+
+```powershell
+.\deploy\qdrant\p4-dry-run.ps1
+```
+
+脚本会把指定 MySQL 备份恢复到独立的 `qq_chat_p4_dry_run_*` 临时库，在副本上执行 `DROP COLUMN vector` 和 `OPTIMIZE TABLE`，核对行数与切片文本，并自动删除临时库。生产库不会被修改。

@@ -17,6 +17,7 @@ $dockerExe = 'C:\Program Files\Docker\Docker\resources\bin\docker.exe'
 if (-not (Test-Path -LiteralPath $dockerExe)) {
     $dockerExe = (Get-Command docker.exe -ErrorAction Stop).Source
 }
+& (Join-Path $PSScriptRoot 'ensure-qdrant.ps1') -RuntimeDir $RuntimeDir -RepoRoot $RepoRoot | Out-Null
 
 function Wait-QdrantHealthy {
     $deadline = (Get-Date).AddSeconds(90)

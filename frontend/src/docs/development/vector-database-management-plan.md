@@ -101,6 +101,19 @@ Qdrant Collection 使用版本化名称，例如 `qqai_messages_v1_512_cosine`�
 - 已注册 Windows 计划任务 `QQAI-Qdrant-Backup`（每日 04:15）和 `QQAI-Qdrant-Stability`（每日 04:45），两者均以当前登录用户运行；计划任务实际触发验证通过，稳定性任务退出码 0，快照任务成功导出约 0.65 GiB 文件。
 - 稳定性证据按日写入 `qdrant-runtime\stability`；新增只读 `p4-readiness.ps1` 门禁，要求至少 14 天连续健康证据、漂移/失败/孤儿为零且快照新鲜。当前切换基线为 `2026-12-21 17:06:31 +08:00`，最早可在 `2027-01-04 17:06:31` 后进入 P4。
 
+## P4 预演记录
+
+2026-12-21 使用 P0 独立备份恢复到临时库完成无损退役演练：
+
+- 演练只修改 `qq_chat_p4_dry_run_*`，执行结束后自动删除临时库。
+- 删除 `message_embedding.vector` 前后行数均为 `185483`。
+- 切片文本总量删除前后均为 `2221776` 字符。
+- `vector` 列确认不存在，`message_id`、`group_id`、`chunk_text`、`content_hash`、`model`、`dim` 六个关键列保留。
+- InnoDB 独立表空间从约 `1492 MiB` 降至 `64 MiB`，实际回收约 `1428 MiB`。
+- `information_schema.tables` 在重建后可能仍显示旧统计，验收应以 `information_schema.innodb_tablespaces.file_size` 和实际文件大小为准。
+
+该预演证明 P4 SQL 路径可行，但不构成生产退役许可；生产执行仍必须等待 `p4-readiness.ps1` 通过，并在执行前创建新的 MySQL 备份和 Qdrant 快照。
+
 ## 安全与回滚
 
 - Qdrant 只监听 `127.0.0.1:6333/6334`；在线数据使用 Docker Linux 命名卷，快照导出到 `D:\ai\Documents\qq-web\qdrant-runtime\snapshots-export`。
