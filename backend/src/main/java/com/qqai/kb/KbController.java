@@ -28,13 +28,16 @@ public class KbController {
 
     private final KbSearchService searchService;
     private final KbIndexService indexService;
+    private final KbVectorHealthService vectorHealthService;
     private final KbProperties properties;
     private final SecurityHelper securityHelper;
 
     public KbController(KbSearchService searchService, KbIndexService indexService,
+                        KbVectorHealthService vectorHealthService,
                         KbProperties properties, SecurityHelper securityHelper) {
         this.searchService = searchService;
         this.indexService = indexService;
+        this.vectorHealthService = vectorHealthService;
         this.properties = properties;
         this.securityHelper = securityHelper;
     }
@@ -109,6 +112,24 @@ public class KbController {
         data.put("vector", true);
         data.put("finalK", properties.getRetrieval().getFinalK());
         return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    /** 向量库健康巡检：{@code GET /api/kb/vector-health}，仅 ADMIN。 */
+    @GetMapping("/vector-health")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> vectorHealth() {
+        if (!securityHelper.isAdmin()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "仅管理员可查看向量巡检"));
+        }
+        return ResponseEntity.ok(ApiResponse.success(vectorHealthService.health()));
+    }
+
+    /** 手动清理失效向量：{@code POST /api/kb/vector-cleanup}，仅 ADMIN。 */
+    @org.springframework.web.bind.annotation.PostMapping("/vector-cleanup")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> vectorCleanup() {
+        if (!securityHelper.isAdmin()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "仅管理员可清理向量"));
+        }
+        return ResponseEntity.ok(ApiResponse.success(vectorHealthService.cleanupNow()));
     }
 
     private static Map<String, Object> toView(KbSnippet snippet, boolean includeNeighbors) {

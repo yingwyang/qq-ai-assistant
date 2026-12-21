@@ -1,6 +1,7 @@
 package com.qqai.service;
 
 import com.qqai.entity.Message;
+import com.qqai.kb.KbIndexService;
 import com.qqai.repository.MessageRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,6 +30,10 @@ public class MessageArchiveService {
 
     @Autowired
     private MessageColdArchiveService coldArchiveService;
+
+    /** 归档后向量必须同步下架；纯单测未注入时由定时巡检兜底。 */
+    @Autowired(required = false)
+    private KbIndexService kbIndexService;
 
     @Value("${archive.days-before:90}")
     private int archiveDaysBefore;
@@ -72,6 +77,7 @@ public class MessageArchiveService {
             message.setArchived(true);
         }
         messageRepository.saveAll(oldMessages);
+        deleteVectors(oldMessages);
 
         log.info("消息归档完成，已归档 {} 条消息", oldMessages.size());
         runColdArchiveChain();
@@ -181,8 +187,24 @@ public class MessageArchiveService {
                 message.setArchived(true);
             }
             messageRepository.saveAll(oldMessages);
+            deleteVectors(oldMessages);
         }
         runColdArchiveChain();
+    }
+
+    private void deleteVectors(List<Message> messages) {
+        if (kbIndexService == null || messages == null || messages.isEmpty()) {
+            return;
+        }
+        try {
+            int deleted = kbIndexService.deleteByMessageIds(messages.stream().map(Message::getId).toList());
+            if (deleted > 0) {
+                log.info("归档消息向量已下架: messages={} chunks={}", messages.size(), deleted);
+            }
+        } catch (Exception e) {
+            // 消息的 archived 状态已经提交，下一轮向量巡检会继续清理，不能阻断冷备链。
+            log.warn("归档消息向量删除失败，等待巡检重试: messages={} err={}", messages.size(), e.getMessage());
+        }
     }
 
     /**

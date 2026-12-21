@@ -10,13 +10,16 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -104,5 +107,17 @@ class KbIndexServiceTest {
 
         assertEquals("skipped", service.indexMessage(1L));
         assertEquals(0, service.reindex("123", null, null, 10));
+    }
+
+    @Test
+    void bulkDeleteSplitsMessagesIntoBoundedBatches() {
+        MessageEmbeddingRepository embeddingRepository = mock(MessageEmbeddingRepository.class);
+        when(embeddingRepository.deleteByMessageIdIn(anyCollection())).thenReturn(1);
+        KbIndexService service = new KbIndexService(mock(MessageRepository.class), embeddingRepository,
+                mock(KbEmbeddingClient.class), properties, mock(MessageQueueService.class));
+        List<Long> ids = LongStream.rangeClosed(1, 501).boxed().toList();
+
+        assertEquals(2, service.deleteByMessageIds(ids));
+        verify(embeddingRepository, times(2)).deleteByMessageIdIn(anyCollection());
     }
 }

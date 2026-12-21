@@ -17,9 +17,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 消息 → 切片 → embedding → message_embedding（B1）。
@@ -30,6 +32,7 @@ import java.util.Map;
 public class KbIndexService {
 
     private static final Logger log = LoggerFactory.getLogger(KbIndexService.class);
+    private static final int DELETE_BATCH_SIZE = 500;
 
     /** 只有这些类型的消息 content 才是可检索文本。 */
     private static final java.util.Set<Message.MessageType> INDEXABLE_TYPES =
@@ -156,6 +159,28 @@ public class KbIndexService {
         } catch (Exception e) {
             log.warn("删除消息向量失败 messageId={}: {}", messageId, e.getMessage());
         }
+    }
+
+    /**
+     * 批量删除消息向量。归档等批量链路使用；每批独立提交，部分失败可由
+     * {@link KbVectorHealthService} 的巡检清理继续兜底。
+     */
+    public int deleteByMessageIds(Collection<Long> messageIds) {
+        if (messageIds == null || messageIds.isEmpty()) return 0;
+        List<Long> ids = messageIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        int deleted = 0;
+        for (int start = 0; start < ids.size(); start += DELETE_BATCH_SIZE) {
+            int end = Math.min(start + DELETE_BATCH_SIZE, ids.size());
+            deleted += embeddingRepository.deleteByMessageIdIn(ids.subList(start, end));
+        }
+        if (deleted > 0) {
+            invalidateAll();
+            log.info("批量删除消息向量完成 messages={} chunks={}", ids.size(), deleted);
+        }
+        return deleted;
     }
 
     @Transactional

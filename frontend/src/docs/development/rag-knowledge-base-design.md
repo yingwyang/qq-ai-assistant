@@ -1,7 +1,7 @@
 ---
 title: 知识库（RAG）接入方案
 description: 本地 Embedding sidecar、消息索引、混合召回与降级、接入路径和当前限制
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 ## 当前实现范围
@@ -70,7 +70,7 @@ updated: 2026-12-17
 | 私聊 AI 自动回复 | 私聊自动回复构建提示词，使用该私聊会话键检索，取 5 条。 | 与群聊使用同一服务但提示词称“最近的对话片段”，要求不要声称来自群聊。检索仍限定该会话键，不跨群检索。 |
 | 六维分析 | `POST /api/astrbot/analyze` 与 `/analyze-selected`，`kb.enabled` 与 `kb.analysis-history` 都开启，带群号与分析文本。 | 用分析类型加材料前 300 字组查询，检索最多 3 条，追加在分析提示词末尾作为背景，明确可能与当前材料重叠且不改变 JSON 格式要求。失败按无背景继续。 |
 | 群日报 | `GroupDigestService.generateDailyDigest`，`kb.enabled` 与 `kb.digest-history` 都开启。 | 用当天优先的 aiTags 与较长正文拼查询，先取最多 10 条，再排除当天消息、只保留早于日报日期的片段，最多取 3 条附在日报提示词。日报正文仍由当天消息生成，不是知识库回答；失败不阻断日报。 |
-| 管理员检索与补索引 | `GET /api/kb/search`、`GET /api/kb/status`、`POST /api/kb/reindex`。 | 检索与状态需登录，管理员跳过群可见性；非管理员要求已绑定 QQ 且有该群访问权。补索引仅管理员。 |
+| 管理员检索、补索引与向量巡检 | `GET /api/kb/search`、`GET /api/kb/status`、`POST /api/kb/reindex`、`GET /api/kb/vector-health`、`POST /api/kb/vector-cleanup`。 | 检索与状态需登录，管理员跳过群可见性；非管理员要求已绑定 QQ 且有该群访问权。补索引、健康巡检和失效向量清理仅管理员。 |
 
 单条按需摘要、批量 AI 摘要与摘要设置不使用 RAG 证据块；它们的标签与短摘要会成为关键词检索可用的信号，但生成摘要时不会先查知识库。
 
@@ -87,6 +87,8 @@ updated: 2026-12-17
 
 排查时依次看 `embedding` 组件 `lastError`、`http://127.0.0.1:8099/health` 的 `status`/`dim`/`error`、后端 `KbSearchService` 与 `KbIndexService` 的告警、`kb.index.queue` 与 `kb.index.dlq` 积压，以及管理员知识库状态中的 `eligible`/`pending`/`chunks`。`status` 长时间停在 `not_loaded` 且没有首次成功请求是懒加载的正常表现；只有实际请求失败或 `error` 非空才说明模型加载异常。
 
+管理员还可用 `GET /api/kb/vector-health` 查看失效向量、模型/维度不一致和容量 Top 10，并用 `POST /api/kb/vector-cleanup` 手动触发分批清理。后台定时巡检默认每 6 小时运行一次；它只删除消息事实源已经缺失、删除、撤回或归档的切片。
+
 当前边界：
 
 - 没有交叉编码重排或独立重排模型，混合路径是关键词与向量排名的 RRF。没有外部向量数据库，余弦在应用内对单群向量逐条计算；单群切片量与内存占用、冷加载延迟随数据量增长，向量缓存最多覆盖两个群且 5 分钟过期。
@@ -95,3 +97,5 @@ updated: 2026-12-17
 - 向量模型或维度改动必须同步重建该模型的全部切片。模型配置中的 `model` 只是请求标签，sidecar 实际加载哪个目录由 `KB_MODEL_PATH`/组件环境决定，两边不一致或维度不匹配会导致索引技术失败与检索降级。
 - 重复消息清理或手工改库可能留下孤立向量。查询会过滤已删除、撤回、归档消息，但孤儿行仍占数据库与缓存；必要时按群重新补索引并核验 `chunks`，不要直接清空向量表后期望新消息已自动重建。
 - 降级关键词后仍然“能问答”，因此 RAG 故障不会以对话 500 的形式明显暴露。验收时要看检索模式、命中的 `messageId`、日志中的降级原因和 sidecar 模型状态，不以模型回答顺畅推断向量链路正常。
+
+Qdrant 接入、分阶段迁移、同步 Outbox、查询切换和旧向量列退役见[向量数据库管理与迁移计划](vector-database-management-plan)。

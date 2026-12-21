@@ -31,10 +31,13 @@ public class KbProperties {
 
     private final Embedding embedding = new Embedding();
 
+    private final Maintenance maintenance = new Maintenance();
+
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public Retrieval getRetrieval() { return retrieval; }
     public Embedding getEmbedding() { return embedding; }
+    public Maintenance getMaintenance() { return maintenance; }
 
     /** 本地 embedding sidecar 配置（B2 起使用）。 */
     public static class Embedding {
@@ -54,6 +57,23 @@ public class KbProperties {
         public void setLocalPath(String localPath) { this.localPath = localPath; }
         public int getTimeoutMs() { return timeoutMs; }
         public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+    }
+
+    /** message_embedding 的保守巡检与孤儿清理；只删除消息事实源已失效的向量。 */
+    public static class Maintenance {
+        private boolean enabled = true;
+        private String cleanupCron = "0 15 */6 * * ?";
+        private int batchSize = 500;
+        private int maxBatches = 20;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getCleanupCron() { return cleanupCron; }
+        public void setCleanupCron(String cleanupCron) { this.cleanupCron = cleanupCron; }
+        public int getBatchSize() { return batchSize; }
+        public void setBatchSize(int batchSize) { this.batchSize = batchSize; }
+        public int getMaxBatches() { return maxBatches; }
+        public void setMaxBatches(int maxBatches) { this.maxBatches = maxBatches; }
     }
 
     public static class Retrieval {

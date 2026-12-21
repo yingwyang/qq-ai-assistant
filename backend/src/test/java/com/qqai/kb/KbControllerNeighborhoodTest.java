@@ -33,7 +33,8 @@ class KbControllerNeighborhoodTest {
                 new KbNeighbor(9L, time.minusMinutes(1), "乙", "前文", -1)));
         KbSnippet isolated = new KbSnippet(20L, time, "丙", "无邻域锚点", 0.5);
         when(search.searchWithNeighbors("g1", "2488130337", "问题", 5)).thenReturn(List.of(anchor, isolated));
-        KbController controller = new KbController(search, mock(KbIndexService.class), new KbProperties(), security);
+        KbController controller = new KbController(search, mock(KbIndexService.class),
+                mock(KbVectorHealthService.class), new KbProperties(), security);
 
         ResponseEntity<ApiResponse<List<Map<String, Object>>>> response = controller.search("问题", "g1", "2488130337", 5, true);
 
@@ -61,7 +62,8 @@ class KbControllerNeighborhoodTest {
         when(security.hasAccountAccess("g1", "2488130337")).thenReturn(true);
         KbSnippet raw = new KbSnippet(10L, LocalDateTime.now(), "甲", "锚点", 0.7);
         when(search.search("g1", "2488130337", "问题", 5)).thenReturn(List.of(raw));
-        KbController controller = new KbController(search, mock(KbIndexService.class), new KbProperties(), security);
+        KbController controller = new KbController(search, mock(KbIndexService.class),
+                mock(KbVectorHealthService.class), new KbProperties(), security);
 
         ResponseEntity<ApiResponse<List<Map<String, Object>>>> response = controller.search("问题", "g1", "2488130337", 5, false);
 
@@ -78,7 +80,8 @@ class KbControllerNeighborhoodTest {
         SecurityHelper security = mock(SecurityHelper.class);
         when(security.getCurrentUserId()).thenReturn(2L);
         when(security.hasAccountAccess("g1", "2488130337")).thenReturn(false);
-        KbController controller = new KbController(search, mock(KbIndexService.class), new KbProperties(), security);
+        KbController controller = new KbController(search, mock(KbIndexService.class),
+                mock(KbVectorHealthService.class), new KbProperties(), security);
 
         assertEquals(400, controller.search("问题", "g1", null, 5, true).getStatusCode().value());
         assertEquals(403, controller.search("问题", "g1", "2488130337", 5, true).getStatusCode().value());

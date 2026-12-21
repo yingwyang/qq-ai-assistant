@@ -68,7 +68,8 @@ export const categories = [
       { slug: 'troubleshooting-playbook', title: '排障手册索引', filePath: '/docs/development/troubleshooting-playbook.md', description: '通用四步定位法与历史问题清单' },
       { slug: 'ai-summary-design', title: 'AI 摘要实装方案', filePath: '/docs/development/ai-summary-design.md', description: '现行摘要链路、数据模型、按需触发、群日报与限制' },
       { slug: 'plugin-architecture', title: '插件架构', filePath: '/docs/development/plugin-architecture.md', description: 'Groovy 插件引擎、脚本生命周期与编写方式' },
-      { slug: 'rag-knowledge-base-design', title: '知识库（RAG）接入方案', filePath: '/docs/development/rag-knowledge-base-design.md', description: '本地 Embedding sidecar、索引与检索、降级路径和当前限制' }
+      { slug: 'rag-knowledge-base-design', title: '知识库（RAG）接入方案', filePath: '/docs/development/rag-knowledge-base-design.md', description: '本地 Embedding sidecar、索引与检索、降级路径和当前限制' },
+      { slug: 'vector-database-management-plan', title: '向量数据库管理与迁移计划', filePath: '/docs/development/vector-database-management-plan.md', description: '容量治理、Qdrant 无损迁移、同步一致性、切换与旧数据退役' }
     ]
   }
 ];

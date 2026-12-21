@@ -1,6 +1,7 @@
 package com.qqai.service;
 
 import com.qqai.entity.Message;
+import com.qqai.kb.KbIndexService;
 import com.qqai.repository.MessageRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,7 @@ class MessageArchiveServiceChainTest {
 
     private MessageRepository messageRepository;
     private MessageColdArchiveService coldArchiveService;
+    private KbIndexService kbIndexService;
     private MessageArchiveService service;
 
     @TempDir
@@ -39,9 +41,11 @@ class MessageArchiveServiceChainTest {
     void setUp() {
         messageRepository = mock(MessageRepository.class);
         coldArchiveService = mock(MessageColdArchiveService.class);
+        kbIndexService = mock(KbIndexService.class);
         service = new MessageArchiveService();
         ReflectionTestUtils.setField(service, "messageRepository", messageRepository);
         ReflectionTestUtils.setField(service, "coldArchiveService", coldArchiveService);
+        ReflectionTestUtils.setField(service, "kbIndexService", kbIndexService);
         ReflectionTestUtils.setField(service, "archiveDaysBefore", 90);
         ReflectionTestUtils.setField(service, "archivePath", tempDir.toString());
     }
@@ -63,6 +67,7 @@ class MessageArchiveServiceChainTest {
 
         assertTrue(m.isArchived());
         verify(messageRepository).saveAll(List.of(m));
+        verify(kbIndexService).deleteByMessageIds(List.of(1L));
         verify(coldArchiveService).archiveAfterLogicalArchive();
         try (var files = Files.list(tempDir)) {
             assertEquals(1, files.count(), "应导出一份 JSONL");
@@ -89,5 +94,25 @@ class MessageArchiveServiceChainTest {
         when(coldArchiveService.archiveAfterLogicalArchive()).thenThrow(new IllegalStateException("冷表满"));
 
         assertDoesNotThrow(() -> service.archiveOldMessages());
+    }
+
+    @Test
+    void vectorCleanupFailureDoesNotStopArchiveChain() {
+        Message m = new Message();
+        m.setId(2L);
+        m.setMessageId("m-2");
+        m.setGroupId("g");
+        m.setUserQq("10001");
+        m.setContent("bye");
+        m.setSendTime(LocalDateTime.now().minusDays(200));
+        when(messageRepository.findBySendTimeBeforeAndArchivedFalse(any(LocalDateTime.class)))
+                .thenReturn(List.of(m));
+        when(kbIndexService.deleteByMessageIds(anyList())).thenThrow(new IllegalStateException("db busy"));
+        when(coldArchiveService.isEnabled()).thenReturn(true);
+
+        assertDoesNotThrow(() -> service.archiveOldMessages());
+
+        assertTrue(m.isArchived());
+        verify(coldArchiveService).archiveAfterLogicalArchive();
     }
 }

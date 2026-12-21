@@ -324,6 +324,12 @@ kb:
     dim: ${KB_EMBEDDING_DIM:512}
     local-path: ${KB_MODEL_PATH:D:/ai/Documents/qq-web/qq-ai-assistant/embedding/models/bge-small-zh-v1.5}
     timeout-ms: ${KB_EMBEDDING_TIMEOUT_MS:3000}
+  maintenance:
+    # 只清理消息已删除/撤回/归档或源消息不存在的向量，不改消息事实源。
+    enabled: ${KB_VECTOR_MAINTENANCE_ENABLED:true}
+    cleanup-cron: "${KB_VECTOR_CLEANUP_CRON:0 15 */6 * * ?}"
+    batch-size: ${KB_VECTOR_CLEANUP_BATCH_SIZE:500}
+    max-batches: ${KB_VECTOR_CLEANUP_MAX_BATCHES:20}
   retrieval:
     final-k: ${KB_FINAL_K:5}
     max-chars: ${KB_MAX_CHARS:300}

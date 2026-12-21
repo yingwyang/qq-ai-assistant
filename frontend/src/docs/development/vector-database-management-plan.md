@@ -1,0 +1,75 @@
+---
+title: 向量数据库管理与迁移计划
+description: message_embedding 的容量治理、Qdrant 无损迁移、同步一致性、切换与旧数据退役
+updated: 2026-12-21
+---
+
+## 目标
+
+将 MySQL `message_embedding` 从“向量存储 + 全群扫描”调整为：
+
+- MySQL 继续保存消息、切片事实数据和模型元数据，是可审计的事实源。
+- Qdrant 保存可重建的 512 维向量索引和检索 Payload。
+- 查询按 `group_id + self_qq + model_version` 在 Qdrant 内过滤并做 ANN 召回。
+- Qdrant 故障时继续使用 MySQL 关键词检索，不阻断消息主链和 AI 对话。
+
+迁移不重新生成已有向量，不按重复文本直接折叠消息归属，不原地修改 V7/V8，也不删除真实消息。
+
+## 数据边界
+
+Qdrant Collection 使用版本化名称，例如 `qqai_messages_v1_512_cosine`，应用通过稳定别名 `qqai_messages_current` 访问。Point ID 由消息数据库主键和切片序号确定性生成，重复同步保持幂等。
+
+最小 Payload：
+
+- `message_db_id`
+- `group_id`
+- `self_qq`
+- `chunk_index`
+- `chunk_text`
+- `content_hash`
+- `model`
+- `model_version`
+- `send_time_epoch`
+
+必须为 `group_id`、`self_qq`、`message_db_id`、`model_version` 和 `send_time_epoch` 建立 Payload 索引。
+
+## 阶段计划
+
+| 阶段 | 范围 | 验收 |
+| --- | --- | --- |
+| P0 安全与生命周期 | 独立 MySQL 备份；归档批量下架向量；失效向量巡检；撤回残留清理 | 备份恢复成功；删除/撤回/归档消息无残留；巡检可重复运行 |
+| P1 同步基础 | V9 `kb_vector_sync` Outbox；状态、重试、死信与删除传播 | 新消息幂等 upsert；删除失败可重试；不改 V7/V8 |
+| P2 Qdrant 基础 | 单机部署、版本化 Collection、Alias、Payload 索引、快照目录 | 健康检查通过；重启后数据和 Collection 保持 |
+| P3 无损迁移 | 从 MySQL 分批解析旧向量并写入 Qdrant；补齐账号、群、时间和模型字段 | 总点数、每群、每账号、维度和缺失切片完全对账 |
+| P4 影子与切换 | `VectorStore` 抽象；双查询对比；功能开关；关键词降级 | 零跨群/跨账号泄漏；Top-K 达到约定重合率；可一键回退 |
+| P5 运维收口 | 每日对账、指标告警、快照恢复演练、管理员状态与手动修复入口 | 积压、失败、孤儿、延迟和磁盘可观测；恢复演练成功 |
+| P6 旧数据退役 | 旧向量列冻结、导出、删除并重建 InnoDB 表 | 稳定期结束；最终回归通过；实际回收旧表空间 |
+
+每个阶段完成测试和验收后单独提交并推送 `origin/main`。
+
+## P0 当前实现
+
+- `KbVectorHealthService` 每 6 小时检查无法对应有效消息的向量，并分批删除已删除、已撤回、已归档或源消息不存在的切片。
+- 归档任务在消息标记为 `archived` 后批量下架对应向量；失败不阻断归档和冷备，由巡检继续兜底。
+- `GET /api/kb/vector-health` 提供总点数、失效分类、模型/维度不一致和容量 Top 10，仅管理员可用。
+- `POST /api/kb/vector-cleanup` 提供管理员手动清理入口。
+- 容量统计包含每群、接收账号和模型的切片数量；重复内容不自动删除。
+
+## P0 验收记录
+
+2026-12-21 已完成 P0：
+
+- MySQL 独立备份约 1.22 GiB，核心表及 Flyway 历史恢复验证通过。
+- 已知 1 条撤回消息残留向量已清除。
+- 后端全量测试 755 项通过、1 项跳过；前端 guard 和生产构建通过。
+- `GET /api/kb/vector-health` 实测返回 200，当前失效率、模型不一致和维度不一致均为 0。
+- 使用专用无效探针调用 `POST /api/kb/vector-cleanup`，接口删除 1 条且数据库剩余为 0。
+- DSH `3080` 在重启后端前后保持同一进程，未被中断。
+
+## 安全与回滚
+
+- Qdrant 只监听 `127.0.0.1:6333/6334`，数据和快照放在仓库外的持久目录。
+- MySQL 旧向量列在查询切换后至少只读保留 14 至 30 天。
+- Qdrant Collection 升级通过新 Collection 和 Alias 原子切换，不原地混写不同模型。
+- Qdrant 不可用时必须回退 MySQL 关键词检索。
+- 旧向量列退役前必须再次创建独立 MySQL 备份，并验证 Qdrant 快照恢复。
