@@ -137,6 +137,19 @@ Qdrant Collection 使用版本化名称，例如 `qqai_messages_v1_512_cosine`�
 - 不修改 V7/V8，不删除真实消息，不输出数据库口令、JWT 或 Qdrant API Key。
 - 生产切换前必须重新核对后端端口 `8081`、DSH 端口 `3080`、Qdrant `6333/6334` 和当前 jar/进程基线。
 
+## P4 准备验收记录（2026-12-21）
+
+P4-A 至 P4-C 已在隔离分支 `p4/retire-mysql-vector` 完成并推送，提交 `18923a9`；该分支尚未合并到 `main`。
+
+- 后端已移除 `MessageEmbedding.vector` 字段、MySQL/SHADOW 查询实现和旧向量缓存；检索只保留 Qdrant 路径，Qdrant 不可用时降级关键词。
+- 索引写入改为直接使用本次 Embedding 返回的 `float[]`；不再从 MySQL JSON 列解析向量。
+- `import_mysql_vectors.py` 支持在 V10 删列后按 `chunk_text` 调用本地 Embedding sidecar 重建 Qdrant，保留断点、限量、Alias 保护与群/账号对账；Python 单测 5 项通过。
+- 后端全量测试 772 项通过、0 失败、0 错误、1 跳过；前端 guard 和生产构建通过；P4 fat jar 构建通过。
+- `p4-dry-run.ps1` 已改为直接执行 V10 源文件。临时库演练删除前后均为 `185483` 行，切片文本均为 `2221776` 字符，关键列保留，表空间 `1492 MiB -> 64 MiB`，回收约 `1428 MiB`，临时库无残留。
+- 核验时生产 `message_embedding.vector` 仍存在，后端 `8081` 与 Qdrant `6333` 健康；生产列未删除，P4 代码未部署。
+
+当前停在 P4-D 门禁：最早 `2027-01-04T17:06:31+08:00` 后才能运行只读就绪检查；门禁通过前不执行生产 V10、不合并 P4 分支。
+
 ## 安全与回滚
 
 - Qdrant 只监听 `127.0.0.1:6333/6334`；在线数据使用 Docker Linux 命名卷，快照导出到 `D:\ai\Documents\qq-web\qdrant-runtime\snapshots-export`。
