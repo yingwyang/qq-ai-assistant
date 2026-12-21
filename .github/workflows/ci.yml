@@ -9,12 +9,14 @@ on:
     paths:
       - 'backend/**'
       - 'frontend/**'
+      - 'deploy/qdrant/**'
       - '.github/workflows/**'
   pull_request:
     branches: [main]
     paths:
       - 'backend/**'
       - 'frontend/**'
+      - 'deploy/qdrant/**'
       - '.github/workflows/**'
   workflow_dispatch:
 
@@ -24,6 +26,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  qdrant:
+    name: Qdrant 只读对账与 P4 门禁
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: deploy/qdrant
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover
+      - run: ./test-p4-evidence.ps1
+        shell: pwsh
+
   # ---------- 后端：编译 + 跑测试 + 打包 ----------
   backend:
     name: 后端（Maven / JDK 17）

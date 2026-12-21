@@ -2,7 +2,8 @@
 param(
     [string]$RuntimeDir = 'D:\ai\Documents\qq-web\qdrant-runtime',
     [string]$RepoRoot = '',
-    [string]$Collection = 'qqai_messages_v1_512_cosine',
+    [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Collection = 'qqai_messages_v1_512_cosine',
+    [switch]$NoRestart,
     [string]$Container = 'qqai-qdrant',
     [int]$Keep = 7,
     [string]$BackupKeyFile = 'D:\ai\Documents\qq-web\backup-secrets\qqai-backup.key',
@@ -10,6 +11,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Leave evidence even if module loading, snapshot creation or export fails.
+$attempt = Join-Path $RuntimeDir "snapshot-attempt-$Collection.txt"
+[datetimeoffset]::Now.ToString('o') | Set-Content -LiteralPath $attempt -Encoding ascii
+if ($PSVersionTable.PSVersion -lt [version]'7.2') { throw 'Encrypted backups require PowerShell 7.2 or later' }
 if (-not $RepoRoot) { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
 Import-Module (Join-Path $RepoRoot 'backend\scripts\lib\BackupCrypto.psm1') -Force
 if ($Encrypt -and -not (Test-Path -LiteralPath $BackupKeyFile)) { throw "Backup encryption key not found: $BackupKeyFile" }
@@ -22,7 +27,9 @@ $dockerExe = 'C:\Program Files\Docker\Docker\resources\bin\docker.exe'
 if (-not (Test-Path -LiteralPath $dockerExe)) {
     $dockerExe = (Get-Command docker.exe -ErrorAction Stop).Source
 }
-& (Join-Path $PSScriptRoot 'ensure-qdrant.ps1') -RuntimeDir $RuntimeDir -RepoRoot $RepoRoot | Out-Null
+if (-not $NoRestart) {
+    & (Join-Path $PSScriptRoot 'ensure-qdrant.ps1') -RuntimeDir $RuntimeDir -RepoRoot $RepoRoot | Out-Null
+}
 
 function Wait-QdrantHealthy {
     $deadline = (Get-Date).AddSeconds(90)
@@ -53,7 +60,7 @@ function New-Snapshot {
 }
 
 $response = New-Snapshot
-if ($response.StatusCode -ge 500) {
+if ($response.StatusCode -ge 500 -and -not $NoRestart) {
     Write-Warning 'Snapshot returned 5xx; restarting Qdrant and retrying once'
     & $dockerExe restart $Container | Out-Null
     Wait-QdrantHealthy
