@@ -126,3 +126,43 @@ pwsh backend/scripts/test-backup-crypto.ps1
 - 报告明确为 `same-host-second-volume`、`offsiteVerified=false`。
 - 盘点器已纳入第二副本状态，当前 `SecondCopy=true`、`Assets=4`、`Hashes=true`，同时保留“尚未满足真正异地灾备”的 warning。
 - 真正异地目标仍需用户提供第二台机器、外接盘或对象存储；代码已支持可配置路径，但不能伪造异地验收。
+
+## P4 运维收口
+
+### 自动演练
+
+`backend/scripts/run-disaster-recovery-drill.ps1` 默认验证全部四类资产：
+
+- MySQL：生成新备份，恢复到临时库，逐表核对行数，并验证加密副本解密往返。
+- Qdrant：解密最新快照，通过 HTTP 上传到临时 Collection，点数与 manifest 一致后删除。
+- Redis：解密最新 RDB，用随机本地端口启动隔离实例，核对 `PING` 和 `DBSIZE` 后关闭。
+- 媒体/配置：解密最新 tar，执行完整 `tar -tf`，核对文件数与顶层目录；旧 manifest 没有 tar 明文大小时会明确记录兼容模式。
+
+报告写入 `backups/logs/disaster-recovery-drill-latest.json` 和同名时间戳 JSON。盘点器要求最近 45 天内有一份成功、覆盖四类资产且清理完成的报告。
+
+### 计划任务
+
+- 每日 05:15：`qqai-backup-ops`，复制加密资产并做浅盘点。已存在且大小/时间一致的文件使用元数据核对，避免每天重复读取约 18 GB 媒体文件。
+- 每周日 06:00：`qqai-backup-deep-audit`，深校验媒体 HMAC/SHA-256，并对第二副本重新做内容哈希。
+- 每月 1 日 08:00：`qqai-disaster-recovery-drill`，执行全资产恢复演练。
+- 周日 04:30 MySQL 恢复演练、04:55 媒体归档任务继续保留。
+
+`run-hidden.vbs` 已改为隐藏等待并透传子进程退出码。此前异步启动会让计划任务在脚本刚启动时误报 `0`；现在已用临时任务验证退出码 `7` 和 `0` 均原样进入 `LastTaskResult`。
+
+### 失败告警
+
+`run-backup-ops.ps1` 和全资产演练失败时会读取 `backend/.env` 的 `OPS_ALERT_WEBHOOK` 并 POST JSON。2026-12-21 使用本地 mock HTTP 接收端实测：演练失败退出码 `1`，接收端收到 `application/json`，报告记录 `alertDelivered=true`。
+
+生产 `OPS_ALERT_WEBHOOK` 尚未配置，因此当前失败会在日志和计划任务结果中可见，但不会向外部推送。配置真实 webhook 后无需修改任务。
+
+### P4 验收记录（2026-12-21）
+
+- 月度计划任务已注册：`qqai-disaster-recovery-drill`，下次运行 `2027-01-01 08:00`。
+- 定时入口实跑全资产演练成功，总耗时 `390.9 s`，`workCleanupOk=true`，四类资产全部通过。
+- MySQL 新备份恢复到临时库，`37` 张表行数一致，加密副本往返成功，`131.5 s`。
+- Qdrant 恢复 `199516` 点，`restoredPoints=199516`、`status=green`，`9.3 s`。
+- Redis 临时实例 `DBSIZE=11`，与生产当前值一致，`1.4 s`。
+- 媒体归档解密后 `tar -tf` 列出 `22125` 项、`21348` 个文件，与 manifest 一致，`248.7 s`。
+- 每日 `qqai-backup-ops` 已实际触发，`LastTaskResult=0`；优化后再次运行第二副本元数据核对耗时约 `0.84 s`。
+- 每周 `qqai-backup-deep-audit` 已实际触发，`LastTaskResult=0`；四类第二副本均以目标文件内容 SHA-256 对照 sidecar 校验通过，媒体归档 `encryptedHmacValid=true`。
+- 盘点器退出码 `0`、`healthy=true`、issues 为空；深度审计后只剩“生产 webhook 未配置”和“第二副本不是真正异地”两条长期 warning。日常浅盘点会额外提示第二副本本次使用元数据核对。

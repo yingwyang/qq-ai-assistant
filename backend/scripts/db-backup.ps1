@@ -146,29 +146,32 @@ try {
 
     if ($Verify) {
         $scratch = "${dbName}_restore_$stamp"
-        Write-Host "[verify] 恢复到临时库 $scratch"
-        Invoke-MysqlScalar -Mysql $mysql -Db 'mysql' -Sql "DROP DATABASE IF EXISTS ``$scratch``; CREATE DATABASE ``$scratch`` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" | Out-Null
-        $restoreCmd = '"' + $mysql + '" --host=' + $dbHost + ' --port=' + $dbPort + ' --user=' + $dbUser +
-            ' --default-character-set=utf8mb4 "' + $scratch + '" < "' + $file + '"'
-        & cmd.exe /c $restoreCmd
-        if ($LASTEXITCODE -ne 0) { throw "恢复失败，退出码 $LASTEXITCODE" }
+        try {
+            Write-Host "[verify] 恢复到临时库 $scratch"
+            Invoke-MysqlScalar -Mysql $mysql -Db 'mysql' -Sql "DROP DATABASE IF EXISTS ``$scratch``; CREATE DATABASE ``$scratch`` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" | Out-Null
+            $restoreCmd = '"' + $mysql + '" --host=' + $dbHost + ' --port=' + $dbPort + ' --user=' + $dbUser +
+                ' --default-character-set=utf8mb4 "' + $scratch + '" < "' + $file + '"'
+            & cmd.exe /c $restoreCmd
+            if ($LASTEXITCODE -ne 0) { throw "恢复失败，退出码 $LASTEXITCODE" }
 
-        $tables = & $mysql "--host=$dbHost" "--port=$dbPort" "--user=$dbUser" '-N' '-B' '-e' `
-            "SELECT table_name FROM information_schema.tables WHERE table_schema='$dbName' AND table_type='BASE TABLE' ORDER BY table_name" 'mysql'
-        $mismatch = 0
-        $checked = 0
-        foreach ($t in $tables) {
-            if ([string]::IsNullOrWhiteSpace($t)) { continue }
-            $src = Invoke-MysqlScalar -Mysql $mysql -Db $dbName -Sql "SELECT COUNT(*) FROM ``$t``"
-            $dst = Invoke-MysqlScalar -Mysql $mysql -Db $scratch -Sql "SELECT COUNT(*) FROM ``$t``"
-            $checked++
-            if ($src -ne $dst) {
-                $mismatch++
-                Write-Warning "[verify] $t 行数不一致：原库=$src 恢复库=$dst"
+            $tables = & $mysql "--host=$dbHost" "--port=$dbPort" "--user=$dbUser" '-N' '-B' '-e' `
+                "SELECT table_name FROM information_schema.tables WHERE table_schema='$dbName' AND table_type='BASE TABLE' ORDER BY table_name" 'mysql'
+            $mismatch = 0
+            $checked = 0
+            foreach ($t in $tables) {
+                if ([string]::IsNullOrWhiteSpace($t)) { continue }
+                $src = Invoke-MysqlScalar -Mysql $mysql -Db $dbName -Sql "SELECT COUNT(*) FROM ``$t``"
+                $dst = Invoke-MysqlScalar -Mysql $mysql -Db $scratch -Sql "SELECT COUNT(*) FROM ``$t``"
+                $checked++
+                if ($src -ne $dst) {
+                    $mismatch++
+                    Write-Warning "[verify] $t 行数不一致：原库=$src 恢复库=$dst"
+                }
             }
+            if ($mismatch -gt 0) { throw "恢复核对失败：$mismatch/$checked 张表行数不一致" }
+        } finally {
+            Invoke-MysqlScalar -Mysql $mysql -Db 'mysql' -Sql "DROP DATABASE IF EXISTS ``$scratch``;" | Out-Null
         }
-        Invoke-MysqlScalar -Mysql $mysql -Db 'mysql' -Sql "DROP DATABASE IF EXISTS ``$scratch``;" | Out-Null
-        if ($mismatch -gt 0) { throw "恢复核对失败：$mismatch/$checked 张表行数不一致" }
         Write-Host "[verify] OK：$checked 张表行数全部一致，临时库已删除"
 
         if ($Encrypt) {

@@ -8,7 +8,8 @@ param(
     [string]$QdrantRuntimeDir = 'D:\ai\Documents\qq-web\qdrant-runtime',
     [string]$TargetRoot = 'C:\QQAI-Backup-Replica',
     [int]$KeepPerType = 2,
-    [switch]$AllowSameVolume
+    [switch]$AllowSameVolume,
+    [switch]$VerifyExistingHash
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,18 +41,48 @@ function Add-ReplicaFile {
     New-Item -ItemType Directory -Path $DestinationDir -Force | Out-Null
     $sourceItem = Get-Item -LiteralPath $SourceFile
     $destination = Join-Path $DestinationDir $sourceItem.Name
-    $sourceHash = (Get-FileHash -LiteralPath $SourceFile -Algorithm SHA256).Hash
     $copyNeeded = $true
+    $verification = 'new-copy'
+    $sourceHash = $null
     if (Test-Path -LiteralPath $destination) {
         $destItem = Get-Item -LiteralPath $destination
-        if ($destItem.Length -eq $sourceItem.Length) {
+        $sourceSidecar = "$SourceFile.sha256"
+        $destSidecar = "$destination.sha256"
+        $sourceSidecarHash = if (Test-Path -LiteralPath $sourceSidecar) {
+            (Get-Content -LiteralPath $sourceSidecar -Raw).Split()[0]
+        } else { $null }
+        $destSidecarHash = if (Test-Path -LiteralPath $destSidecar) {
+            (Get-Content -LiteralPath $destSidecar -Raw).Split()[0]
+        } else { $null }
+
+        if ($VerifyExistingHash) {
+            $sourceHash = if ($sourceSidecarHash) {
+                $sourceSidecarHash
+            } else {
+                (Get-FileHash -LiteralPath $SourceFile -Algorithm SHA256).Hash
+            }
             $destHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
             $copyNeeded = ($destHash -ne $sourceHash)
+            $verification = if ($sourceSidecarHash) { 'destination-content-vs-sidecar' } else { 'content-sha256' }
+        } elseif ($destItem.Length -eq $sourceItem.Length -and
+            $destItem.LastWriteTimeUtc -eq $sourceItem.LastWriteTimeUtc) {
+            $copyNeeded = $false
+            $sourceHash = if ($sourceSidecarHash) { $sourceSidecarHash } else { $null }
+            $verification = 'size+mtime'
+        } elseif ($destItem.Length -eq $sourceItem.Length -and $sourceSidecarHash -and
+            $destSidecarHash -and $sourceSidecarHash -eq $destSidecarHash) {
+            $copyNeeded = $false
+            $sourceHash = $sourceSidecarHash
+            $verification = 'size+sidecar-sha256'
         }
     }
-    if ($copyNeeded) { Copy-Item -LiteralPath $SourceFile -Destination $destination -Force }
-    $destHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
-    if ($destHash -ne $sourceHash) { throw "Replica hash mismatch: $destination" }
+    if ($copyNeeded) {
+        Copy-Item -LiteralPath $SourceFile -Destination $destination -Force
+        $sourceHash = (Get-FileHash -LiteralPath $SourceFile -Algorithm SHA256).Hash
+        $destHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
+        if ($destHash -ne $sourceHash) { throw "Replica hash mismatch: $destination" }
+        $verification = 'content-sha256-after-copy'
+    }
 
     foreach ($companion in $CompanionFiles) {
         if (Test-Path -LiteralPath $companion) {
@@ -63,8 +94,9 @@ function Add-ReplicaFile {
         source = $SourceFile
         destination = $destination
         bytes = $sourceItem.Length
-        sha256 = $sourceHash
+        sha256 = if ($sourceHash) { $sourceHash } else { $null }
         hashMatches = $true
+        verification = $verification
     })
 }
 

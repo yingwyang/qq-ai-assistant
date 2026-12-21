@@ -9,6 +9,8 @@ param(
     [string]$OutputDir,
     [double]$MaxSnapshotAgeHours = 36,
     [double]$MaxRestoreDrillAgeDays = 8,
+    [double]$MaxDeepAuditAgeDays = 9,
+    [double]$MaxDisasterRecoveryDrillAgeDays = 45,
     [string]$BackupKeyFile = 'D:\ai\Documents\qq-web\backup-secrets\qqai-backup.key',
     [string]$ReplicaRoot = 'C:\QQAI-Backup-Replica',
     [switch]$DeepEncryptedHash
@@ -22,6 +24,18 @@ New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 $issues = [System.Collections.Generic.List[string]]::new()
 $warnings = [System.Collections.Generic.List[string]]::new()
 $now = Get-Date
+$envCfg = @{}
+$envFile = Join-Path $RepoRoot 'backend\.env'
+if (Test-Path -LiteralPath $envFile) {
+    Get-Content -LiteralPath $envFile | ForEach-Object {
+        if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
+            $envCfg[$matches[1]] = $matches[2].Trim().Trim('"').Trim("'")
+        }
+    }
+}
+if (-not $envCfg['OPS_ALERT_WEBHOOK']) {
+    $warnings.Add('OPS_ALERT_WEBHOOK 未配置，失败只能通过计划任务结果和日志发现')
+}
 
 function Get-AreaStats([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) {
@@ -119,6 +133,34 @@ if (-not $restoreLog) {
         createdAt = $restoreLog.LastWriteTime.ToString('o')
         ageDays = $ageDays
         successful = $ok
+    }
+}
+
+$disasterDrillFile = Join-Path $RepoRoot 'backups\logs\disaster-recovery-drill-latest.json'
+$disasterDrill = $null
+if (-not (Test-Path -LiteralPath $disasterDrillFile)) {
+    $issues.Add('缺少全资产灾难恢复演练报告')
+} else {
+    $drillReport = Get-Content -LiteralPath $disasterDrillFile -Raw | ConvertFrom-Json
+    $drillAgeDays = [Math]::Round(($now - (Get-Item -LiteralPath $disasterDrillFile).LastWriteTime).TotalDays, 2)
+    $coveredAssets = @($drillReport.assets | ForEach-Object { $_.asset })
+    $requiredAssets = @('mysql', 'qdrant', 'redis', 'media-config-archive')
+    $missingAssets = @($requiredAssets | Where-Object { $_ -notin $coveredAssets })
+    if (-not [bool]$drillReport.success) { $issues.Add('最近全资产灾难恢复演练未成功') }
+    if ($missingAssets.Count -gt 0) { $issues.Add("最近灾难恢复演练缺少资产: $($missingAssets -join ', ')") }
+    if (-not [bool]$drillReport.workCleanupOk) { $issues.Add('最近灾难恢复演练临时数据未清理') }
+    if ($drillAgeDays -gt $MaxDisasterRecoveryDrillAgeDays) {
+        $issues.Add("全资产灾难恢复演练已过期: $drillAgeDays 天")
+    }
+    $disasterDrill = [ordered]@{
+        report = $disasterDrillFile
+        createdAt = $drillReport.finishedAt
+        ageDays = $drillAgeDays
+        successful = [bool]$drillReport.success
+        coveredAssets = $coveredAssets
+        missingAssets = $missingAssets
+        workCleanupOk = [bool]$drillReport.workCleanupOk
+        alertDelivered = [bool]$drillReport.alertDelivered
     }
 }
 
@@ -260,11 +302,27 @@ if (-not $archiveManifestFile) {
 }
 
 $tasks = [ordered]@{}
-foreach ($name in 'qqai-db-backup', 'qqai-media-backup', 'qqai-restore-drill', 'qqai-redis-backup') {
+foreach ($name in 'qqai-db-backup', 'qqai-media-backup', 'qqai-redis-backup', 'QQAI-Qdrant-Backup',
+        'qqai-media-archive', 'qqai-restore-drill', 'qqai-backup-ops', 'qqai-backup-deep-audit',
+        'qqai-disaster-recovery-drill') {
     $task = Get-TaskState $name
     $tasks[$name] = $task
-    if ($task.exists -and $task.lastTaskResult -ne 0) {
+    if ($task.exists -and $task.state -eq 'Disabled') {
+        $issues.Add("计划任务已禁用: $name")
+    }
+    # 267009 means running; 267011 means the newly registered task has not run yet.
+    if ($task.exists -and $task.lastRunTime -and $task.lastTaskResult -notin @(0, 267009, 267011)) {
         $issues.Add("计划任务最近失败: $name exit=$($task.lastTaskResult)")
+    }
+}
+
+$deepTask = $tasks['qqai-backup-deep-audit']
+if (-not $deepTask.lastRunTime) {
+    $issues.Add('每周备份深度审计尚未运行')
+} else {
+    $deepAgeDays = [Math]::Round(($now - [datetime]::Parse($deepTask.lastRunTime)).TotalDays, 2)
+    if ($deepAgeDays -gt $MaxDeepAuditAgeDays) {
+        $issues.Add("每周备份深度审计已过期: $deepAgeDays 天")
     }
 }
 
@@ -274,6 +332,9 @@ if (-not (Test-Path -LiteralPath $replicaManifestPath)) {
     $warnings.Add('未配置第二副本 manifest')
 } else {
     $replicaManifest = Get-Content -LiteralPath $replicaManifestPath -Raw | ConvertFrom-Json
+    $contentHashedAssets = @($replicaManifest.assets | Where-Object {
+        $_.verification -in @('content-sha256', 'content-sha256-after-copy', 'destination-content-vs-sidecar')
+    } | ForEach-Object { $_.type })
     $replica = [ordered]@{
         configured = $true
         manifest = $replicaManifestPath
@@ -283,6 +344,10 @@ if (-not (Test-Path -LiteralPath $replicaManifestPath)) {
         keyCopied = [bool]$replicaManifest.keyCopied
         assetCount = @($replicaManifest.assets).Count
         allHashesMatch = (@($replicaManifest.assets | Where-Object { -not $_.hashMatches }).Count -eq 0)
+        contentHashedAssets = $contentHashedAssets
+        verification = @($replicaManifest.assets | ForEach-Object {
+            [ordered]@{ type = $_.type; method = $_.verification }
+        })
         success = [bool]$replicaManifest.success
     }
     if (-not $replica.success -or -not $replica.allHashesMatch) {
@@ -290,6 +355,9 @@ if (-not (Test-Path -LiteralPath $replicaManifestPath)) {
     }
     if (-not $replica.offsiteVerified) {
         $warnings.Add('当前第二副本仍是同机副本，尚未满足真正异地灾备')
+    }
+    if ($contentHashedAssets.Count -eq 0) {
+        $warnings.Add('第二副本最近一次使用大小/时间或 sidecar 核对；内容哈希由每周日深审计执行')
     }
 }
 
@@ -303,6 +371,7 @@ $report = [ordered]@{
     mediaMirror = $media
     dataMirror = $data
     mediaArchive = $mediaArchive
+    disasterRecoveryDrill = $disasterDrill
     scheduledTasks = $tasks
     encryption = [ordered]@{
         enabled = ($mysql -and $mysql.encrypted -and $qdrant -and $qdrant.encrypted -and $redis -and $redis.encrypted -and $mediaArchive -and $mediaArchive.encrypted)
@@ -313,6 +382,9 @@ $report = [ordered]@{
         qdrantEncrypted = ($qdrant -and $qdrant.encrypted)
         redisEncrypted = ($redis -and $redis.encrypted)
         mediaArchiveEncrypted = ($mediaArchive -and $mediaArchive.encrypted)
+    }
+    alerting = [ordered]@{
+        webhookConfigured = [bool]$envCfg['OPS_ALERT_WEBHOOK']
     }
     secondCopy = if ($replica) { $replica } else { [ordered]@{ configured = $false; path = $ReplicaRoot } }
     issues = @($issues)

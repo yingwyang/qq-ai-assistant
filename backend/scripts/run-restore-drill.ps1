@@ -22,7 +22,7 @@ if (-not $WebhookUrl) {
     $envFile = Join-Path $RepoRoot 'backend\.env'
     if (Test-Path $envFile) {
         $line = Get-Content $envFile | Where-Object { $_ -match '^\s*OPS_ALERT_WEBHOOK\s*=' } | Select-Object -Last 1
-        if ($line) { $WebhookUrl = ($line -split '=', 2)[1].Trim() }
+        if ($line) { $WebhookUrl = ($line -split '=', 2)[1].Trim().Trim('"').Trim("'") }
     }
 }
 

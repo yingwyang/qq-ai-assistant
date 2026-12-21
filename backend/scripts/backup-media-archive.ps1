@@ -43,6 +43,7 @@ try {
     $dataParent = Split-Path -Parent (Resolve-Path -LiteralPath $DataDir).Path
     & $tarExe -cf $tarPath -C $mediaParent (Split-Path -Leaf $MediaDir) -C $dataParent (Split-Path -Leaf $DataDir)
     if ($LASTEXITCODE -ne 0) { throw "tar.exe failed: exit=$LASTEXITCODE" }
+    $tarBytes = (Get-Item -LiteralPath $tarPath).Length
 
     $encrypted = Protect-QqaiBackupFile -InputFile $tarPath -OutputFile $encryptedPath -KeyFile $BackupKeyFile
     $inspect = Test-QqaiBackupFile -InputFile $encryptedPath -KeyFile $BackupKeyFile
@@ -55,6 +56,7 @@ try {
         dataDir = (Resolve-Path -LiteralPath $DataDir).Path
         sourceFiles = $mediaInfo.Count + $dataInfo.Count
         sourceBytes = $sourceBytes
+        archiveTarBytes = $tarBytes
         archive = Split-Path $encryptedPath -Leaf
         archiveBytes = $encrypted.encryptedBytes
         sha256 = $encrypted.sha256
