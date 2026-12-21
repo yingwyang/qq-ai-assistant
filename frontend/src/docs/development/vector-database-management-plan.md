@@ -155,6 +155,8 @@ P4-A 至 P4-C 已在隔离分支 `p4/retire-mysql-vector` 完成并推送；该�
 
 当前停在 P4-D 门禁：最早 `2027-01-04T17:06:31+08:00` 后才能运行只读就绪检查；门禁通过前不执行生产 V10、不合并 P4 分支。
 
+到期待办已另存为 [`doc/P4-CUTOVER-REMINDER.md`](../../../../doc/P4-CUTOVER-REMINDER.md)，并在 Codex 当前会话设置 `2027-01-04 17:10 +08:00` 的一次性提醒。
+
 ## 安全与回滚
 
 - Qdrant 只监听 `127.0.0.1:6333/6334`；在线数据使用 Docker Linux 命名卷，快照导出到 `D:\ai\Documents\qq-web\qdrant-runtime\snapshots-export`。
