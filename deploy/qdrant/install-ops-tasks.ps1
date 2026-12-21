@@ -3,7 +3,8 @@ param(
     [string]$RuntimeDir = 'D:\ai\Documents\qq-web\qdrant-runtime',
     [string]$RepoRoot = '',
     [string]$BackupAt = '04:15',
-    [string]$StabilityAt = '04:45'
+    [string]$StabilityAt = '04:45',
+    [datetime]$P4CheckStart = '2027-01-04T17:10:00'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,5 +37,15 @@ Register-QqaiTask -Name 'QQAI-Qdrant-Backup' -At $BackupAt `
 Register-QqaiTask -Name 'QQAI-Qdrant-Stability' -At $StabilityAt `
     -Description 'Daily MySQL/Qdrant drift, Outbox and snapshot freshness check' `
     -Script (Join-Path $PSScriptRoot 'stability-check.ps1')
+
+$p4Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'p4-readiness.ps1')`" -RuntimeDir `"$RuntimeDir`" -RepoRoot `"$RepoRoot`" -RequiredDays 14"
+$p4Action = New-ScheduledTaskAction -Execute $powershell -Argument $p4Arguments -WorkingDirectory $RepoRoot
+$p4Trigger = New-ScheduledTaskTrigger -Daily -At $P4CheckStart
+$p4Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
+    -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+Register-ScheduledTask -TaskName 'QQAI-Qdrant-P4-Readiness' `
+    -Description 'Read-only P4 retirement gate after the stability window' `
+    -Action $p4Action -Trigger $p4Trigger -Principal $principal -Settings $p4Settings -Force | Out-Null
+Get-ScheduledTask -TaskName 'QQAI-Qdrant-P4-Readiness' | Select-Object TaskName, State
 
 Write-Output "Tasks registered for $user (run only while this user is logged on)."

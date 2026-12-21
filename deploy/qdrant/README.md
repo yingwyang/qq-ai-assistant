@@ -107,6 +107,8 @@ docker cp qqai-qdrant:/qdrant/snapshots/qqai_messages_v1_512_cosine/. `
 
 计划任务执行前会调用 `ensure-qdrant.ps1`：若 daemon 未运行，会通过 `docker desktop start --timeout 180` 启动 Docker Desktop，再等待 Qdrant 恢复。任务仍要求当前用户已登录。
 
+安装器还会注册只读任务 `QQAI-Qdrant-P4-Readiness`，从 `2027-01-04 17:10` 开始每日运行 P4 门禁；门禁通过前不会执行任何数据库变更。
+
 P4 退役前只读检查：
 
 ```powershell
