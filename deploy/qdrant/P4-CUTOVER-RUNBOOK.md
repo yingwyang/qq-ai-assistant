@@ -1,6 +1,6 @@
 # P4 生产退役切换手册
 
-本手册只在 `p4-readiness.ps1` 通过后执行。默认禁止提前删列，也不要通过手工执行 V10 来绕过 Flyway。
+先按[演练说明](../../doc/P4-CUTOVER-REMINDER.md)完成候选包构建、独立 MySQL 恢复和 Flyway 验证。使用 PowerShell 7.2+，从候选工作区运行下列命令。生产操作须单独获批，不手工执行 V10。
 
 ## 1. 门禁与预检
 
@@ -9,6 +9,7 @@
   -RepoRoot D:\ai\Documents\qq-web\qq-ai-assistant-p4 `
   -EnvFile D:\ai\Documents\qq-web\qq-ai-assistant\backend\.env `
   -RequiredDays 14
+if ($LASTEXITCODE) { throw '稳定期门禁未通过' }
 .\deploy\qdrant\p4-cutover-preflight.ps1 `
   -RepoRoot D:\ai\Documents\qq-web\qq-ai-assistant-p4 `
   -EnvFile D:\ai\Documents\qq-web\qq-ai-assistant\backend\.env
@@ -20,12 +21,13 @@
 
 ## 2. 冻结与现场备份
 
-只停止 qq-ai-assistant 后端 `8081`，不要停止 DSH 或前端静态服务。后端停止后依次执行：
+获得人工批准后，先阻断消息入口和其他写入，排空在途任务，保持后端健康可查。用上面的预检命令附加 `-CaptureBaseline`，确认返回 0 且 `p4-cutover-baseline.json` 的时间和 jar 哈希属于本次窗口。普通检查与失败的预检不会更新基线。暂停可能重启后端的看门狗并记录原状态，停止后端 8081，保持写入隔离直至验收或回滚完成。然后执行现场备份。
 
 ```powershell
 pwsh .\backend\scripts\db-backup.ps1 -RepoRoot D:\ai\Documents\qq-web\qq-ai-assistant `
   -OutDir D:\ai\Documents\qq-web\backups\vector-p4 -Verify
-.\deploy\qdrant\backup-snapshot.ps1 -RuntimeDir D:\ai\Documents\qq-web\qdrant-runtime
+if ($LASTEXITCODE) { throw 'MySQL 现场备份或验证失败' }
+.\deploy\qdrant\backup-snapshot.ps1 -RuntimeDir D:\ai\Documents\qq-web\qdrant-runtime -NoRestart
 ```
 
 要求：
@@ -38,8 +40,8 @@ pwsh .\backend\scripts\db-backup.ps1 -RepoRoot D:\ai\Documents\qq-web\qq-ai-assi
 
 V10 是 Flyway 迁移，正确顺序是由 P4 jar 启动时执行，不得先手工删列再启动 Flyway。
 
-1. 在 P4 分支执行 `mvn -q test` 和 `mvn -q -DskipTests package`。
-2. 确认 P4 jar 与预检报告中的文件一致。
+1. 保存原主线 jar 及配置。整个维护窗口使用已演练的候选包，禁止临时重新构建。
+2. 用 `Get-FileHash` 确认 P4 jar 的 SHA-256 与切换基线的 `jarSha256` 一致。
 3. 保持后端停止，将 P4 jar 部署到生产启动路径。
 4. 启动 P4 jar，等待 `8081/api/system/health` 返回 `ok`。
 5. 确认 `flyway_schema_history` 已记录 V10，`message_embedding.vector` 已不存在。
@@ -70,7 +72,7 @@ V10 是 Flyway 迁移，正确顺序是由 P4 jar 启动时执行，不得先手
 
 ## 6. 回滚
 
-只有在验收失败时执行。切换前已经停服并生成完整 MySQL 备份，因此回滚不丢切换期间的新消息。
+验收失败时继续保持入口隔离，先确认备份之后是否出现新写入。若已产生新数据，保留现场并制定增量恢复方案，禁止直接覆盖。确认不存在新增写入后按以下顺序恢复。
 
 1. 停止 P4 后端。
 2. 保存 P4 现场日志和 Flyway 状态。
@@ -81,4 +83,4 @@ V10 是 Flyway 迁移，正确顺序是由 P4 jar 启动时执行，不得先手
 
 ## 7. 成功后收口
 
-验收全部通过后，才合并 `p4/retire-mysql-vector` 到 `main` 并推送 `origin/main`。随后更新向量数据库管理计划中的 P4 验收记录和最终提交号。
+验收通过或回滚验证通过后，按记录恢复看门狗与写入入口，核对新消息和积压。生产切换成功后再安排合并与发布，更新向量数据库管理计划中的 P4 验收记录和最终提交号。

@@ -1,16 +1,20 @@
+#Requires -Version 7.2
 [CmdletBinding()]
 param(
     [string]$RuntimeDir = 'D:\ai\Documents\qq-web\qdrant-runtime',
     [string]$RepoRoot = '',
     [string]$EnvFile = '',
     [string]$P4Jar = '',
-    [string]$Collection = 'qqai_messages_v1_512_cosine',
-    [int]$RequiredDays = 14,
+    [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Collection = 'qqai_messages_v1_512_cosine',
+    [ValidateRange(14,365)][int]$RequiredDays = 14,
+    [switch]$CaptureBaseline,
     [int]$BackendPort = 8081,
     [double]$MinimumFreeDiskGB = 10
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/P4Artifact.ps1"
+. "$PSScriptRoot/P4Evidence.ps1"
 if (-not $RepoRoot) { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
 if (-not $EnvFile) { $EnvFile = Join-Path $RepoRoot 'backend\.env' }
 if (-not $P4Jar) {
@@ -36,35 +40,22 @@ function Read-DotEnv([string]$path) {
 }
 
 $readinessScript = Join-Path $PSScriptRoot 'p4-readiness.ps1'
-& $readinessScript -RuntimeDir $RuntimeDir -RepoRoot $RepoRoot -EnvFile $EnvFile `
-    -RequiredDays $RequiredDays | Out-Null
+$readinessJson = & $readinessScript -RuntimeDir $RuntimeDir -RepoRoot $RepoRoot -EnvFile $EnvFile `
+    -RequiredDays $RequiredDays -Collection $Collection
 $readinessExit = $LASTEXITCODE
-$readinessPath = Join-Path $RuntimeDir 'p4-readiness-latest.json'
-$readiness = if (Test-Path -LiteralPath $readinessPath) {
-    Get-Content -LiteralPath $readinessPath -Raw | ConvertFrom-Json
-} else { $null }
+$readiness = $readinessJson | ConvertFrom-Json
 if ($readinessExit -ne 0 -or -not $readiness -or -not $readiness.readyForP4) {
     $blockers.Add('P4 readiness gate is not ready')
 }
 
 $migrationFile = Join-Path $RepoRoot 'backend\src\main\resources\db\migration\V10__retire_message_embedding_vector.sql'
-if (-not (Test-Path -LiteralPath $migrationFile)) {
-    $blockers.Add("V10 migration missing: $migrationFile")
-} else {
-    $sql = Get-Content -LiteralPath $migrationFile -Raw -Encoding UTF8
-    if ($sql -notmatch '(?im)^\s*ALTER\s+TABLE\s+message_embedding\s+DROP\s+COLUMN\s+vector\s*;') {
-        $blockers.Add('V10 migration does not contain the expected DROP COLUMN statement')
-    }
-    if ($sql -match '(?im)DROP\s+TABLE|DELETE\s+FROM|TRUNCATE') {
-        $blockers.Add('V10 migration contains a destructive statement beyond DROP COLUMN')
-    }
-}
-
-if (-not (Test-Path -LiteralPath $P4Jar)) {
-    $blockers.Add("P4 jar missing: $P4Jar")
-} elseif ((Get-Item -LiteralPath $P4Jar).Length -lt 50MB) {
-    $blockers.Add("P4 jar is unexpectedly small: $P4Jar")
-}
+$jarHash = $null
+$drill = $null
+try {
+    $jarHash = Test-P4Artifact $RepoRoot $P4Jar
+    $drill = Get-Content -LiteralPath "$RuntimeDir/p4-flyway-drill-latest.json" -Raw | ConvertFrom-Json
+    Assert-P4Drill $drill $jarHash
+} catch { $blockers.Add("Candidate verification failed: $($_.Exception.Message)") }
 
 if (-not (Test-Path -LiteralPath $EnvFile)) { $blockers.Add("Backend env missing: $EnvFile") }
 $dbEnv = Read-DotEnv $EnvFile
@@ -80,6 +71,7 @@ $rowCount = $null
 $chunkTextChars = $null
 $vectorColumns = $null
 $syncFailed = $null
+$backlog = $null
 if (-not $mysqlExe) {
     $blockers.Add('mysql.exe not found')
 } elseif ($dbEnv['DB_PASSWORD'] -ne $null) {
@@ -93,12 +85,18 @@ SELECT COALESCE(SUM(CHAR_LENGTH(chunk_text)),0) FROM message_embedding;
 SELECT COUNT(*) FROM information_schema.columns
  WHERE table_schema='qq_chat' AND table_name='message_embedding' AND column_name='vector';
 SELECT COUNT(*) FROM kb_vector_sync WHERE status='FAILED';
+SELECT COUNT(*) FROM kb_vector_sync WHERE status IN ('PENDING','DELETE_PENDING','PROCESSING','FAILED');
+SELECT COUNT(*) FROM flyway_schema_history WHERE version='9' AND success=1;
+SELECT COUNT(*) FROM flyway_schema_history WHERE version='10' OR success=0;
 "@
-        if ($LASTEXITCODE -ne 0 -or $rows.Count -lt 4) { throw 'MySQL preflight query failed' }
+        if ($LASTEXITCODE -ne 0 -or $rows.Count -ne 7) { throw 'MySQL preflight query failed' }
         $rowCount = [int64]$rows[0]
         $chunkTextChars = [int64]$rows[1]
         $vectorColumns = [int]$rows[2]
         $syncFailed = [int64]$rows[3]
+        $backlog = [int64]$rows[4]
+        if ($backlog -ne 0) { $blockers.Add("Outbox backlog is $backlog") }
+        if ($rows[5] -ne '1' -or $rows[6] -ne '0') { $blockers.Add('Expected successful V9, no V10 or failed Flyway records') }
         if ($vectorColumns -ne 1) { $blockers.Add('Production vector column is not present before cutover') }
         if ($syncFailed -ne 0) { $blockers.Add("Outbox has $syncFailed failed tasks") }
     } catch {
@@ -118,9 +116,10 @@ try {
     $health = Invoke-WebRequest 'http://127.0.0.1:6333/healthz' -UseBasicParsing -TimeoutSec 5
     $qdrantHealthy = $health.StatusCode -eq 200
     if ($qdrantEnv['QDRANT_API_KEY']) {
-        $info = Invoke-RestMethod "http://127.0.0.1:6333/collections/$Collection" `
-            -Headers @{ 'api-key' = $qdrantEnv['QDRANT_API_KEY'] } -TimeoutSec 15
-        $qdrantCount = [int64]$info.result.points_count
+        $count = Invoke-RestMethod "http://127.0.0.1:6333/collections/$Collection/points/count" `
+            -Method Post -ContentType 'application/json' -Body '{"exact":true}' `
+            -Headers @{ 'api-key' = $qdrantEnv['QDRANT_API_KEY'] } -TimeoutSec 30
+        $qdrantCount = [int64]$count.result.count
         $aliases = Invoke-RestMethod 'http://127.0.0.1:6333/aliases' `
             -Headers @{ 'api-key' = $qdrantEnv['QDRANT_API_KEY'] } -TimeoutSec 15
         $alias = $aliases.result.aliases | Where-Object { $_.alias_name -eq 'qqai_messages_current' } |
@@ -131,12 +130,27 @@ try {
     $blockers.Add("Qdrant preflight failed: $($_.Exception.Message)")
 }
 if (-not $qdrantHealthy) { $blockers.Add('Qdrant health check failed') }
+if (!$rowCount -or $rowCount -ne $qdrantCount) { $blockers.Add('MySQL and Qdrant totals differ or are empty') }
 if ($aliasTarget -ne $Collection) { $blockers.Add("Alias qqai_messages_current points to $aliasTarget") }
+
+$reconcileExit = $null
+try {
+    $python = Join-Path $RuntimeDir '.venv/Scripts/python.exe'
+    $modelVersion = $dbEnv['KB_QDRANT_MODEL_VERSION']
+    if (!$modelVersion) { throw 'Missing KB_QDRANT_MODEL_VERSION' }
+    $model = if ($dbEnv['KB_EMBEDDING_MODEL']) { $dbEnv['KB_EMBEDDING_MODEL'] } else { 'BAAI/bge-small-zh-v1.5' }
+    $dim = if ($dbEnv['KB_EMBEDDING_DIM']) { [int]$dbEnv['KB_EMBEDDING_DIM'] } else { 512 }
+    & $python -B "$PSScriptRoot/import_mysql_vectors.py" --validate-only --validate-current `
+        --runtime-dir $RuntimeDir --env-file $EnvFile --collection $Collection --model-version $modelVersion `
+        --model $model --dim $dim *> $null
+    $reconcileExit = $LASTEXITCODE
+    if ($reconcileExit -ne 0) { throw "exit $reconcileExit" }
+} catch { $blockers.Add("Group/account reconciliation failed: $($_.Exception.Message)") }
 
 $backendListening = [bool](Get-NetTCPConnection -State Listen -LocalPort $BackendPort -ErrorAction SilentlyContinue)
 $backendStatus = $null
 if (-not $backendListening) {
-    $warnings.Add("Backend port $BackendPort is not currently listening")
+    $blockers.Add("Backend port $BackendPort is not currently listening")
 } else {
     try {
         $backendHealth = Invoke-RestMethod "http://127.0.0.1:$BackendPort/api/system/health" -TimeoutSec 5
@@ -171,7 +185,7 @@ try {
         $blockers.Add("Disk free space is $diskFreeGB GiB, below $MinimumFreeDiskGB GiB")
     }
 } catch {
-    $warnings.Add("Could not read disk free space: $($_.Exception.Message)")
+    $blockers.Add("Could not read disk free space: $($_.Exception.Message)")
 }
 
 $report = [ordered]@{
@@ -182,11 +196,15 @@ $report = [ordered]@{
     readinessExit = $readinessExit
     readiness = $readiness
     p4Jar = $P4Jar
+    jarSha256 = $jarHash
+    drillCheckedAt = $drill.checkedAt
+    reconcileExit = $reconcileExit
     migrationFile = $migrationFile
     mysqlRows = $rowCount
     chunkTextChars = $chunkTextChars
     productionVectorColumns = $vectorColumns
     outboxFailed = $syncFailed
+    outboxBacklog = $backlog
     qdrantHealthy = $qdrantHealthy
     qdrantPoints = $qdrantCount
     aliasTarget = $aliasTarget
@@ -200,8 +218,10 @@ $report = [ordered]@{
 }
 
 $reportPath = Join-Path $RuntimeDir 'p4-cutover-preflight-latest.json'
-$report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $reportPath -Encoding UTF8
-$baselinePath = Join-Path $RuntimeDir 'p4-cutover-baseline.json'
-$report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $baselinePath -Encoding UTF8
+Write-P4Json $report $reportPath
+if ($CaptureBaseline -and $report.readyForCutover) {
+    Write-P4Json $report (Join-Path $RuntimeDir 'p4-cutover-baseline.json')
+}
 $report | ConvertTo-Json -Depth 8
 if (-not $report.readyForCutover) { exit 2 }
+exit 0

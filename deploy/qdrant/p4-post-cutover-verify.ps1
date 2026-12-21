@@ -1,10 +1,11 @@
+#Requires -Version 7.2
 [CmdletBinding()]
 param(
     [string]$RuntimeDir = 'D:\ai\Documents\qq-web\qdrant-runtime',
     [string]$RepoRoot = '',
     [string]$EnvFile = '',
     [string]$BaselineFile = '',
-    [string]$Collection = 'qqai_messages_v1_512_cosine',
+    [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Collection = 'qqai_messages_v1_512_cosine',
     [int]$BackendPort = 8081,
     [int]$DriftThreshold = 0
 )
@@ -41,7 +42,9 @@ $baseline = if (Test-Path -LiteralPath $BaselineFile) {
 } else { $null }
 if (-not $baseline) {
     $blockers.Add("Cutover baseline missing: $BaselineFile")
-} elseif (-not $baseline.readyForCutover) {
+} elseif ($baseline.readyForCutover -isnot [bool] -or !$baseline.readyForCutover -or
+    $baseline.jarSha256 -notmatch '^[a-f0-9]{64}$' -or !$baseline.mysqlRows -or
+    $null -eq $baseline.chunkTextChars -or $baseline.aliasTarget -cne $Collection) {
     $blockers.Add('Cutover baseline was not marked readyForCutover')
 }
 
@@ -129,9 +132,10 @@ try {
     $qdrantHealthy = $health.StatusCode -eq 200
     if ($qdrantEnv['QDRANT_API_KEY']) {
         $headers = @{ 'api-key' = $qdrantEnv['QDRANT_API_KEY'] }
-        $info = Invoke-RestMethod "http://127.0.0.1:6333/collections/$Collection" `
-            -Headers $headers -TimeoutSec 15
-        $qdrantCount = [int64]$info.result.points_count
+        $count = Invoke-RestMethod "http://127.0.0.1:6333/collections/$Collection/points/count" `
+            -Method Post -Body '{"exact":true}' -ContentType 'application/json' -Headers $headers -TimeoutSec 30
+        $qdrantCount = [int64]$count.result.count
+        if ($qdrantCount -le 0) { $blockers.Add('Missing or empty Qdrant count') }
         $aliases = Invoke-RestMethod 'http://127.0.0.1:6333/aliases' -Headers $headers -TimeoutSec 15
         $alias = $aliases.result.aliases | Where-Object { $_.alias_name -eq 'qqai_messages_current' } |
             Select-Object -First 1
@@ -162,28 +166,13 @@ if (-not $python) {
     $modelVersion = if ($dbEnv['KB_QDRANT_MODEL_VERSION']) {
         $dbEnv['KB_QDRANT_MODEL_VERSION']
     } else { 'BAAI/bge-small-zh-v1.5@354763b9b1357bc9' }
-    $stdoutFile = Join-Path $env:TEMP "qqai-p4-reconcile-$PID-$([guid]::NewGuid().ToString('N')).out.log"
-    $stderrFile = Join-Path $env:TEMP "qqai-p4-reconcile-$PID-$([guid]::NewGuid().ToString('N')).err.log"
     try {
-        $process = Start-Process -FilePath $python -ArgumentList @(
-            $importScript,
-            '--repo-root', $RepoRoot,
-            '--env-file', $EnvFile,
-            '--runtime-dir', $RuntimeDir,
-            '--collection', $Collection,
-            '--model', $model,
-            '--model-version', $modelVersion,
-            '--dim', $dim,
-            '--validate-only', '--validate-current'
-        ) -WindowStyle Hidden -RedirectStandardOutput $stdoutFile -RedirectStandardError $stderrFile -PassThru -Wait
-        $reconcileExit = $process.ExitCode
-        $reconcileTail = @(
-            @(Get-Content -LiteralPath $stdoutFile -ErrorAction SilentlyContinue)
-            @(Get-Content -LiteralPath $stderrFile -ErrorAction SilentlyContinue)
-        ) | Select-Object -Last 20
-    } finally {
-        Remove-Item -LiteralPath $stdoutFile,$stderrFile -Force -ErrorAction SilentlyContinue
-    }
+        $reconcileTail = @(& $python -B $importScript --repo-root $RepoRoot --env-file $EnvFile `
+            --runtime-dir $RuntimeDir --collection $Collection --model $model --model-version $modelVersion `
+            --dim $dim --validate-only --validate-current 2>&1 |
+            Where-Object { $_ -match '^reconcile (total|group counts|account counts):' })
+        $reconcileExit = $LASTEXITCODE
+    } catch { $blockers.Add('Reconciliation client failed to start') }
     if ($reconcileExit -ne 0) { $blockers.Add("Group/account reconciliation failed: exit=$reconcileExit") }
 }
 
@@ -225,3 +214,4 @@ $reportPath = Join-Path $RuntimeDir 'p4-post-cutover-latest.json'
 $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $reportPath -Encoding UTF8
 $report | ConvertTo-Json -Depth 8
 if (-not $report.passed) { exit 2 }
+exit 0
