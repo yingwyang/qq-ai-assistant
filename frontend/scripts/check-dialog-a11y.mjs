@@ -64,8 +64,12 @@ check('打开后焦点进入弹窗（默认在确认按钮）', focusedInDialog,
 
 // 3. Esc 关闭
 await page.keyboard.press('Escape');
-await page.waitForTimeout(400);
-check('Esc 可关闭弹窗', (await page.locator('.dialog-container').count()) === 0);
+// 共享弹窗有 300ms 离场动画，固定短等待在整套 E2E 高负载时会偶发误判。
+const escClosed = await dialog.waitFor({ state: 'detached', timeout: 3000 })
+  .then(() => true)
+  .catch(() => false);
+check('Esc 可关闭弹窗', escClosed,
+  escClosed ? '' : `3s 后仍有 ${await page.locator('.dialog-container').count()} 个弹窗`);
 
 // 4. 关闭后焦点归还触发元素（不再停留在 body）
 const focusBack = await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName || '');

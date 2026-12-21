@@ -2,133 +2,129 @@
 
 ## 结论
 
-本轮完成了四件事：
+发布前四阶段收口已完成：
 
-1. 修复邀请码列表并列时间排序问题，使后端全量测试恢复全绿。
-2. 收口同一用户同群多接收账号切换时的前端慢响应竞态，并补真实浏览器验收。
-3. 只读盘点 MySQL 中迁移后仍为 `self_qq IS NULL` 的会话与群日报，给出证据分类和只读审计 SQL。
-4. 重新打包/启动后端并运行本地健康巡检与核心回归。
+1. 当前本地提交已推送，`main` 与 `origin/main` 对齐。
+2. 全量浏览器 E2E 已跑通，修复了日志导出条数口径和两处测试时序脆弱点。
+3. 在完整备份后新增并应用 Flyway V8，把 11 条证据链完整的旧群日报回填到唯一接收账号；7 条无法判定的旧群会话继续隐藏。
+4. 后端全量测试、前端 guard/build、最终 E2E、健康巡检和数据库迁移复核均通过。
 
-本轮没有提交或推送。
+本机当前运行状态：后端 `8081`、前端 `5173`、DSH `3080`、MySQL `3306`、RabbitMQ `5672`、AstrBot `6185`、GPT-SoVITS `8000`。本轮未重启或改动 DSH 会话。
 
-## 一、邀请码排序修复
+## 一、阶段 1：远端同步
 
-### 根因
+- 阶段 1 基线提交：`c4ab189`。
+- `git push origin main` 成功，`HEAD...origin/main` 为 `0/0`。
 
-`InviteCodeService.list()` 只按 `createdAt DESC` 查询。快速连续创建时时间可能落在同一数据库精度内，缺少次级排序键会让结果顺序依赖数据库，管理端“最新创建在前”不稳定。
+## 二、阶段 2：日志导出与 E2E 稳定性
 
-### 修复
+### 应用日志导出
 
-- `InviteCodeRepository` 改为 `findTop100ByOrderByCreatedAtDescIdDesc()`。
-- `InviteCodeService.list()` 使用新查询。
-- `InviteCodeServiceIntegrationTest` 明确把两条记录设为相同 `createdAt`，断言较新的 ID 排在前，避免依赖机器时钟精度。
+`e2e-admin-export.mjs` 曾出现导出 `4994` 行、列表 `5000` 条：
 
-## 二、多账号前端慢响应收口
+- 列表和导出都会读取最近 5000 行原始日志；
+- `AppLogFilter` 把空行也计成 `UNKNOWN` 条目；
+- 导出文本中的空行没有被测试计数，导致条数不一致。
 
-### 修复内容
+修复后，`AppLogFilter.filter` 直接跳过 `null`、空串和纯空白行，并新增 `AppLogFilterTest.shouldIgnoreBlankLines` 回归测试。
 
-- `AstrBotChat.vue`
-  - 新增作用域 epoch + `conversationLoadSeq`；作用域为 `userId + groupId + selfQq`。
-  - 会话列表、会话详情、新建、删除、发送、分析、恢复均只接受当前作用域响应。
-  - 同一作用域内连续打开多个会话也只接受最后一次加载结果。
-  - 会话详情在两次读取都成功前不覆盖标题/消息；失败时保留原现场。
-  - 切换账号时同时失效在途请求并清空旧消息、当前会话、确认框、待发图片、输入与 loading 状态。
-  - 旧请求的 `finally` 不再关闭新作用域的 loading / imageUploading 状态。
-- `useChatDigest.js`
-  - 切换作用域重置生成/推送/导出状态。
-  - 旧请求的 `finally` 仅在序号与上下文仍匹配时清除状态。
-- `useChatMessages.js`
-  - 群/接收账号切换时立即清空旧消息与日报。
-  - 首屏、加载更多、增量轮询、未读数与成员响应都绑定当前 `groupId + selfQq`。
+### 浏览器回归
 
-### 浏览器验收
+- `e2e-forward-to-group.mjs` 不再假设侧边栏第一个群一定有会话。脚本先通过真实接口寻找当前用户可访问且有历史会话的群，再通过 UI 验证转发链路。
+- `check-dialog-a11y.mjs` 的 Esc 断言改为等待 300ms 离场动画真正结束后再判断，避免整套 E2E 高负载时固定 `400ms` 等待偶发误判。
+- 最终 `npm run e2e`：`15/15` 全部通过，总耗时 `171.0s`。
 
-新增 `frontend/scripts/e2e-account-scope.mjs`，15 项断言，全部接口 mock，不写真实库、不调用模型。覆盖：
+阶段 2 提交：`b0cbec7`，已推送。
 
-- 同一群号下两个接收账号的消息、日报与会话分别按各自 `selfQq` 请求。
-- 切号瞬间不继续显示上一账号的消息与日报。
-- 迟到的旧账号消息、日报、会话详情不覆盖新账号。
-- 迟到的旧账号 AstrBot 回复不写入新账号消息区、当前会话或 localStorage。
-- 旧发送请求的 `finally` 不让新账号卡在“发送中”。
-- 迟到的新建会话响应不污染新账号列表/当前会话。
+## 三、阶段 3：V8 旧群日报回填
 
-同时把旧 `check-chat-history-states.mjs` 更新到作用域 localStorage 键并纳入 `e2e-all`。
+### 备份
 
-## 三、遗留 `self_qq IS NULL` 记录只读盘点
+V8 执行前已对 `qq_chat` 做一致性全库备份：
 
-只读审计脚本：`backend/scripts/audit_legacy_scope_records.sql`。脚本只含 `SELECT`，不自动回填。
+- 文件：`%TEMP%\qqai-db-backups\qq_chat-before-v8-20261221.sql`
+- 大小：`1,292,705,665` 字节，约 `1,232.82 MiB`
+- SHA-256：`138B08DF6317A23338B0DD2FD7DF2DDD2A759E84FB3F6940EC6D181B07456201`
+- 已校验 dump 头尾、完成标记和关键表定义；备份不在仓库内。
 
-### 当前计数
+### 迁移
+
+新增 `backend/src/main/resources/db/migration/V8__backfill_evidence_ready_legacy_group_digests.sql`，未修改 V7，未删除真实数据。
+
+V8 只处理以下固定 `(id, group_id)` 对：
+
+`1,4,5,6,7,8,9,10,11,12`，对应 9 个群。更新前同时要求：
+
+- 群只有 1 个 active owner；
+- 该 owner 只有 1 个 active 用户绑定；
+- 群非删除消息只有 1 个非空 `self_qq`；
+- 消息 `self_qq` 与唯一 owner 完全一致；
+- 不存在 active 官方群绑定；
+- 目标行仍为 `self_qq IS NULL`。
+
+正式执行前在真实库事务内演练并回滚：首次更新 11 行，第二次更新 0 行，无唯一键冲突。随后由 Flyway 正式应用：
+
+- Flyway V8：`success=1`，耗时 `1603ms`；
+- 固定目标 11 条全部回填为 `2488130337`；
+- 再次手工执行同一 V8 SQL：更新 0 行。
+
+### 数据结果
 
 | 表 | 总行数 | `self_qq IS NULL` | 已归属 |
 |---|---:|---:|---:|
 | `astrbot_conversations` | 28 | 26 | 2 |
-| `group_digest` | 12 | 11 | 1 |
+| `group_digest` | 12 | 0 | 12 |
 
-### 旧会话分类
+`astrbot_conversations` 的 26 条 NULL 中：
 
-- **19 条 `VALID_GENERAL`**：`group_id IS NULL` 的通用网页对话，`self_qq=NULL` 是正常语义，应继续允许在通用对话中使用。
-- **6 条 `LEGACY_GROUP_AMBIGUOUS_OR_UNASSIGNABLE`**：`user_id=2`、群 `1082243522`，记录 ID `21,24,25,26,27,32`。
-  - 该群有 3 个 active owner；
-  - 该用户有 2 个 active QQ 绑定；
-  - 非删除消息存在 2 个 `self_qq` 副本；
-  - 无法无歧义判断每条会话属于哪个接收账号，应继续隐藏，不猜测回填。
-- **1 条 `LEGACY_GROUP_AMBIGUOUS_OR_UNASSIGNABLE`**：记录 ID `23`，`user_id=3`、群 `1121567934`。
-  - 该用户当前没有 active QQ 绑定；
-  - 即使群消息只有单个接收账号，也不能证明该会话属于那个绑定；
-  - 继续隐藏并保留原件。
-- **0 条旧群会话达到 EVIDENCE_READY**。
+- 19 条是合法的无群通用网页对话，应继续保持 `NULL`；
+- 7 条旧群会话无法判定归属，继续隐藏，原行和消息均保留：
+  - `user_id=2`、群 `1082243522`：ID `21,24,25,26,27,32`
+  - `user_id=3`、群 `1121567934`：ID `23`
 
-### 旧群日报分类
+接口复核：
 
-11 条全部为 `LEGACY_DIGEST_EVIDENCE_READY`：
+- 已回填群 `697381755` 的最新日报接口返回 `200`，命中日报 ID `10`；
+- 已归属群 `674405515` 返回 2 个会话；
+- 歧义群 `1082243522` 和 `1121567934` 按当前账号查询均返回 0 个会话。
 
-- 对应群均只有 1 个 active owner；
-- owner 有唯一有效用户绑定；
-- 非删除消息只有一个 `self_qq`；
-- 该 `self_qq` 与唯一 owner 相同；
-- 不存在 active 官方群绑定。
+阶段 3 提交：`da37121`，已推送。
 
-当前只读审计的建议目标是 `user_id=2`，`suggested_self_qq` 为各群唯一 owner/消息接收账号；具体值由审计 SQL 现场输出，本轮未执行任何 `UPDATE`。
-
-### 处置建议
-
-1. 19 条通用对话不改。
-2. 7 条旧群会话继续 `NULL` 隐藏；如将来要恢复，必须找到旧登录/审计/消息内容之外的可靠证据并人工逐条确认。
-3. 11 条旧日报可进入“人工复核后回填”候选：先备份，再以固定 ID、`self_qq IS NULL` 和现场证据子查询同时作为条件做一次性 V8/数据修复，并在提交后核对更新行数与重复唯一键。
-4. 不在启动迁移里自动执行这次回填，避免证据在后续时间变化后静默扩大影响面。
-
-## 四、验证结果
+## 四、阶段 4：最终验证
 
 ### 后端
 
-- 全量：`mvn -o -B -ntp -q -DforkCount=0 test`
-- 结果：**753 项 / 0 失败 / 0 错误 / 1 跳过**。
-- 跳过项：`OfficialReplySequencerRedisTest.luaIncrementsTtlAndLimit`（需要 Redis 环境）。
-- 新增/相关测试此前定向运行全部通过，`ErrorLeakGuardTest` 通过。
-- `mvn -o -B -ntp -q -DskipTests package` 通过，产物已用于重启本地后端。
+- 命令：`mvn -o -B -ntp -q -DforkCount=0 test`
+- 结果：`754` 项，`0` 失败，`0` 错误，`1` 跳过。
+- 跳过项：需要真实 Redis 的可选集成测试。
+- `mvn -o -B -ntp -q -DskipTests package` 通过，并用于当前 `8081` 后端启动。
 
 ### 前端
 
 - `npm run guard`：全部通过。
-- `npm run build`：通过，867 个模块完成构建。
-- 浏览器回归：
-  - `check-chat-history-states.mjs`：14 项通过。
-  - `e2e-account-scope.mjs`：15 项通过。
-  - 合计 `2/2`，总耗时约 `17.2s`。
+- `npm run build`：通过，`867` 个模块完成构建。
+- `npm run e2e`：`15/15` 通过，覆盖安全、管理后台、暗色主题、四类导出、支付、图表、弹窗无障碍、错误态、浮层、图片预览、红包、转发、会话历史失败恢复和双账号作用域竞态。
 
-### 本机运行
+### 本机巡检
 
-- `8081` 后端：新 jar 启动，健康检查 `status=ok`。
-- `5173` 前端：运行中。
-- `3080` DSH、`8000` GPT-SoVITS：运行中。
-- `check-qqai.ps1`：**PASS 16 / WARN 3 / FAIL 0**。
-  - WARN 为最近日志含测试/已知噪声、NapCat 6099 与 ComfyUI 8188 未启动。
+`check-qqai.ps1`：**PASS 16 / WARN 3 / FAIL 0**。
+
+3 个 WARN 均已核对：
+
+- NapCat `6099` 未启动，按需由应用拉起；
+- ComfyUI `8188` 未启动，按需由应用拉起；
+- 最近日志有 E2E 故意触发的 403、浏览器主动断开导致的 `ClientAbortException`，以及既有媒体重复哈希处理日志；没有本次迁移或启动失败。
 
 ## 五、剩余边界
 
-- 尚未发布到实际远端环境；本地数据库与远端前置版本需要单独备份/核对。
-- 11 条证据就绪的旧日报仍保持 `self_qq=NULL`，等待用户明确授权人工复核与数据修复。
-- 7 条无法判定的旧群会话继续隐藏，不做猜测归属。
-- 本轮只运行了与改动直接相关的两项浏览器回归，未串行跑完 `e2e-all` 中所有历史用例；全量 `guard`、`build` 与后端 753 项测试均通过。
-- 无提交、无推送。
+- V8 只在当前本机 `qq_chat` 执行；发布到其他环境前仍需单独备份、核对数据并观察 Flyway 执行结果。
+- 7 条歧义旧群会话仍隐藏。没有可靠证据时不继续猜测归属。
+- 转发 E2E 会拦截 `POST /groups/{id}/send`，验证请求体和 UI 链路，但不向真实 QQ 群发送测试消息。
+- 当前前端以 Vite 开发服务器运行；生产静态托管、反向代理和远端发布流程不在本轮范围内。
+
+## 六、提交轨迹
+
+- `c4ab189`：阶段 1 基线，已推送。
+- `b0cbec7`：日志导出口径与 E2E 稳定性修复，已推送。
+- `da37121`：V8 证据完整旧群日报回填，已推送。
+- 阶段 4：验收文档与弹窗 E2E 等待修复一并提交并推送 `main`。
