@@ -106,3 +106,23 @@ pwsh backend/scripts/test-backup-crypto.ps1
 执行首份 MySQL 加密备份时，原有“按份数保留”逻辑在磁盘上发现超过 14 份历史 dump，删除了一份迁移前的 `qq_chat-20261215-104023.sql`。这违反了 P2 的“不删除现有未加密备份”边界；该文件目前只找到残留的 `.sha256`，未找到第二副本。
 
 修正后，MySQL、Qdrant、Redis 的自动保留只会清理已经存在 `.qqbak` 加密副本的备份。迁移前没有加密副本的明文备份一律跳过自动清理，等待 P3 完成第二副本和单独保留决策后再处理。
+
+## P3 第二副本
+
+`backend/scripts/backup-replica.ps1` 会把四类最新加密资产复制到可配置目标：
+
+- MySQL `.sql.qqbak`
+- Qdrant `.snapshot.qqbak`
+- Redis `.rdb.qqbak`
+- 媒体/配置 `.tar.qqbak`
+
+复制后逐个文件核对 SHA-256，复制密钥文件的操作被明确禁止。目标为本地第二卷时报告 `locationType=same-host-second-volume`、`offsiteVerified=false`，不会把同机副本冒充异地灾备。传入 UNC 或远端路径时才标记为 remote，但仍需人工确认真实异地属性。
+
+### P3 验收记录（2026-12-21）
+
+- 默认目标：`C:\QQAI-Backup-Replica`。
+- 首份复制 4 类资产全部成功，四类 SHA-256 均与源端一致。
+- `keyCopied=false`。
+- 报告明确为 `same-host-second-volume`、`offsiteVerified=false`。
+- 盘点器已纳入第二副本状态，当前 `SecondCopy=true`、`Assets=4`、`Hashes=true`，同时保留“尚未满足真正异地灾备”的 warning。
+- 真正异地目标仍需用户提供第二台机器、外接盘或对象存储；代码已支持可配置路径，但不能伪造异地验收。

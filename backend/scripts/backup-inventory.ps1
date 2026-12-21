@@ -10,6 +10,7 @@ param(
     [double]$MaxSnapshotAgeHours = 36,
     [double]$MaxRestoreDrillAgeDays = 8,
     [string]$BackupKeyFile = 'D:\ai\Documents\qq-web\backup-secrets\qqai-backup.key',
+    [string]$ReplicaRoot = 'C:\QQAI-Backup-Replica',
     [switch]$DeepEncryptedHash
 )
 
@@ -267,6 +268,31 @@ foreach ($name in 'qqai-db-backup', 'qqai-media-backup', 'qqai-restore-drill', '
     }
 }
 
+$replicaManifestPath = Join-Path $ReplicaRoot 'replica-manifest-latest.json'
+$replica = $null
+if (-not (Test-Path -LiteralPath $replicaManifestPath)) {
+    $warnings.Add('未配置第二副本 manifest')
+} else {
+    $replicaManifest = Get-Content -LiteralPath $replicaManifestPath -Raw | ConvertFrom-Json
+    $replica = [ordered]@{
+        configured = $true
+        manifest = $replicaManifestPath
+        createdAt = $replicaManifest.createdAt
+        locationType = $replicaManifest.locationType
+        offsiteVerified = [bool]$replicaManifest.offsiteVerified
+        keyCopied = [bool]$replicaManifest.keyCopied
+        assetCount = @($replicaManifest.assets).Count
+        allHashesMatch = (@($replicaManifest.assets | Where-Object { -not $_.hashMatches }).Count -eq 0)
+        success = [bool]$replicaManifest.success
+    }
+    if (-not $replica.success -or -not $replica.allHashesMatch) {
+        $issues.Add('第二副本 manifest 显示复制失败或哈希不一致')
+    }
+    if (-not $replica.offsiteVerified) {
+        $warnings.Add('当前第二副本仍是同机副本，尚未满足真正异地灾备')
+    }
+}
+
 $report = [ordered]@{
     checkedAt = $now.ToString('o')
     repoRoot = $RepoRoot
@@ -288,7 +314,7 @@ $report = [ordered]@{
         redisEncrypted = ($redis -and $redis.encrypted)
         mediaArchiveEncrypted = ($mediaArchive -and $mediaArchive.encrypted)
     }
-    secondCopy = [ordered]@{ configured = $false; path = $null }
+    secondCopy = if ($replica) { $replica } else { [ordered]@{ configured = $false; path = $ReplicaRoot } }
     issues = @($issues)
     warnings = @($warnings)
     healthy = ($issues.Count -eq 0)
