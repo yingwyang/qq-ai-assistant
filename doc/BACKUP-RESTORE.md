@@ -137,3 +137,11 @@ mysql -h 127.0.0.1 -u root -D qq_chat -e "SELECT COUNT(*) FROM messages; SELECT 
 - 异地副本（复制到另一块盘/对象存储/另一台机器）
 - 备份加密（库内含用户 QQ、聊天内容）
 - 恢复演练失败时主动告警（目前只能看任务结果或 `backups/logs/`）
+
+备份安全与灾备升级的分阶段计划见 [BACKUP-SECURITY-PLAN.md](BACKUP-SECURITY-PLAN.md)。P0 只读盘点命令：
+
+```powershell
+pwsh backend/scripts/backup-inventory.ps1
+```
+
+报告写入 `backups/logs/backup-inventory-latest.json`，包含 MySQL/Qdrant/Redis 完整性、媒体与配置镜像、计划任务状态，并明确标注当前尚未加密、尚无第二副本。
