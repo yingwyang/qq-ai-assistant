@@ -115,6 +115,17 @@ class AppLogFilterTest {
     }
 
     @Test
+    @DisplayName("空白行不应计为 UNKNOWN 日志条目")
+    void shouldIgnoreBlankLines() {
+        List<String> lines = List.of("", "   ", "\t", INFO_LINE);
+        List<Map<String, Object>> result =
+                AppLogFilter.filter(lines, "ALL", null, null, null);
+
+        assertEquals(1, result.size());
+        assertEquals(INFO_LINE, result.get(0).get("message"));
+    }
+
+    @Test
     @DisplayName("起始/结束边界：结束日期覆盖当天 23:59:59")
     void shouldCoverWholeEndDay() {
         LocalDateTime end = AppLogFilter.parseEnd("2026-09-19");

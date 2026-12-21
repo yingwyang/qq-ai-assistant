@@ -49,6 +49,7 @@ public final class AppLogFilter {
         if (lines == null) return filtered;
 
         for (String line : lines) {
+            if (line == null || line.isBlank()) continue;
             String parsedLevel = extractLevel(line);
             boolean levelOk = "ALL".equals(upperLevel)
                     || upperLevel.equals(parsedLevel)

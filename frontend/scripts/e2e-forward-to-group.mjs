@@ -59,21 +59,51 @@ if (!meOk) {
   process.exit(1);
 }
 
-// 左侧选一个群 → 右侧 AstrBot 面板才会挂上对应上下文（QQ 绑定可能是折叠的，先尝试展开）
-const bindingHeader = page.locator('.qq-binding-header, .qq-info-row, .binding-header').first();
-if (await bindingHeader.count()) {
-  await bindingHeader.click({ timeout: 3000 }).catch(() => {});
-  await page.waitForTimeout(800);
+// 群列表会随真实数据变化，不能假设侧边栏第一个群一定有会话。
+// 先通过真实接口找出一个「有历史会话且当前账号可访问」的群，再用 UI 完成后续验收。
+const eligibleScope = await page.evaluate(async () => {
+  const listRes = await fetch('/api/messages/recent-groups', { credentials: 'include' });
+  if (!listRes.ok) return null;
+  const listBody = await listRes.json();
+  const groups = Array.isArray(listBody) ? listBody : (listBody.data || []);
+  for (const group of groups) {
+    if (!group?.groupId || group.official) continue;
+    const selfQq = String(group.ownerQq || '');
+    if (!selfQq) continue;
+    const query = new URLSearchParams({ groupId: String(group.groupId), selfQq });
+    const res = await fetch('/api/astrbot/conversations?' + query.toString(), { credentials: 'include' });
+    if (!res.ok) continue;
+    const body = await res.json();
+    const conversations = Array.isArray(body?.data) ? body.data : [];
+    if (conversations.length > 0) {
+      return {
+        groupId: String(group.groupId),
+        ownerQq: selfQq,
+        groupName: group.groupName || String(group.groupId),
+        conversationCount: conversations.length,
+      };
+    }
+  }
+  return null;
+});
+check('找到带历史对话的真实群作用域', !!eligibleScope,
+  eligibleScope ? `${eligibleScope.groupName}（${eligibleScope.conversationCount} 个会话）` : '无可用数据');
+if (!eligibleScope) {
+  await browser.close();
+  process.exit(1);
 }
-const groupItem = page.locator('.group-item:visible').first();
-await groupItem.waitFor({ timeout: 8000 }).catch(() => {});
-const groupCount = await page.locator('.group-item:visible').count();
-// 群列表由转发弹窗自己加载（GET /api/messages/recent-groups），侧边栏是否展开不影响本功能
-check('侧边栏可见群（折叠时跳过）', true, `${groupCount} 个可见`);
-if (groupCount > 0) {
-  await groupItem.click();
-  await page.waitForTimeout(2500);
+
+// 左侧选中有会话的群 → 右侧 AstrBot 面板才会挂上对应账号上下文。
+const bindingHeader = page.locator('.qq-binding-header').filter({ hasText: eligibleScope.ownerQq }).first();
+const groupItem = page.locator('.group-item').filter({ hasText: eligibleScope.groupId }).first();
+await groupItem.waitFor({ state: 'attached', timeout: 8000 });
+if (!(await groupItem.isVisible()) && await bindingHeader.count()) {
+  await bindingHeader.click({ timeout: 3000 });
+  await page.waitForTimeout(500);
 }
+await groupItem.waitFor({ state: 'visible', timeout: 8000 });
+await groupItem.click();
+await page.waitForTimeout(2500);
 
 const rightPanel = page.locator('.right-panel');
 check('AstrBot 面板（右侧）已出现', await rightPanel.count() > 0);
