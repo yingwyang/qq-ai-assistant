@@ -59,11 +59,13 @@ public class GptSovitsService {
     static final class TtsEndpoint {
         final String baseUrl;
         final java.util.concurrent.locks.ReentrantLock lock = new java.util.concurrent.locks.ReentrantLock();
+        final GsvCrossProcessCoordinator coordinator;
         volatile String loadedCharacter;
         final java.util.concurrent.atomic.AtomicLong switches = new java.util.concurrent.atomic.AtomicLong();
 
-        TtsEndpoint(String baseUrl) {
+        TtsEndpoint(String baseUrl, GsvCrossProcessCoordinator coordinator) {
             this.baseUrl = baseUrl;
+            this.coordinator = coordinator;
         }
     }
 
@@ -134,6 +136,25 @@ public class GptSovitsService {
      */
     @Value("${gpt-sovits.force-weight-reload:true}")
     private boolean forceWeightReload = true;
+
+    /**
+     * 跨进程协调：qq 后端与 DSH 朗读插件共用同一 GSV 实例时，把“切权重 → 合成”
+     * 作为整体串行，并通过共享状态文件避免同一角色重复加载。默认开启；独占部署可关。
+     */
+    @Value("${gpt-sovits.cross-client-lock-enabled:true}")
+    private boolean crossClientLockEnabled = true;
+
+    @Value("${gpt-sovits.cross-client-lock-dir:}")
+    private String crossClientLockDir = "";
+
+    @Value("${gpt-sovits.cross-client-lock-timeout-ms:60000}")
+    private long crossClientLockTimeoutMs = 60000L;
+
+    @Value("${gpt-sovits.cross-client-lock-stale-ms:60000}")
+    private long crossClientLockStaleMs = 60000L;
+
+    @Value("${gpt-sovits.cross-client-lock-heartbeat-ms:5000}")
+    private long crossClientLockHeartbeatMs = 5000L;
 
     /** 分片之间的静音间隔（毫秒），0 表示不留间隔 */
     @Value("${gpt-sovits.fragment-interval-ms:120}")
@@ -209,8 +230,21 @@ public class GptSovitsService {
             throw new IllegalStateException("gpt-sovits.api-url / api-urls 均未配置，无法初始化 TTS 端点池");
         }
         endpoints.clear();
+        Path coordinationDir = null;
+        if (crossClientLockEnabled) {
+            coordinationDir = resolveCoordinationDir();
+            try {
+                Files.createDirectories(coordinationDir);
+            } catch (IOException e) {
+                throw new IllegalStateException("无法创建 GSV 跨客户端协调目录: " + coordinationDir, e);
+            }
+        }
         for (String u : urls) {
-            endpoints.add(new TtsEndpoint(u));
+            GsvCrossProcessCoordinator coordinator = coordinationDir == null ? null
+                    : new GsvCrossProcessCoordinator(
+                            coordinationDir, u, "qq-ai-assistant",
+                            crossClientLockStaleMs, crossClientLockHeartbeatMs);
+            endpoints.add(new TtsEndpoint(u, coordinator));
         }
         characterEndpointIndex.clear();
         List<CharacterConfig> chars = gptSovitsConfig.getCharacters();
@@ -219,6 +253,21 @@ public class GptSovitsService {
         }
         log.info("TTS 端点池: {}（角色按顺序轮转分配：{}）", urls,
                 endpoints.size() == 1 ? "单端点=全局串行" : characterEndpointIndex);
+        if (coordinationDir != null) {
+            log.info("TTS 跨客户端协调目录: {}", coordinationDir);
+        }
+    }
+
+    private Path resolveCoordinationDir() {
+        String configured = crossClientLockDir == null ? "" : crossClientLockDir.trim();
+        if (!configured.isEmpty()) {
+            return Path.of(configured).toAbsolutePath().normalize();
+        }
+        String modelRoot = gptSovitsConfig == null ? null : gptSovitsConfig.getModelRoot();
+        if (modelRoot == null || modelRoot.isBlank()) {
+            throw new IllegalStateException("启用 GSV 跨客户端锁时必须配置 model-root 或 cross-client-lock-dir");
+        }
+        return Path.of(modelRoot).resolve(".gsv-coordination").toAbsolutePath().normalize();
     }
 
     /** 角色 → 端点：已配置角色用 init 时的固定分配，未知角色按哈希兜底 */
@@ -241,6 +290,12 @@ public class GptSovitsService {
             item.put("baseUrl", ep.baseUrl);
             item.put("loadedCharacter", ep.loadedCharacter);
             item.put("switches", ep.switches.get());
+            if (ep.coordinator != null) {
+                item.put("coordinationLock", ep.coordinator.lockDir().toString());
+                item.put("sharedLoadedCharacter", ep.coordinator.readState()
+                        .map(GsvCrossProcessCoordinator.SharedState::character)
+                        .orElse(null));
+            }
             out.add(item);
         }
         return out;
@@ -286,8 +341,9 @@ public class GptSovitsService {
     public String switchCharacter(String characterName) throws Exception {
         TtsEndpoint ep = endpointFor(characterName);
         ep.lock.lock();
-        try {
-            return switchWeightsOn(ep, characterName);
+        try (GsvCrossProcessCoordinator.Lease ignored = acquireCrossClientLease(ep, characterName)) {
+            ensureWeightsOn(ep, characterName, false);
+            return characterName;
         } finally {
             ep.lock.unlock();
         }
@@ -296,31 +352,92 @@ public class GptSovitsService {
     /**
      * 把某个端点的权重切到指定角色；**调用方必须持有该端点的锁**。
      */
-    private String switchWeightsOn(TtsEndpoint ep, String characterName) throws Exception {
+    private boolean ensureWeightsOn(TtsEndpoint ep, String characterName, boolean forceReload) throws Exception {
+        if (characterName == null || characterName.isBlank()) {
+            return false;
+        }
         CharacterConfig cc = gptSovitsConfig.findCharacter(characterName);
         if (cc == null) {
             throw new IllegalArgumentException("未知角色: " + characterName);
         }
 
-        // 该端点已加载相同角色则跳过（判断粒度从「全局」变成「端点」）
-        if (!forceWeightReload && characterName.equals(ep.loadedCharacter)) {
-            log.debug("端点 {} 已是角色 {}，跳过切换", ep.baseUrl, characterName);
-            return characterName;
+        String gptFullPath = modelPath(cc.getGptPath());
+        String sovitsFullPath = modelPath(cc.getSovitsPath());
+        boolean alreadyLoaded;
+        if (forceWeightReload || forceReload) {
+            alreadyLoaded = false;
+        } else if (ep.coordinator != null) {
+            // 协调开启时以共享状态为准：另一客户端可能已经切走，不能只看本进程记忆。
+            alreadyLoaded = ep.coordinator.readState()
+                    .map(state -> characterName.equals(state.character())
+                            && gptFullPath.equals(state.gptPath())
+                            && sovitsFullPath.equals(state.sovitsPath()))
+                    .orElse(false);
+        } else {
+            alreadyLoaded = characterName.equals(ep.loadedCharacter);
         }
 
-        String modelRoot = gptSovitsConfig.getModelRoot();
-        String gptFullPath = modelRoot + "/" + cc.getGptPath();
-        String sovitsFullPath = modelRoot + "/" + cc.getSovitsPath();
+        if (alreadyLoaded) {
+            ep.loadedCharacter = characterName;
+            log.debug("端点 {} 已是角色 {}，跳过切换", ep.baseUrl, characterName);
+            return true;
+        }
 
+        ep.loadedCharacter = null;
         callSetWeights(ep.baseUrl + "/set_gpt_weights", gptFullPath);
         callSetWeights(ep.baseUrl + "/set_sovits_weights", sovitsFullPath);
 
+        if (ep.coordinator != null) {
+            try {
+                ep.coordinator.writeState(characterName, gptFullPath, sovitsFullPath);
+            } catch (IOException e) {
+                ep.loadedCharacter = null;
+                try {
+                    ep.coordinator.clearState();
+                } catch (IOException clearError) {
+                    e.addSuppressed(clearError);
+                }
+                throw new IOException("写入 GSV 共享权重状态失败，已中止本轮请求: " + e.getMessage(), e);
+            }
+        }
         ep.loadedCharacter = characterName;
         ep.switches.incrementAndGet();
         currentCharacter = characterName;
         log.info("GPT-SoVITS 角色已切换: {} @ {} (GPT={}, SoVITS={})",
                 characterName, ep.baseUrl, cc.getGptPath(), cc.getSovitsPath());
-        return characterName;
+        return false;
+    }
+
+    private String modelPath(String relative) {
+        if (relative == null) return "";
+        String normalized = relative.replace('\\', '/');
+        if (normalized.matches("^(?:[A-Za-z]:/|/).*")) {
+            return normalized;
+        }
+        String root = gptSovitsConfig.getModelRoot().replace('\\', '/');
+        while (root.endsWith("/")) {
+            root = root.substring(0, root.length() - 1);
+        }
+        while (normalized.startsWith("/")) {
+            normalized = normalized.substring(1);
+        }
+        return root + "/" + normalized;
+    }
+
+    private GsvCrossProcessCoordinator.Lease acquireCrossClientLease(
+            TtsEndpoint ep, String characterName) throws IOException {
+        if (ep.coordinator == null) {
+            return null;
+        }
+        try {
+            return ep.coordinator.acquire(crossClientLockTimeoutMs);
+        } catch (IllegalStateException e) {
+            throw new IllegalStateException("共享 GSV 端点繁忙（角色 " + characterName + " @ " + ep.baseUrl
+                    + "，" + e.getMessage() + "）", e);
+        } catch (IOException e) {
+            throw new IOException("获取共享 GSV 锁失败（角色 " + characterName + " @ "
+                    + ep.baseUrl + "）: " + e.getMessage(), e);
+        }
     }
 
     /**
@@ -368,34 +485,38 @@ public class GptSovitsService {
         io.micrometer.core.instrument.Timer.Sample synthSample = m == null ? null : m.start();
         String synthResult = "error";
         try {
-            // 「跳过切换」是建立在本端点已加载该角色的内存记忆上的。记忆可能陈旧：
-            // 实例在背后重启过（进程被 manual kill / 崩溃重启）就什么都没加载，而这里以为已加载。
-            boolean skippedSwitch = !forceWeightReload && targetChar != null && !targetChar.isBlank()
-                    && targetChar.equals(ep.loadedCharacter);
-            try {
-                if (targetChar != null && !targetChar.isBlank()
-                        && (forceWeightReload || !targetChar.equals(ep.loadedCharacter))) {
-                    switchWeightsOn(ep, targetChar);
-                }
-                String voice = generateVoiceLocked(text, userId, targetChar, ep);
-                synthResult = "ok";
-                return voice;
-            } catch (Exception first) {
-                if (!skippedSwitch) {
-                    throw first;
-                }
-                // 只在「因记忆而跳过切换」时才重试：清空记忆、强制重切一次权重，让实例真正加载后再来一遍。
-                log.warn("TTS 合成在疑似陈旧的端点记忆上失败（角色={} @ {}），清空记忆并强制切换后重试一次: {}",
-                        targetChar, ep.baseUrl, first.toString());
-                ep.loadedCharacter = null;
+            try (GsvCrossProcessCoordinator.Lease ignored = acquireCrossClientLease(ep, targetChar)) {
+                // 「跳过切换」建立在本端点或共享状态文件的记忆上。GSV 可能在背后重启：
+                // 先失败再清空记忆、强制重切一次权重，避免继续用陈旧判断。
+                boolean skippedSwitch = false;
                 try {
-                    switchWeightsOn(ep, targetChar);
+                    skippedSwitch = ensureWeightsOn(ep, targetChar, false);
                     String voice = generateVoiceLocked(text, userId, targetChar, ep);
-                synthResult = "ok";
-                return voice;
-                } catch (Exception second) {
-                    second.addSuppressed(first);
-                    throw second;
+                    synthResult = "ok";
+                    return voice;
+                } catch (Exception first) {
+                    if (!skippedSwitch) {
+                        throw first;
+                    }
+                    log.warn("TTS 合成在疑似陈旧的权重记忆上失败（角色={} @ {}），清空记忆并强制切换后重试一次: {}",
+                            targetChar, ep.baseUrl, first.toString());
+                    ep.loadedCharacter = null;
+                    if (ep.coordinator != null) {
+                        try {
+                            ep.coordinator.clearState();
+                        } catch (IOException e) {
+                            log.debug("清理陈旧 GSV 共享状态失败: {}", e.getMessage());
+                        }
+                    }
+                    try {
+                        ensureWeightsOn(ep, targetChar, true);
+                        String voice = generateVoiceLocked(text, userId, targetChar, ep);
+                        synthResult = "ok";
+                        return voice;
+                    } catch (Exception second) {
+                        second.addSuppressed(first);
+                        throw second;
+                    }
                 }
             }
         } finally {
@@ -416,11 +537,18 @@ public class GptSovitsService {
         int cleared = 0;
         for (TtsEndpoint ep : endpoints) {
             ep.lock.lock();
-            try {
-                if (ep.loadedCharacter != null) {
+            try (GsvCrossProcessCoordinator.Lease ignored = acquireCrossClientLease(ep, "(reset)")) {
+                boolean hadMemory = ep.loadedCharacter != null
+                        || (ep.coordinator != null && ep.coordinator.hasState());
+                if (ep.coordinator != null) {
+                    ep.coordinator.clearState();
+                }
+                if (hadMemory) {
                     ep.loadedCharacter = null;
                     cleared++;
                 }
+            } catch (IOException e) {
+                throw new IllegalStateException("清空 GSV 端点记忆失败: " + e.getMessage(), e);
             } finally {
                 ep.lock.unlock();
             }
@@ -475,8 +603,7 @@ public class GptSovitsService {
         // 用全局 text-lang（默认 zh）会把日文当中文处理，音频明显变短、发音错乱。
         String useTextLang = textLang;
         if (cc != null) {
-            String modelRoot = gptSovitsConfig.getModelRoot();
-            useRefAudio = modelRoot + "/" + cc.getRefAudio();
+            useRefAudio = modelPath(cc.getRefAudio());
             usePromptText = cc.getPromptText() != null ? cc.getPromptText() : "";
             usePromptLang = cc.getPromptLang() != null ? cc.getPromptLang() : promptLang;
             if (cc.getTextLang() != null && !cc.getTextLang().isBlank()) {

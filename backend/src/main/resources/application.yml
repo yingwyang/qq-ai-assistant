@@ -177,6 +177,14 @@ gpt-sovits:
   # 与 DSH 朗读插件等直连客户端共用同一 GSV 实例时，每次合成前重载权重，避免本进程缓存陈旧导致串音色。
   # 本后端独占 GSV 时可设为 false，恢复同角色连续请求不重复 set_gpt_weights/set_sovits_weights 的优化。
   force-weight-reload: ${GPT_SOVITS_FORCE_WEIGHT_RELOAD:true}
+  # 跨客户端协调：端点级目录锁覆盖「切权重 → 全部分片合成」，共享状态文件保存当前权重。
+  # 默认目录是 ${model-root}/.gsv-coordination；DSH 插件使用同一协议与目录。
+  # 锁等待超时直接失败（不会带错权重硬合成）；陈旧锁靠心跳超时自动接管。
+  cross-client-lock-enabled: ${GPT_SOVITS_CROSS_CLIENT_LOCK_ENABLED:true}
+  cross-client-lock-dir: ${GPT_SOVITS_CROSS_CLIENT_LOCK_DIR:}
+  cross-client-lock-timeout-ms: ${GPT_SOVITS_CROSS_CLIENT_LOCK_TIMEOUT_MS:60000}
+  cross-client-lock-stale-ms: ${GPT_SOVITS_CROSS_CLIENT_LOCK_STALE_MS:60000}
+  cross-client-lock-heartbeat-ms: ${GPT_SOVITS_CROSS_CLIENT_LOCK_HEARTBEAT_MS:5000}
   # 合成语言按输入文本自动识别（含假名→ja，纯汉字→zh）；角色上的 text-lang 只作兜底
   auto-detect-text-lang: ${GPT_SOVITS_AUTO_DETECT_TEXT_LANG:true}
   # 并行推理：必须开启（实测关闭时合成立刻提前结束）

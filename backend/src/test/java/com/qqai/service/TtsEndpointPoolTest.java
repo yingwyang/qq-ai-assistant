@@ -91,6 +91,7 @@ class TtsEndpointPoolTest {
         ReflectionTestUtils.setField(svc, "cacheEnabled", false);
         // 这些用例验证独占 GSV 时的角色缓存/并行契约；共享实例的安全默认见下方 reload 用例。
         ReflectionTestUtils.setField(svc, "forceWeightReload", false);
+        ReflectionTestUtils.setField(svc, "crossClientLockEnabled", false);
         ReflectionTestUtils.setField(svc, "chunkMaxChars", 400);
         ReflectionTestUtils.setField(svc, "fragmentIntervalMs", 0);
         ReflectionTestUtils.setField(svc, "queueTimeoutMs", 60000L);

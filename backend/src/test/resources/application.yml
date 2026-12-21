@@ -44,6 +44,8 @@ astrbot:
 
 gpt-sovits:
   api-url: http://127.0.0.1:5000
+  model-root: ./target/test-gpt-sovits-model
+  cross-client-lock-dir: ./target/test-gsv-coordination
   token: test-gpt-sovits-token
   ref-audio-path: ./target/test-ref.wav
   prompt-text: test prompt
