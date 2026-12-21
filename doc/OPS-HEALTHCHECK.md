@@ -35,18 +35,20 @@ pwsh backend/scripts/healthcheck.ps1 -RequireSidecar
 | `backend` | `GET /api/system/health` | HTTP 200 | 后端没起来或健康检查失败 |
 | `kb.index.queue` | RabbitMQ 管理接口 `/api/queues/%2F` | ready+unacked ≤ 500 | 索引消费跟不上，队列积压 |
 | `kb.index.dlq` | 同上 | messages = 0 | 有索引任务反复失败进了死信 |
-| `rag.pending` | MySQL 直接查询（与 `/api/kb/status` 同口径） | ≤ 5000 | 历史消息回填没跟上 |
+| `rag.pending` | MySQL 直接查询（与 `KbChunker.clean()` / `/api/kb/status` 同口径） | ≤ 5000 | 历史消息回填没跟上 |
 | `embedding.sidecar` | `GET :8099/health` | `status=ok` | 默认只 WARN（降级关键词）；`-RequireSidecar` 时 FAIL |
 | `redis` | `redis-cli -h 127.0.0.1 -p 6379 ping`（可用 `-RedisHost/-RedisPort/-RedisCli` 覆盖；口令读 `.env` 的 `REDIS_PASSWORD`） | 返回 PONG | 不可达记 WARN（限流/黑名单自动回退内存，不让整体 FAIL） |
 | `disk` | 仓库所在盘剩余空间 | ≥ 5 GB | 磁盘将满，媒体/备份会写失败 |
 
 `redis` 已实测（2026-12-15）：后端在线时，Redis 在线输出 `[OK] redis 127.0.0.1:6379 PONG`（OK=6 WARN=1 FAIL=0，WARN 为 sidecar 未启动），停掉 Redis 后输出 `[WARN] redis 不可达（应用回退内存）`（OK=5 WARN=2 FAIL=0），两次退出码均为 0。
 
-`rag.pending` 的 SQL 与 `MessageRepository.countKbPending` 一致：排除删除/撤回/归档/媒体，且去掉 `[CQ:...]` 后长度 ≥ 2。
+`rag.pending` 的 SQL 与 `MessageRepository.countKbPending` 一致：先去掉 `[CQ:...]`、过期媒体占位符并压缩空白；清理后长度 ≥ 2，且不是纯图片路径、纯 `/uploads/` 路径或纯 HTTP(S) URL。详细盘点与回填流程见 [RAG-BACKLOG-OPERATIONS.md](RAG-BACKLOG-OPERATIONS.md)。
 
 ## 3. 定时执行（已注册）
 
 `backend/scripts/install-scheduled-tasks.ps1` 已注册 `qqai-healthcheck`：每 10 分钟运行 `run-healthcheck.ps1`，把输出追加到 `backups/logs/health-<yyyyMMdd>.log`（保留 14 天），退出码与 `healthcheck.ps1` 一致。
+
+`qqai-rag-backlog-audit` 每周日 07:00 运行只读分布盘点；pending 超过 5000 时退出码 2，并在配置 `OPS_ALERT_WEBHOOK` 时发送告警。
 
 ```powershell
 # 重建/更新全部计划任务（幂等）
@@ -94,6 +96,7 @@ pwsh backend/scripts/healthcheck.ps1 -WebhookUrl 'https://open.feishu.cn/open-ap
 - 服务全停：`backend` FAIL、`embedding.sidecar` WARN，退出码 1。
 - 服务全起：6 项全 OK，退出码 0。
 - `-MaxKbPending 10`（实际 pending 327）：`rag.pending` FAIL，退出码 1。
+- 2026-12-22 RAG 积压清零后复验：backend、queue、DLQ、pending、sidecar、Redis、disk **7 项全 OK**，`rag.pending=0`，退出码 0。
 
 ## 7. 待补
 

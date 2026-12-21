@@ -108,7 +108,14 @@ if ($mysql -and $cfg['DB_PASSWORD']) {
         $dbHost = $matches[1]; $dbPort = $matches[2]; $dbName = $matches[3]
     }
     $dbUser = if ($cfg['DB_USERNAME']) { $cfg['DB_USERNAME'] } else { 'root' }
-    $sql = "SELECT COUNT(*) FROM messages m WHERE m.message_type IN ('TEXT','AT','REPLY','APP') AND m.deleted=0 AND m.recalled=0 AND m.archived=0 AND m.content NOT LIKE '/images/%' AND m.content NOT LIKE '/uploads/%' AND m.content NOT LIKE 'http%' AND CHAR_LENGTH(TRIM(REGEXP_REPLACE(m.content, '\\[CQ:[^]]*\\]', ' '))) >= 2 AND NOT EXISTS (SELECT 1 FROM message_embedding e WHERE e.message_id=m.id)"
+    $cleanedContent = "TRIM(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE("
+    $cleanedContent += "m.content, '\\[CQ:[^]]*\\]', ' '), "
+    $cleanedContent += "'\\[(图片已过期|视频已过期|媒体已过期|语音转码失败)\\]', ' '), '\\s+', ' '))"
+    $sql = "SELECT COUNT(*) FROM messages m WHERE m.message_type IN ('TEXT','AT','REPLY','APP') "
+    $sql += "AND m.deleted=0 AND m.recalled=0 AND m.archived=0 "
+    $sql += "AND CHAR_LENGTH($cleanedContent) >= 2 "
+    $sql += "AND $cleanedContent NOT REGEXP '^(/?images?/\\S+|/uploads/\\S+|https?://\\S+)$' "
+    $sql += "AND NOT EXISTS (SELECT 1 FROM message_embedding e WHERE e.message_id=m.id)"
     $oldPwd = $env:MYSQL_PWD
     $env:MYSQL_PWD = $cfg['DB_PASSWORD']
     try {

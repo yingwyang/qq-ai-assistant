@@ -37,13 +37,15 @@ python bench/rag/make_charts.py                   # 生成 doc/assets/rag/fig5-*
 ## 全库历史消息回填
 
 ```powershell
-# 群列表（每行一个群号），可由 SQL 生成：
-# SELECT m.group_id FROM messages m WHERE ... AND NOT EXISTS (SELECT 1 FROM message_embedding e WHERE e.message_id=m.id) GROUP BY m.group_id;
-python bench/rag/backfill_kb.py --token-file <ADMIN_JWT文件> --groups-file groups.txt --batch 1000
-python bench/rag/backfill_kb.py --token-file <ADMIN_JWT文件> --groups-file groups.txt --dry-run
+# 先生成与 KbChunker 对齐的群列表和只读盘点
+pwsh backend/scripts/rag-pending-inventory.ps1 -GroupsFile bench/rag/runs/pending-groups.txt
+
+$env:QQAI_TOKEN = '<ADMIN_JWT>'
+python bench/rag/backfill_kb.py --groups-file bench/rag/runs/pending-groups.txt --dry-run
+python bench/rag/backfill_kb.py --groups-file bench/rag/runs/pending-groups.txt --batch 500
 ```
 
-脚本按群循环：读取 `/api/kb/status` 的 pending → `POST /api/kb/reindex` 投递一批 → 等 pending 下降并连续 `--stable-seconds` 不再变化后再投下一批，避免同一批未索引消息被重复入队。失败群会单独报告并以非零退出码结束；一批无新增索引时（剩余为清理后不足 2 字/纯 CQ 等被切片器跳过的消息）会打印 notice 并跳过该群。
+脚本按群循环：读取 `/api/kb/status` 的 pending → `POST /api/kb/reindex` 投递一批 → 等 pending 下降并连续 `--stable-seconds` 不再变化后再投下一批。支持环境变量鉴权、HTTP 重试、原子 checkpoint、断点续跑、dry-run、运行报告和 `--no-progress-timeout` residual 判定。完整操作说明见 [RAG-BACKLOG-OPERATIONS.md](../../doc/RAG-BACKLOG-OPERATIONS.md)。
 
 ## 答案质量三组对照
 

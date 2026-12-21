@@ -38,6 +38,9 @@ class KbChunkerTest {
     void pureImagePathYieldsNothing() {
         assertTrue(KbChunker.split("/images/images/1121567934/2026-12-13/abc.jpg").isEmpty());
         assertTrue(KbChunker.split("https://example.com/a.png").isEmpty());
+        assertTrue(KbChunker.split(
+                "[CQ:at,qq=3507832524] [CQ:reply,id=276203189]https://dc.hihivr.top/?filter=vr").isEmpty());
+        assertTrue(KbChunker.split("[CQ:at,qq=1] [图片已过期]").isEmpty());
     }
 
     @Test

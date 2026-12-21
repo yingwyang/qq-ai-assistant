@@ -8,6 +8,7 @@
 #   qqai-media-archive   每周日 04:55 backup-media-archive.ps1 -Keep 2
 #   qqai-backup-ops      每日 05:15   run-backup-ops.ps1（复制 + 浅盘点）
 #   qqai-backup-deep-audit 每周日 06:00 run-backup-ops.ps1 -DeepEncryptedHash
+#   qqai-rag-backlog-audit 每周日 07:00 RAG 积压分布与阈值审计
 #   qqai-disaster-recovery-drill 每月 1 日 08:00 全资产恢复演练
 #   qqai-healthcheck     每 10 分钟   run-healthcheck.ps1（输出写 backups/logs/health-*.log）
 #
@@ -133,6 +134,12 @@ $tasks = @(
         Action = "-NoProfile -ExecutionPolicy Bypass -File `"$scripts\run-backup-ops.ps1`" -DeepEncryptedHash"
         Trigger = (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 06:00)
         Description = '每周深校验媒体归档 HMAC/SHA-256，失败发 webhook'
+    },
+    @{
+        Name = 'qqai-rag-backlog-audit'
+        Action = "-NoProfile -ExecutionPolicy Bypass -File `"$scripts\rag-pending-inventory.ps1`" -FailOnPending"
+        Trigger = (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 07:00)
+        Description = '每周审计 RAG pending 总量、群/账号分布与阈值，超限发 webhook'
     },
     @{
         Name = 'qqai-redis-backup'
