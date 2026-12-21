@@ -20,14 +20,17 @@ public class KbQdrantAdminController {
     private final KbProperties properties;
     private final QdrantKbVectorStore vectorStore;
     private final KbVectorShadowMetrics shadowMetrics;
+    private final KbQdrantOpsService opsService;
 
     public KbQdrantAdminController(SecurityHelper securityHelper, KbProperties properties,
                                    QdrantKbVectorStore vectorStore,
-                                   KbVectorShadowMetrics shadowMetrics) {
+                                   KbVectorShadowMetrics shadowMetrics,
+                                   KbQdrantOpsService opsService) {
         this.securityHelper = securityHelper;
         this.properties = properties;
         this.vectorStore = vectorStore;
         this.shadowMetrics = shadowMetrics;
+        this.opsService = opsService;
     }
 
     @GetMapping("/vector-shadow")
@@ -44,6 +47,16 @@ public class KbQdrantAdminController {
         data.put("collection", q.getCollection());
         data.put("modelVersion", q.getModelVersion());
         data.put("metrics", shadowMetrics.snapshot());
+        data.put("ops", opsService.status());
         return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    @org.springframework.web.bind.annotation.PostMapping("/vector-ops/reconcile")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> reconcile() {
+        if (!securityHelper.isAdmin()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error(403, "仅管理员可执行向量对账"));
+        }
+        return ResponseEntity.ok(ApiResponse.success(opsService.runReconcile()));
     }
 }

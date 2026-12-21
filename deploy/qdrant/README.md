@@ -90,3 +90,9 @@ docker cp qqai-qdrant:/qdrant/snapshots/qqai_messages_v1_512_cosine/. `
 ```
 
 大批量导入后若快照报 WAL 文件缺失，先重启 Qdrant 容器，再创建快照并做恢复演练。
+
+定时备份可调用仓库内脚本；脚本会在 5xx 时重启一次 Qdrant 并重试，导出后校验 SHA-256，并默认保留最近 7 份：
+
+```powershell
+.\deploy\qdrant\backup-snapshot.ps1 -Keep 7
+```

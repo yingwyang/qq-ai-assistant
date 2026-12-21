@@ -24,6 +24,8 @@ public interface MessageEmbeddingRepository extends JpaRepository<MessageEmbeddi
 
     List<MessageEmbedding> findByGroupId(String groupId);
 
+    long countByModelAndDim(String model, int dim);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Transactional
     @Query("DELETE FROM MessageEmbedding e WHERE e.messageId IN :messageIds")

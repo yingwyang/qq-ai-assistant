@@ -344,6 +344,8 @@ kb:
     api-key: ${KB_QDRANT_API_KEY:}
     model-version: ${KB_QDRANT_MODEL_VERSION:BAAI/bge-small-zh-v1.5@354763b9b1357bc9}
     timeout-ms: ${KB_QDRANT_TIMEOUT_MS:1500}
+    reconcile-interval-ms: ${KB_QDRANT_RECONCILE_INTERVAL_MS:300000}
+    drift-warn-threshold: ${KB_QDRANT_DRIFT_WARN_THRESHOLD:200}
     mode: ${KB_QDRANT_MODE:mysql}
   retrieval:
     final-k: ${KB_FINAL_K:5}

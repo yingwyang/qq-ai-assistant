@@ -105,6 +105,15 @@ public class QdrantKbVectorStore implements KbVectorStore {
                 && q.getCollection() != null && !q.getCollection().isBlank();
     }
 
+    public long pointCount() {
+        if (!available()) return -1;
+        JsonNode response = restClient.get()
+                .uri("/collections/{collection}", properties.getQdrant().getCollection())
+                .retrieve()
+                .body(JsonNode.class);
+        return response == null ? -1 : response.path("result").path("points_count").asLong(-1);
+    }
+
     @Override
     public List<KbVectorHit> search(String groupId, String selfQq, float[] queryVector,
                                     int limit, double minScore) {

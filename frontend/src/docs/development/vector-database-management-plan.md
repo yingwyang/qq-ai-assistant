@@ -89,6 +89,16 @@ Qdrant Collection 使用版本化名称，例如 `qqai_messages_v1_512_cosine`�
 - 后端全量测试 773 项通过、1 项跳过；修复后切片、索引、Qdrant 写入等相关定向测试再次通过。
 - 当前部署环境默认使用 Qdrant；仓库默认仍保持关闭/MySQL，需显式配置 `KB_QDRANT_ENABLED=true`、API Key 和 `KB_QDRANT_MODE=qdrant`。回退只需把模式改为 `mysql` 并重启。
 
+## P3 当前实现与验收
+
+- 新增 `KbQdrantOpsService`，默认每 5 分钟比较 MySQL 当前模型切片数与 Qdrant Collection 元数据点数，同时统计 Outbox backlog 和 FAILED 数量；漂移阈值默认 200，超阈值记录告警。
+- Prometheus 增加 `qqai.kb.vector.mysql.count`、`qqai.kb.vector.qdrant.count`、`qqai.kb.vector.count.drift`、`qqai.kb.vector.sync.backlog`、`qqai.kb.vector.sync.failed`、`qqai.kb.vector.reconcile.ok`。
+- `GET /api/kb/vector-shadow` 增加 `ops` 快照；`POST /api/kb/vector-ops/reconcile` 可由管理员立即对账。
+- 新增 `deploy/qdrant/backup-snapshot.ps1`，负责创建快照、5xx 时重启重试、导出到 D 盘、SHA-256 校验、写 manifest，并默认保留最近 7 份。
+- 当前 Collection 已创建约 0.63 GiB 快照，导出文件 SHA-256 与 Qdrant 返回值一致；此前同机制快照已完成独立 Collection 恢复演练。
+- Qdrant 写入增加 5xx/IO 短重试，失败后仍由持久化 Outbox 退避重试；失败消息 `251996` 已在修复切片 Unicode 边界后恢复为 `INDEXED`。
+- P3 完成后端全量测试 776 项通过、1 项跳过；管理员对账接口与 6 个 Prometheus 指标均已实测返回。
+
 ## 安全与回滚
 
 - Qdrant 只监听 `127.0.0.1:6333/6334`；在线数据使用 Docker Linux 命名卷，快照导出到 `D:\ai\Documents\qq-web\qdrant-runtime\snapshots-export`。

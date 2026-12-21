@@ -193,6 +193,7 @@ updated: 2026-12-21
 | `GET /api/kb/vector-health` | ADMIN | 返回向量总数、失效分类（源消息缺失/已删除/已撤回/已归档）、模型或维度不一致数、Top 10 群/账号/模型容量和最近巡检结果。默认缓存 60 秒，不修改数据。 |
 | `POST /api/kb/vector-cleanup` | ADMIN | 分批删除消息事实源已失效的向量，返回 `deleted`、`batches`、`completed` 和 `lastCleanupAt`。只处理源消息缺失、删除、撤回或归档的切片，不按重复文本去重。 |
 | `GET /api/kb/vector-shadow` | ADMIN | 返回 Qdrant 是否启用/可用、当前模式（`MYSQL`/`SHADOW`/`QDRANT`）、Collection、模型版本和影子对比统计。统计包含比较次数、Top-1/Top-K 一致率、平均重合数及最近两侧 Top-1 消息 ID，不含查询正文或 API Key。 |
+| `POST /api/kb/vector-ops/reconcile` | ADMIN | 立即执行 MySQL 有效切片数与 Qdrant Collection 元数据点数的轻量对账，并刷新 Outbox 积压/失败指标。返回两侧数量、漂移、阈值、最近检查时间和健康状态；不删除数据。 |
 
 知识库没有单独的 `/api/kb/ask` 接口。问答在已有对话链路中发生：网页 AI 对话在勾选“引用群历史”且带 `groupId` 时检索，成功返回 `citations`；群内 @ 回复、单条摘要之外的分析背景和群日报历史输入由各自开关控制。见[知识库（RAG）接入方案](rag-knowledge-base-design)。
 

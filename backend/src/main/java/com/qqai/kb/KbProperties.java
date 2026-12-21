@@ -109,6 +109,8 @@ public class KbProperties {
         private String apiKey = "";
         private String modelVersion = "BAAI/bge-small-zh-v1.5@354763b9b1357bc9";
         private int timeoutMs = 1500;
+        private long reconcileIntervalMs = 300000;
+        private long driftWarnThreshold = 200;
         private VectorMode mode = VectorMode.MYSQL;
 
         public boolean isEnabled() { return enabled; }
@@ -123,6 +125,10 @@ public class KbProperties {
         public void setModelVersion(String modelVersion) { this.modelVersion = modelVersion; }
         public int getTimeoutMs() { return timeoutMs; }
         public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+        public long getReconcileIntervalMs() { return reconcileIntervalMs; }
+        public void setReconcileIntervalMs(long reconcileIntervalMs) { this.reconcileIntervalMs = reconcileIntervalMs; }
+        public long getDriftWarnThreshold() { return driftWarnThreshold; }
+        public void setDriftWarnThreshold(long driftWarnThreshold) { this.driftWarnThreshold = driftWarnThreshold; }
         public VectorMode getMode() { return mode; }
         public void setMode(VectorMode mode) { this.mode = mode; }
     }
