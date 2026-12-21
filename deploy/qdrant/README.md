@@ -105,6 +105,8 @@ docker cp qqai-qdrant:/qdrant/snapshots/qqai_messages_v1_512_cosine/. `
 
 任务以当前登录用户运行，因此只在用户已登录且 Docker Desktop 可用时执行。稳定性证据写入 `qdrant-runtime\stability`。
 
+计划任务执行前会调用 `ensure-qdrant.ps1` 检查 Docker daemon 和 Qdrant 健康状态。若 Docker Desktop 未启动，任务会明确失败而不会误报健康；本机当前 Docker Desktop 的登录自启动仍是关闭状态，需要手动开启或在计划任务前保持 Docker Desktop 运行。
+
 P4 退役前只读检查：
 
 ```powershell

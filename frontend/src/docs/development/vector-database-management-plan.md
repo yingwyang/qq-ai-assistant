@@ -99,6 +99,7 @@ Qdrant Collection 使用版本化名称，例如 `qqai_messages_v1_512_cosine`�
 - Qdrant 写入增加 5xx/IO 短重试，失败后仍由持久化 Outbox 退避重试；失败消息 `251996` 已在修复切片 Unicode 边界后恢复为 `INDEXED`。
 - P3 完成后端全量测试 776 项通过、1 项跳过；管理员对账接口与 6 个 Prometheus 指标均已实测返回。
 - 已注册 Windows 计划任务 `QQAI-Qdrant-Backup`（每日 04:15）和 `QQAI-Qdrant-Stability`（每日 04:45），两者均以当前登录用户运行；计划任务实际触发验证通过，稳定性任务退出码 0，快照任务成功导出约 0.65 GiB 文件。
+- 当前 Windows 用户的 Docker Desktop `AutoStart=false`；任务运行前会检查 daemon/Qdrant，若 Docker Desktop 未启动会明确失败，不会把失联状态误记为健康。
 - 稳定性证据按日写入 `qdrant-runtime\stability`；新增只读 `p4-readiness.ps1` 门禁，要求至少 14 天连续健康证据、漂移/失败/孤儿为零且快照新鲜。当前切换基线为 `2026-12-21 17:06:31 +08:00`，最早可在 `2027-01-04 17:06:31` 后进入 P4。
 
 ## P4 预演记录
