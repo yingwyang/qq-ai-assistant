@@ -151,7 +151,7 @@ function Get-StreamHmac {
         $buffer = New-Object byte[] $script:BufferSize
         [long]$remaining = $Length
         while ($remaining -gt 0) {
-            $read = $Stream.Read($buffer, 0, [int][Math]::Min($buffer.Length, $remaining))
+            $read = $Stream.Read($buffer, 0, [int][Math]::Min([long]$buffer.Length, [long]$remaining))
             if ($read -le 0) { throw 'Unexpected end of encrypted file while computing HMAC' }
             $null = $hmac.TransformBlock($buffer, 0, $read, $buffer, 0)
             $remaining -= $read

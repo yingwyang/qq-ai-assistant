@@ -8,10 +8,13 @@ param(
     [string]$QdrantRuntimeDir = 'D:\ai\Documents\qq-web\qdrant-runtime',
     [string]$OutputDir,
     [double]$MaxSnapshotAgeHours = 36,
-    [double]$MaxRestoreDrillAgeDays = 8
+    [double]$MaxRestoreDrillAgeDays = 8,
+    [string]$BackupKeyFile = 'D:\ai\Documents\qq-web\backup-secrets\qqai-backup.key',
+    [switch]$DeepEncryptedHash
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'lib\BackupCrypto.psm1') -Force
 if (-not $OutputDir) { $OutputDir = Join-Path $RepoRoot 'backups\logs' }
 New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 
@@ -62,6 +65,24 @@ if (-not $mysqlLatest) {
     $actual = (Get-FileHash -LiteralPath $mysqlLatest.FullName -Algorithm SHA256).Hash
     if (-not $expected) { $issues.Add('最新 MySQL 备份缺少 SHA-256 sidecar') }
     elseif ($actual -ne $expected) { $issues.Add('最新 MySQL 备份 SHA-256 不匹配') }
+    $mysqlEncryptedFile = $mysqlLatest.FullName + '.qqbak'
+    $mysqlEncrypted = $null
+    $mysqlEncryptedBytes = $null
+    $mysqlEncryptedSha = $null
+    $mysqlEncryptedHmacValid = $null
+    if (Test-Path -LiteralPath $mysqlEncryptedFile) {
+        $mysqlEncrypted = $true
+        $mysqlEncryptedBytes = (Get-Item -LiteralPath $mysqlEncryptedFile).Length
+        $mysqlEncryptedSha = (Get-FileHash -LiteralPath $mysqlEncryptedFile -Algorithm SHA256).Hash
+        if (Test-Path -LiteralPath $BackupKeyFile) {
+            $mysqlEncryptedHmacValid = (Test-QqaiBackupFile -InputFile $mysqlEncryptedFile -KeyFile $BackupKeyFile).hmacValid
+            if (-not $mysqlEncryptedHmacValid) { $issues.Add('最新 MySQL 加密副本 HMAC 校验失败') }
+        } else {
+            $issues.Add('缺少备份加密密钥，无法校验 MySQL 加密副本')
+        }
+    } else {
+        $warnings.Add('最新 MySQL 备份尚无加密副本')
+    }
     $mysql = [ordered]@{
         file = $mysqlLatest.FullName
         bytes = $mysqlLatest.Length
@@ -70,7 +91,14 @@ if (-not $mysqlLatest) {
         hashMatches = ($expected -eq $actual)
         count = $mysqlFiles.Count
         totalBytes = [int64](($mysqlFiles | Measure-Object Length -Sum).Sum)
-        encrypted = $false
+        encrypted = [bool]$mysqlEncrypted
+        encryptedFile = if ($mysqlEncrypted) { $mysqlEncryptedFile } else { $null }
+        encryptedBytes = $mysqlEncryptedBytes
+        encryptedSha256 = $mysqlEncryptedSha
+        encryptedHmacValid = $mysqlEncryptedHmacValid
+        plaintextWithoutEncryptedCopy = @($mysqlFiles | Where-Object {
+            -not (Test-Path -LiteralPath ($_.FullName + '.qqbak'))
+        }).Count
     }
 }
 
@@ -124,7 +152,24 @@ if (-not $manifestFile) {
         bytes = $snapshotBytes
         ageHours = $ageHours
         hashMatches = $hashMatches
-        encrypted = $false
+        encrypted = [bool]$manifest.encrypted
+        encryptedSnapshot = $manifest.encryptedSnapshot
+        encryptedBytes = $manifest.encryptedBytes
+        encryptedSha256 = $manifest.encryptedSha256
+        encryptedHmacValid = $null
+    }
+    if ($manifest.encryptedSnapshot) {
+        $qdrantEncryptedPath = Join-Path $snapshotDir $manifest.encryptedSnapshot
+        if (-not (Test-Path -LiteralPath $qdrantEncryptedPath)) {
+            $issues.Add('Qdrant 加密快照不存在')
+        } elseif (-not (Test-Path -LiteralPath $BackupKeyFile)) {
+            $issues.Add('缺少备份加密密钥，无法校验 Qdrant 加密快照')
+        } else {
+            $qdrant.encryptedHmacValid = (Test-QqaiBackupFile -InputFile $qdrantEncryptedPath -KeyFile $BackupKeyFile).hmacValid
+            if (-not $qdrant.encryptedHmacValid) { $issues.Add('Qdrant 加密快照 HMAC 校验失败') }
+        }
+    } else {
+        $warnings.Add('最新 Qdrant 快照尚无加密副本')
     }
 }
 
@@ -144,13 +189,28 @@ if (-not $redisFile) {
     }
     $magic = if ($read -eq 5) { [System.Text.Encoding]::ASCII.GetString($magicBytes) } else { '' }
     if ($magic -ne 'REDIS') { $issues.Add('Redis RDB 魔数无效') }
+    $redisEncryptedFile = $redisFile.FullName + '.qqbak'
+    $redisEncrypted = Test-Path -LiteralPath $redisEncryptedFile
+    $redisEncryptedHmacValid = $null
+    if ($redisEncrypted) {
+        if (-not (Test-Path -LiteralPath $BackupKeyFile)) {
+            $issues.Add('缺少备份加密密钥，无法校验 Redis 加密副本')
+        } else {
+            $redisEncryptedHmacValid = (Test-QqaiBackupFile -InputFile $redisEncryptedFile -KeyFile $BackupKeyFile).hmacValid
+            if (-not $redisEncryptedHmacValid) { $issues.Add('Redis 加密副本 HMAC 校验失败') }
+        }
+    } else {
+        $warnings.Add('最新 Redis 备份尚无加密副本')
+    }
     $redis = [ordered]@{
         file = $redisFile.FullName
         bytes = $redisFile.Length
         createdAt = $redisFile.LastWriteTime.ToString('o')
         magic = $magic
         sha256 = (Get-FileHash -LiteralPath $redisFile.FullName -Algorithm SHA256).Hash
-        encrypted = $false
+        encrypted = $redisEncrypted
+        encryptedFile = if ($redisEncrypted) { $redisEncryptedFile } else { $null }
+        encryptedHmacValid = $redisEncryptedHmacValid
     }
 }
 
@@ -158,6 +218,45 @@ $media = Get-AreaStats (Join-Path $RepoRoot 'backups\media')
 $data = Get-AreaStats (Join-Path $RepoRoot 'backups\data')
 if (-not $media.exists) { $issues.Add('缺少媒体镜像目录') }
 if (-not $data.exists) { $issues.Add('缺少运行时配置镜像目录') }
+
+$archiveDir = Join-Path $RepoRoot 'backups\media-archive'
+$archiveManifestFile = Get-ChildItem -LiteralPath $archiveDir -Filter 'media-data-*.manifest.json' -File -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$mediaArchive = $null
+if (-not $archiveManifestFile) {
+    $issues.Add('缺少媒体加密归档 manifest')
+} else {
+    $archiveManifest = Get-Content -LiteralPath $archiveManifestFile.FullName -Raw | ConvertFrom-Json
+    $archivePath = Join-Path $archiveDir $archiveManifest.archive
+    $archiveExists = Test-Path -LiteralPath $archivePath
+    $archiveSidecar = Test-Path -LiteralPath ($archivePath + '.sha256')
+    $archiveHmac = $null
+    if (-not $archiveExists) {
+        $issues.Add('媒体加密归档不存在')
+    } elseif (-not $archiveSidecar) {
+        $issues.Add('媒体加密归档缺少 SHA-256 sidecar')
+    } elseif ($DeepEncryptedHash) {
+        if (-not (Test-Path -LiteralPath $BackupKeyFile)) { $issues.Add('缺少备份加密密钥，无法校验媒体加密归档') }
+        else { $archiveHmac = (Test-QqaiBackupFile -InputFile $archivePath -KeyFile $BackupKeyFile).hmacValid }
+        if ($archiveHmac -eq $false) { $issues.Add('媒体加密归档 HMAC 校验失败') }
+        $expectedArchiveHash = (Get-Content -LiteralPath ($archivePath + '.sha256') -Raw).Split()[0]
+        $actualArchiveHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
+        if ($expectedArchiveHash -ne $actualArchiveHash) { $issues.Add('媒体加密归档 SHA-256 不匹配') }
+    }
+    $mediaArchive = [ordered]@{
+        manifest = $archiveManifestFile.FullName
+        archive = $archiveManifest.archive
+        exists = $archiveExists
+        bytes = $archiveManifest.archiveBytes
+        sourceFiles = $archiveManifest.sourceFiles
+        sourceBytes = $archiveManifest.sourceBytes
+        sha256 = $archiveManifest.sha256
+        keyFingerprint = $archiveManifest.keyFingerprint
+        encrypted = $archiveExists
+        deepHashChecked = [bool]$DeepEncryptedHash
+        encryptedHmacValid = $archiveHmac
+    }
+}
 
 $tasks = [ordered]@{}
 foreach ($name in 'qqai-db-backup', 'qqai-media-backup', 'qqai-restore-drill', 'qqai-redis-backup') {
@@ -177,8 +276,18 @@ $report = [ordered]@{
     redis = $redis
     mediaMirror = $media
     dataMirror = $data
+    mediaArchive = $mediaArchive
     scheduledTasks = $tasks
-    encryption = [ordered]@{ enabled = $false; keyLocation = $null }
+    encryption = [ordered]@{
+        enabled = ($mysql -and $mysql.encrypted -and $qdrant -and $qdrant.encrypted -and $redis -and $redis.encrypted -and $mediaArchive -and $mediaArchive.encrypted)
+        keyFile = $BackupKeyFile
+        keyPresent = (Test-Path -LiteralPath $BackupKeyFile)
+        keyFingerprint = if (Test-Path -LiteralPath $BackupKeyFile) { Get-QqaiBackupKeyFingerprint $BackupKeyFile } else { $null }
+        mysqlEncrypted = ($mysql -and $mysql.encrypted)
+        qdrantEncrypted = ($qdrant -and $qdrant.encrypted)
+        redisEncrypted = ($redis -and $redis.encrypted)
+        mediaArchiveEncrypted = ($mediaArchive -and $mediaArchive.encrypted)
+    }
     secondCopy = [ordered]@{ configured = $false; path = $null }
     issues = @($issues)
     warnings = @($warnings)

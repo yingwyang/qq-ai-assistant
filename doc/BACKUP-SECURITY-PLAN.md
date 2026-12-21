@@ -80,3 +80,29 @@ pwsh backend/scripts/test-backup-crypto.ps1
 - 使用生产密钥完成小文件加密、Inspect、解密往返，结果一致。
 - 生产密钥 ACL 已收紧，密钥位于备份目录之外。
 - 现有明文备份未删除、未覆盖；自动接入 MySQL/Qdrant/Redis/媒体备份留到 P2。
+
+## P2 全量接入
+
+### 已接入
+
+- `db-backup.ps1`：每次 dump 后生成同名 `.qqbak` 和 `.qqbak.sha256`；`-Verify` 会额外解密加密副本并核对明文 SHA-256。
+- `backup-snapshot.ps1`：Qdrant 快照导出后生成 `.qqbak`，manifest 记录密文大小、SHA-256、密钥指纹与 HMAC 校验结果。
+- `backup-redis.ps1`：RDB 后生成 `.qqbak` 与 SHA-256 sidecar。
+- `backup-media-archive.ps1`：把媒体与运行时配置镜像打成 tar 后流式文件加密，生成 manifest；日常快速恢复仍可用未加密镜像。
+- `backup-inventory.ps1`：报告四类资产的加密状态；`-DeepEncryptedHash` 会深校验媒体归档 HMAC 和 SHA-256。
+
+所有脚本默认保留原明文备份。需要临时关闭加密时可显式传入 `-Encrypt:$false`。
+
+### P2 验收记录（2026-12-21）
+
+- MySQL：新备份约 `1350.2 MB`，恢复 `37` 张表行数一致，加密副本 HMAC 通过，解密后与明文 SHA-256 一致。
+- Qdrant：新快照 `199516` 点，明文 SHA-256 与 manifest 一致；加密快照约 `713.4 MB`，HMAC 与 sidecar 哈希通过。
+- Redis：新 RDB 魔数为 `REDIS`，加密副本 HMAC 与 sidecar 哈希通过。
+- 媒体/配置：镜像 `21348` 个文件、约 `18.10 GB`；首份加密 tar 归档 `16.87 GB`，manifest、SHA-256、HMAC 全部通过。
+- 深盘点退出码 `0`，四类 `encryptedHmacValid=true`，`encryption.enabled=true`，issues 为 `0`。
+
+### 保留策略事故与修正
+
+执行首份 MySQL 加密备份时，原有“按份数保留”逻辑在磁盘上发现超过 14 份历史 dump，删除了一份迁移前的 `qq_chat-20261215-104023.sql`。这违反了 P2 的“不删除现有未加密备份”边界；该文件目前只找到残留的 `.sha256`，未找到第二副本。
+
+修正后，MySQL、Qdrant、Redis 的自动保留只会清理已经存在 `.qqbak` 加密副本的备份。迁移前没有加密副本的明文备份一律跳过自动清理，等待 P3 完成第二副本和单独保留决策后再处理。

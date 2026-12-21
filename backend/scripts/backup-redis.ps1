@@ -11,10 +11,14 @@ param(
     [int]$RedisPort = 6379,
     [string]$RedisCli = 'D:\Redis\redis-cli.exe',
     [int]$Keep = 14,
-    [string]$OutDir
+    [string]$OutDir,
+    [string]$BackupKeyFile = 'D:\ai\Documents\qq-web\backup-secrets\qqai-backup.key',
+    [bool]$Encrypt = $true
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'lib\BackupCrypto.psm1') -Force
+if ($Encrypt -and -not (Test-Path -LiteralPath $BackupKeyFile)) { throw "Backup encryption key not found: $BackupKeyFile" }
 if (-not $OutDir) { $OutDir = Join-Path $RepoRoot 'backups\redis' }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
@@ -52,11 +56,23 @@ if ($magic -ne 'REDIS') { throw "备份文件魔数不是 REDIS：$magic" }
 $sha = (Get-FileHash $outPath -Algorithm SHA256).Hash
 $mb = [math]::Round($len / 1MB, 2)
 Write-Host "[redis-backup] $outPath  $mb MB  sha256=$sha"
+if ($Encrypt) {
+    $encrypted = Protect-QqaiBackupFile -InputFile $outPath -OutputFile "$outPath.qqbak" -KeyFile $BackupKeyFile
+    $inspect = Test-QqaiBackupFile -InputFile "$outPath.qqbak" -KeyFile $BackupKeyFile
+    if (-not $inspect.hmacValid) { throw 'Redis encrypted backup HMAC verification failed' }
+    "$($encrypted.sha256)  $(Split-Path $outPath -Leaf).qqbak" | Set-Content -LiteralPath "$outPath.qqbak.sha256" -Encoding ascii
+    Write-Host "[redis-backup] encrypted $outPath.qqbak sha256=$($encrypted.sha256)"
+}
 
 if ($Keep -gt 0) {
     Get-ChildItem -Path $OutDir -Filter 'dump-*.rdb' -File |
         Where-Object { $_.FullName -ne $outPath -and $_.LastWriteTime -lt (Get-Date).AddDays(-$Keep) } |
-        Remove-Item -Force -ErrorAction SilentlyContinue
+        ForEach-Object {
+            if (-not (Test-Path -LiteralPath ($_.FullName + '.qqbak'))) { return }
+            foreach ($companion in @($_.FullName, $_.FullName + '.qqbak', $_.FullName + '.qqbak.sha256')) {
+                Remove-Item $companion -Force -ErrorAction SilentlyContinue
+            }
+        }
 }
 Write-Host '[done] Redis 快照备份完成'
 exit 0

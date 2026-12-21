@@ -161,3 +161,5 @@ pwsh backend/scripts/backup-key.ps1 -Action Fingerprint
 ```
 
 P1 阶段尚未自动替换现有明文备份。后续接入后仍会保留现有明文备份，直到完成恢复演练和约定保留期。
+
+P2 起 MySQL、Qdrant、Redis 备份默认同时生成 `.qqbak`，媒体/配置可通过 `backup-media-archive.ps1` 生成加密 tar 归档。原明文仍保留；迁移前没有 `.qqbak` 的旧备份不会被新保留策略自动删除。
