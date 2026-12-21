@@ -96,3 +96,19 @@ docker cp qqai-qdrant:/qdrant/snapshots/qqai_messages_v1_512_cosine/. `
 ```powershell
 .\deploy\qdrant\backup-snapshot.ps1 -Keep 7
 ```
+
+安装每日运维任务：
+
+```powershell
+.\deploy\qdrant\install-ops-tasks.ps1 -BackupAt 04:15 -StabilityAt 04:45
+```
+
+任务以当前登录用户运行，因此只在用户已登录且 Docker Desktop 可用时执行。稳定性证据写入 `qdrant-runtime\stability`。
+
+P4 退役前只读检查：
+
+```powershell
+.\deploy\qdrant\p4-readiness.ps1 -RequiredDays 14
+```
+
+该脚本只检查稳定期、漂移、失败任务、孤儿向量和快照新鲜度，不会删除或修改 MySQL 向量列。

@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$RuntimeDir = 'D:\ai\Documents\qq-web\qdrant-runtime',
+    [string]$RepoRoot = '',
     [string]$Collection = 'qqai_messages_v1_512_cosine',
     [string]$Container = 'qqai-qdrant',
     [int]$Keep = 7
@@ -12,6 +13,10 @@ if (-not (Test-Path -LiteralPath $envFile)) { throw "Missing $envFile" }
 $apiKey = (Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^QDRANT_API_KEY=' } |
     Select-Object -First 1).Substring('QDRANT_API_KEY='.Length)
 if (-not $apiKey) { throw 'QDRANT_API_KEY is empty' }
+$dockerExe = 'C:\Program Files\Docker\Docker\resources\bin\docker.exe'
+if (-not (Test-Path -LiteralPath $dockerExe)) {
+    $dockerExe = (Get-Command docker.exe -ErrorAction Stop).Source
+}
 
 function Wait-QdrantHealthy {
     $deadline = (Get-Date).AddSeconds(90)
@@ -24,15 +29,27 @@ function Wait-QdrantHealthy {
 }
 
 function New-Snapshot {
-    Invoke-WebRequest -Method Post -UseBasicParsing -SkipHttpErrorCheck `
-        -Uri "http://127.0.0.1:6333/collections/$Collection/snapshots?wait=true" `
-        -Headers @{ 'api-key' = $apiKey }
+    try {
+        $response = Invoke-WebRequest -Method Post -UseBasicParsing `
+            -Uri "http://127.0.0.1:6333/collections/$Collection/snapshots?wait=true" `
+            -Headers @{ 'api-key' = $apiKey }
+        return [pscustomobject]@{ StatusCode = [int]$response.StatusCode; Content = $response.Content }
+    } catch {
+        $status = 0
+        try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+        $body = ''
+        try {
+            $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+            $body = $reader.ReadToEnd()
+        } catch { }
+        return [pscustomobject]@{ StatusCode = $status; Content = $body }
+    }
 }
 
 $response = New-Snapshot
 if ($response.StatusCode -ge 500) {
     Write-Warning 'Snapshot returned 5xx; restarting Qdrant and retrying once'
-    docker restart $Container | Out-Null
+    & $dockerExe restart $Container | Out-Null
     Wait-QdrantHealthy
     $response = New-Snapshot
 }
@@ -44,7 +61,7 @@ $snapshot = ($response.Content | ConvertFrom-Json).result
 $export = Join-Path $RuntimeDir 'snapshots-export'
 New-Item -ItemType Directory -Path $export -Force | Out-Null
 $target = Join-Path $export $snapshot.name
-docker cp "${Container}:/qdrant/snapshots/$Collection/$($snapshot.name)" $target | Out-Null
+& $dockerExe cp "${Container}:/qdrant/snapshots/$Collection/$($snapshot.name)" $target | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'docker cp failed' }
 
 $file = Get-Item -LiteralPath $target
