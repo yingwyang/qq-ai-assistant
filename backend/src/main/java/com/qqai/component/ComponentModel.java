@@ -73,6 +73,8 @@ public final class ComponentModel {
         private boolean enabled = true;
         /** 登录后是否随「一键启动」自动拉起；SnowLuma 这类可选手动启动的组件置 false */
         private boolean autoStart = true;
+        /** 后端启动完成后是否自动拉起；仅用于不依赖登录的基础 sidecar。 */
+        private boolean startOnBoot = false;
         /**
          * 经 explorer.exe 中转启动：用于需要「中等完整性」的第三方程序。
          * 后端若跑在低完整性沙箱里，直接 spawn 会让子进程继承 Low，SnowLuma 会拒绝连接 QQ。
@@ -118,6 +120,8 @@ public final class ComponentModel {
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
         public boolean isAutoStart() { return autoStart; }
         public void setAutoStart(boolean autoStart) { this.autoStart = autoStart; }
+        public boolean isStartOnBoot() { return startOnBoot; }
+        public void setStartOnBoot(boolean startOnBoot) { this.startOnBoot = startOnBoot; }
         public boolean isLaunchViaExplorer() { return launchViaExplorer; }
         public void setLaunchViaExplorer(boolean launchViaExplorer) { this.launchViaExplorer = launchViaExplorer; }
         public String getWebUi() { return webUi; }

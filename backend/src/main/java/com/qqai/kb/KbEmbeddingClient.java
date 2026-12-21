@@ -25,6 +25,7 @@ public class KbEmbeddingClient {
     private final KbProperties properties;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final RestTemplate restTemplate;
+    private final RestTemplate warmupRestTemplate;
 
     public KbEmbeddingClient(KbProperties properties) {
         this.properties = properties;
@@ -32,6 +33,10 @@ public class KbEmbeddingClient {
         factory.setConnectTimeout(Math.min(properties.getEmbedding().getTimeoutMs(), 2000));
         factory.setReadTimeout(Math.max(properties.getEmbedding().getTimeoutMs(), 500));
         this.restTemplate = new RestTemplate(factory);
+        SimpleClientHttpRequestFactory warmupFactory = new SimpleClientHttpRequestFactory();
+        warmupFactory.setConnectTimeout(Math.min(properties.getEmbedding().getTimeoutMs(), 2000));
+        warmupFactory.setReadTimeout(Math.max(properties.getEmbedding().getWarmupTimeoutMs(), 1000));
+        this.warmupRestTemplate = new RestTemplate(warmupFactory);
     }
 
     public List<float[]> embed(List<String> texts) {
@@ -41,7 +46,7 @@ public class KbEmbeddingClient {
         List<float[]> all = new ArrayList<>(texts.size());
         for (int start = 0; start < texts.size(); start += MAX_BATCH) {
             List<String> batch = texts.subList(start, Math.min(texts.size(), start + MAX_BATCH));
-            all.addAll(embedBatch(batch));
+            all.addAll(embedBatch(restTemplate, batch));
         }
         return all;
     }
@@ -54,7 +59,15 @@ public class KbEmbeddingClient {
         return vectors.get(0);
     }
 
-    private List<float[]> embedBatch(List<String> batch) {
+    /** 使用长读超时触发模型首次加载；仅用于启动预热，不参与普通查询延迟预算。 */
+    public void warmup() {
+        List<float[]> vectors = embedBatch(warmupRestTemplate, List.of("向量模型启动预热"));
+        if (vectors.isEmpty()) {
+            throw new IllegalStateException("embedding 预热返回空结果");
+        }
+    }
+
+    private List<float[]> embedBatch(RestTemplate client, List<String> batch) {
         String base = properties.getEmbedding().getBaseUrl();
         if (base == null || base.isBlank()) {
             throw new IllegalStateException("kb.embedding.base-url 未配置");
@@ -66,7 +79,7 @@ public class KbEmbeddingClient {
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        String raw = restTemplate.postForObject(url, new HttpEntity<>(body, headers), String.class);
+        String raw = client.postForObject(url, new HttpEntity<>(body, headers), String.class);
         try {
             JsonNode root = objectMapper.readTree(raw);
             JsonNode data = root.path("data");

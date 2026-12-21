@@ -222,6 +222,33 @@ class ComponentOrchestratorTest {
     }
 
     @Test
+    @DisplayName("startBootComponentsIfNotRunning：仅拉起同时允许自动启动和 start-on-boot 的组件")
+    void bootStartOnlyStartsMarkedComponents() {
+        properties.getComponents().get(0).setAutoStart(false);
+        properties.getComponents().get(0).setStartOnBoot(true);
+        ComponentOrchestrator withoutBoot = new ComponentOrchestrator(
+                new ComponentRegistry(properties), store, new FakeFactory(runtime));
+
+        withoutBoot.startBootComponentsIfNotRunning();
+        assertEquals(0, runtime.starts.get(), "auto-start=false 时仍应保持手动模式");
+
+        properties.getComponents().get(0).setAutoStart(true);
+        properties.getComponents().get(0).setStartOnBoot(false);
+        ComponentOrchestrator bootDisabled = new ComponentOrchestrator(
+                new ComponentRegistry(properties), store, new FakeFactory(runtime));
+        bootDisabled.startBootComponentsIfNotRunning();
+        assertEquals(0, runtime.starts.get(), "start-on-boot=false 不应开机拉起");
+
+        properties.getComponents().get(0).setAutoStart(true);
+        properties.getComponents().get(0).setStartOnBoot(true);
+        ComponentOrchestrator withBoot = new ComponentOrchestrator(
+                new ComponentRegistry(properties), store, new FakeFactory(runtime));
+
+        withBoot.startBootComponentsIfNotRunning();
+        assertEquals(1, runtime.starts.get());
+    }
+
+    @Test
     @DisplayName("startAllIfNotRunning：SnowLuma 只在 SnowLuma 渠道自动拉起")
     void snowLumaAutoStartGatedByProvider() {
         ComponentModel.ComponentDescriptor d = new ComponentModel.ComponentDescriptor();
