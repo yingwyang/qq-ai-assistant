@@ -1,6 +1,5 @@
 package com.qqai.kb;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qqai.dto.kb.KbIndexPayload;
 import com.qqai.entity.Message;
 import com.qqai.entity.MessageEmbedding;
@@ -44,12 +43,6 @@ public class KbIndexService {
     private final KbEmbeddingClient embeddingClient;
     private final KbProperties properties;
     private final MessageQueueService messageQueueService;
-    private final ObjectMapper objectMapper = new ObjectMapper();
-
-    /** 向量缓存；索引写入/删除后失效，避免检索用到旧向量。 */
-    @Autowired(required = false)
-    private KbVectorCache vectorCache;
-
     @Autowired(required = false)
     private KbVectorSyncService vectorSyncService;
 
@@ -87,14 +80,12 @@ public class KbIndexService {
         if (message == null || message.isDeleted() || message.isRecalled() || message.isArchived()) {
             embeddingRepository.deleteByMessageId(messageId);
             deleteQdrantByMessageId(messageId);
-            invalidateAll();
             return "skipped";
         }
         // 只索引有文本语义的消息；图片/视频/语音/文件/合并转发的 content 多为路径或占位符
         if (message.getMessageType() != null && !INDEXABLE_TYPES.contains(message.getMessageType())) {
             embeddingRepository.deleteByMessageId(messageId);
             deleteQdrantByMessageId(messageId);
-            invalidate(message.getGroupId());
             return "skipped";
         }
         if (!properties.isEnabled()) {
@@ -104,7 +95,6 @@ public class KbIndexService {
         if (chunks.isEmpty()) {
             embeddingRepository.deleteByMessageId(messageId);
             deleteQdrantByMessageId(messageId);
-            invalidate(message.getGroupId());
             return "skipped";
         }
         List<String> hashes = chunks.stream().map(KbIndexService::sha256).toList();
@@ -118,9 +108,7 @@ public class KbIndexService {
                 }
             }
             if (same) {
-                if (qdrantVectorStore != null) {
-                    qdrantVectorStore.upsertMessage(message, existing);
-                }
+                // 向量已不再持久化到 MySQL，无法在重复消费时重建；缺失点由重建工具修复。
                 return "skipped";
             }
         }
@@ -141,7 +129,6 @@ public class KbIndexService {
             row.setGroupId(message.getGroupId());
             row.setChunkIndex(i);
             row.setChunkText(chunks.get(i));
-            row.setVector(toJson(vectors.get(i)));
             row.setModel(properties.getEmbedding().getModel());
             row.setDim(vectors.get(i).length);
             row.setContentHash(hashes.get(i));
@@ -150,22 +137,9 @@ public class KbIndexService {
         }
         List<MessageEmbedding> savedRows = embeddingRepository.saveAll(rows);
         if (qdrantVectorStore != null) {
-            qdrantVectorStore.upsertMessage(message, savedRows);
+            qdrantVectorStore.upsertMessage(message, savedRows, vectors);
         }
-        invalidate(message.getGroupId());
         return "indexed:" + rows.size();
-    }
-
-    private void invalidate(String groupId) {
-        if (vectorCache != null) {
-            vectorCache.invalidate(groupId);
-        }
-    }
-
-    private void invalidateAll() {
-        if (vectorCache != null) {
-            vectorCache.invalidateAll();
-        }
     }
 
     private void deleteQdrantByMessageId(Long messageId) {
@@ -187,7 +161,6 @@ public class KbIndexService {
         if (messageId == null) return;
         try {
             embeddingRepository.deleteByMessageId(messageId);
-            invalidateAll();
         } catch (Exception e) {
             log.warn("删除消息向量失败 messageId={}: {}", messageId, e.getMessage());
         }
@@ -219,7 +192,6 @@ public class KbIndexService {
             }
         }
         if (deleted > 0) {
-            invalidateAll();
             log.info("批量删除消息向量完成 messages={} chunks={}", ids.size(), deleted);
         }
         return deleted;
@@ -230,7 +202,6 @@ public class KbIndexService {
         if (groupId == null || groupId.isBlank()) return;
         try {
             embeddingRepository.deleteByGroupId(groupId);
-            invalidate(groupId);
             if (qdrantVectorStore != null) {
                 qdrantVectorStore.deleteByGroup(groupId);
             }
@@ -279,14 +250,6 @@ public class KbIndexService {
             data.put("chunks", embeddingRepository.countByGroupId(groupId));
         }
         return data;
-    }
-
-    private String toJson(float[] vector) {
-        try {
-            return objectMapper.writeValueAsString(vector);
-        } catch (Exception e) {
-            throw new IllegalStateException("向量序列化失败: " + e.getMessage(), e);
-        }
     }
 
     static String sha256(String text) {

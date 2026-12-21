@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.request import Request, urlopen
 
 import pymysql
 from qdrant_client import QdrantClient, models
@@ -51,6 +53,17 @@ def mysql_connect(env: dict[str, str]):
         autocommit=True,
         read_timeout=120,
     )
+
+
+def has_vector_column(conn) -> bool:
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT COUNT(*) AS total
+            FROM information_schema.columns
+            WHERE table_schema = DATABASE() AND table_name = 'message_embedding'
+              AND column_name = 'vector'
+        """)
+        return int(cur.fetchone()["total"]) > 0
 
 
 def ensure_collection(client: QdrantClient, name: str, dim: int, recreate: bool) -> None:
@@ -113,10 +126,12 @@ def max_embedding_id(conn) -> int:
         return int(cur.fetchone()["max_id"])
 
 
-def fetch_batch(conn, after_id: int, max_id: int, batch_size: int, model: str, dim: int):
-    sql = """
+def fetch_batch(conn, after_id: int, max_id: int, batch_size: int, model: str, dim: int,
+                include_vector: bool):
+    vector_column = ", e.vector" if include_vector else ""
+    sql = f"""
         SELECT e.id, e.message_id, e.group_id, e.chunk_index, e.chunk_text,
-               e.vector, e.model, e.dim, e.content_hash,
+               e.model, e.dim, e.content_hash{vector_column},
                m.message_id AS platform_message_id, m.self_qq, m.send_time
         FROM message_embedding e
         JOIN messages m ON m.id = e.message_id
@@ -176,10 +191,13 @@ def point_id(message_id: int, chunk_index: int) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"qqai:message:{message_id}:chunk:{chunk_index}"))
 
 
-def to_point(row, model_version: str) -> models.PointStruct:
-    vector = json.loads(row["vector"])
+def to_point(row, model_version: str, vector: list[float] | None = None) -> models.PointStruct:
+    if vector is None:
+        vector = json.loads(row["vector"])
     if not isinstance(vector, list) or len(vector) != int(row["dim"]):
         raise ValueError(f"invalid vector at embedding id={row['id']}")
+    if any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in vector):
+        raise ValueError(f"non-finite vector value at embedding id={row['id']}")
     send_time = row["send_time"]
     epoch = int(send_time.replace(tzinfo=SHANGHAI).timestamp()) if send_time else 0
     payload = {
@@ -200,6 +218,46 @@ def to_point(row, model_version: str) -> models.PointStruct:
         vector=vector,
         payload=payload,
     )
+
+
+def embedding_request(url: str, model: str, texts: list[str], dim: int, timeout: int) -> list[list[float]]:
+    body = json.dumps({"input": texts, "model": model}, ensure_ascii=False).encode("utf-8")
+    request = Request(url.rstrip("/") + "/embeddings", data=body, method="POST",
+                      headers={"Content-Type": "application/json"})
+    with urlopen(request, timeout=timeout) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    data = payload.get("data")
+    if not isinstance(data, list) or len(data) != len(texts):
+        raise RuntimeError(f"embedding response count mismatch: expected={len(texts)} actual={len(data or [])}")
+    ordered = sorted(data, key=lambda item: int(item.get("index", 0)))
+    vectors: list[list[float]] = []
+    for item in ordered:
+        vector = item.get("embedding")
+        if not isinstance(vector, list) or len(vector) != dim:
+            actual = len(vector) if isinstance(vector, list) else 0
+            raise RuntimeError(f"embedding dimension mismatch: expected={dim} actual={actual}")
+        values = [float(value) for value in vector]
+        if any(not math.isfinite(value) for value in values):
+            raise RuntimeError("embedding returned non-finite values")
+        vectors.append(values)
+    return vectors
+
+
+def embed_texts(url: str, model: str, texts: list[str], dim: int,
+                batch_size: int = 64, timeout: int = 120) -> list[list[float]]:
+    size = max(1, min(batch_size, 64))
+    vectors: list[list[float]] = []
+    for start in range(0, len(texts), size):
+        batch = texts[start:start + size]
+        for attempt in range(1, 4):
+            try:
+                vectors.extend(embedding_request(url, model, batch, dim, timeout))
+                break
+            except Exception:
+                if attempt == 3:
+                    raise
+                time.sleep(2 ** attempt)
+    return vectors
 
 
 def upsert_with_retry(client: QdrantClient, collection: str, points: list[models.PointStruct]) -> None:
@@ -288,8 +346,12 @@ def main() -> int:
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--recreate", action="store_true")
+    parser.add_argument("--allow-live-recreate", action="store_true")
     parser.add_argument("--reset-checkpoint", action="store_true")
     parser.add_argument("--validate-only", action="store_true")
+    parser.add_argument("--source", choices=("auto", "mysql", "reembed"), default="auto")
+    parser.add_argument("--embedding-url", default="http://127.0.0.1:8099/v1")
+    parser.add_argument("--embedding-timeout-seconds", type=int, default=120)
     args = parser.parse_args()
 
     db_env = parse_env(args.repo_root / "backend" / ".env")
@@ -301,10 +363,21 @@ def main() -> int:
     client = QdrantClient(url="http://127.0.0.1:6333", api_key=api_key, timeout=120)
     conn = mysql_connect(db_env)
     try:
+        vector_column = has_vector_column(conn)
+        if args.source == "mysql" and not vector_column:
+            raise RuntimeError("--source=mysql requested but message_embedding.vector does not exist")
+        source = ("mysql" if vector_column else "reembed") if args.source == "auto" else args.source
+        if args.recreate and not args.allow_live_recreate:
+            current_alias_target = next((item.collection_name for item in client.get_aliases().aliases
+                                         if item.alias_name == args.alias), None)
+            if current_alias_target == args.collection:
+                raise RuntimeError("refusing to recreate the live alias target; use a new collection name")
+        print(f"vector source: {source}")
         ensure_collection(client, args.collection, args.dim, args.recreate)
         ensure_indexes(client, args.collection)
         run_max_id = max_embedding_id(conn)
-        checkpoint_path = args.runtime_dir / f"import-checkpoint-{args.collection}.json"
+        checkpoint_suffix = "" if source == "mysql" else "-reembed"
+        checkpoint_path = args.runtime_dir / f"import-checkpoint-{args.collection}{checkpoint_suffix}.json"
         checkpoint = load_checkpoint(checkpoint_path)
 
         if args.validate_only:
@@ -312,7 +385,6 @@ def main() -> int:
             if checkpoint and checkpoint.get("collection") == args.collection:
                 validate_max_id = int(checkpoint.get("max_id", run_max_id))
             ok = reconcile(client, conn, args.collection, validate_max_id, args.model, args.dim)
-            ensure_alias(client, args.collection, args.alias)
             return 0 if ok else 2
 
         if args.reset_checkpoint and checkpoint_path.exists():
@@ -329,14 +401,26 @@ def main() -> int:
         limit_remaining = args.limit if args.limit > 0 else None
 
         while True:
-            rows = fetch_batch(conn, last_id, target_max_id, args.batch_size, args.model, args.dim)
+            rows = fetch_batch(conn, last_id, target_max_id, args.batch_size, args.model, args.dim,
+                               include_vector=source == "mysql")
             if not rows:
                 break
             points = []
             point_row_ids = []
-            for row in rows:
+            vectors: list[list[float] | None] = [None] * len(rows)
+            if source == "reembed":
+                valid_indexes = [index for index, row in enumerate(rows)
+                                 if str(row.get("chunk_text") or "").strip()]
+                embedded = embed_texts(
+                    args.embedding_url, args.model,
+                    [str(rows[index]["chunk_text"]) for index in valid_indexes],
+                    args.dim, args.batch_size, args.embedding_timeout_seconds,
+                )
+                for index, vector in zip(valid_indexes, embedded, strict=True):
+                    vectors[index] = vector
+            for index, row in enumerate(rows):
                 try:
-                    points.append(to_point(row, args.model_version))
+                    points.append(to_point(row, args.model_version, vectors[index]))
                     point_row_ids.append(int(row["id"]))
                 except Exception as exc:
                     skipped += 1
@@ -356,16 +440,17 @@ def main() -> int:
                 "max_id": target_max_id,
                 "imported": imported,
                 "skipped": skipped,
+                "source": source,
                 "updated_at": datetime.now(tz=SHANGHAI).isoformat(),
             })
             print(f"batch imported: last_id={last_id} total={imported} skipped={skipped}")
             if limit_remaining is not None and limit_remaining <= 0:
                 break
 
-        ensure_alias(client, args.collection, args.alias)
         if args.limit > 0:
-            print("limited import complete; full reconciliation skipped")
+            print("limited import complete; alias unchanged and full reconciliation skipped")
             return 0
+        ensure_alias(client, args.collection, args.alias)
         ok = reconcile(client, conn, args.collection, target_max_id, args.model, args.dim)
         return 0 if ok else 2
     finally:

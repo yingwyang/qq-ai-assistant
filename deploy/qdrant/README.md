@@ -47,16 +47,11 @@ KB_QDRANT_URL=http://127.0.0.1:6333
 KB_QDRANT_COLLECTION=qqai_messages_current
 KB_QDRANT_API_KEY=<与 qdrant.env 相同>
 KB_QDRANT_MODEL_VERSION=BAAI/bge-small-zh-v1.5@354763b9b1357bc9
-KB_QDRANT_MODE=qdrant
 ```
 
-`KB_QDRANT_MODE` 支持：
+P4 后查询只使用 Qdrant；Qdrant 关闭、不可用或查询失败时降级为关键词召回，不再扫描 MySQL JSON 向量。
 
-- `mysql`：完全使用旧 MySQL 向量扫描，可用于立即回退。
-- `shadow`：同时查询 MySQL 和 Qdrant，记录重合率，但返回 MySQL 结果。
-- `qdrant`：默认使用 Qdrant；Qdrant 失败时降级关键词召回。
-
-管理员可用 `GET /api/kb/vector-shadow` 查看当前模式、可用性和影子统计。
+管理员可用 `GET /api/kb/vector-shadow` 查看 Qdrant 可用性、历史影子统计和运维对账状态。
 
 ## 导入现有 MySQL 向量
 
@@ -81,6 +76,18 @@ D:\ai\Documents\qq-web\qdrant-runtime\.venv\Scripts\python.exe `
   .\deploy\qdrant\import_mysql_vectors.py `
   --model-version 'BAAI/bge-small-zh-v1.5@354763b9b1357bc9' --validate-only
 ```
+
+脚本默认自动识别旧列：`message_embedding.vector` 存在时直接导入原向量；V10 删列后改为按 `chunk_text` 调用本地 Embedding sidecar 重建。也可显式指定来源：
+
+```powershell
+D:\ai\Documents\qq-web\qdrant-runtime\.venv\Scripts\python.exe `
+  .\deploy\qdrant\import_mysql_vectors.py `
+  --source reembed `
+  --collection qqai_messages_v1_512_cosine_rebuild `
+  --model-version 'BAAI/bge-small-zh-v1.5@354763b9b1357bc9'
+```
+
+重建应使用新的 Collection 名称；完整导入与群/账号对账通过后脚本才切换 Alias。脚本默认拒绝重建当前 Alias 指向的在线 Collection。`--limit` 只用于抽样验证，不会切换 Alias。
 
 快照生成在命名卷中，需导出到 D 盘：
 
@@ -123,4 +130,4 @@ P4 表空间回收演练：
 .\deploy\qdrant\p4-dry-run.ps1
 ```
 
-脚本会把指定 MySQL 备份恢复到独立的 `qq_chat_p4_dry_run_*` 临时库，在副本上执行 `DROP COLUMN vector` 和 `OPTIMIZE TABLE`，核对行数与切片文本，并自动删除临时库。生产库不会被修改。
+脚本会把指定 MySQL 备份恢复到独立的 `qq_chat_p4_dry_run_*` 临时库，直接执行仓库中的 `V10__retire_message_embedding_vector.sql` 和 `OPTIMIZE TABLE`，核对行数与切片文本，并自动删除临时库。生产库不会被修改。

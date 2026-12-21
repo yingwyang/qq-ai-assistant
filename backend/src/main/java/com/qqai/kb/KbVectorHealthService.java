@@ -27,7 +27,6 @@ public class KbVectorHealthService {
 
     private final MessageEmbeddingRepository embeddingRepository;
     private final KbProperties properties;
-    private final KbVectorCache vectorCache;
     private final QdrantKbVectorStore qdrantVectorStore;
 
     private volatile Map<String, Object> cachedHealth;
@@ -38,11 +37,9 @@ public class KbVectorHealthService {
 
     public KbVectorHealthService(MessageEmbeddingRepository embeddingRepository,
                                  KbProperties properties,
-                                 KbVectorCache vectorCache,
                                  QdrantKbVectorStore qdrantVectorStore) {
         this.embeddingRepository = embeddingRepository;
         this.properties = properties;
-        this.vectorCache = vectorCache;
         this.qdrantVectorStore = qdrantVectorStore;
     }
 
@@ -96,10 +93,6 @@ public class KbVectorHealthService {
                 break;
             }
         }
-        if (deleted > 0) {
-            vectorCache.invalidateAll();
-        }
-
         lastCleanupAt = Instant.now();
         lastCleanupDeleted = deleted;
         lastCleanupError = null;

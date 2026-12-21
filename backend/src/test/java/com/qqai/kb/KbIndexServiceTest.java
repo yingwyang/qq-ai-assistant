@@ -55,7 +55,7 @@ class KbIndexServiceTest {
         String first = service.indexMessage(7L);
         assertEquals("indexed:1", first);
         verify(embeddingRepository).saveAll(anyList());
-        verify(qdrant).upsertMessage(eq(message), anyList());
+        verify(qdrant).upsertMessage(eq(message), anyList(), anyList());
 
         // 第二次：库中已有同 hash 的切片 → 跳过，不再调 embedding
         MessageEmbedding existing = new MessageEmbedding();
@@ -64,7 +64,7 @@ class KbIndexServiceTest {
         String second = service.indexMessage(7L);
         assertEquals("skipped", second);
         verify(client, org.mockito.Mockito.times(1)).embed(anyList());
-        verify(qdrant, times(2)).upsertMessage(eq(message), anyList());
+        verify(qdrant, times(1)).upsertMessage(eq(message), anyList(), anyList());
     }
 
     @Test

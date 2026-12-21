@@ -22,8 +22,6 @@ public interface MessageEmbeddingRepository extends JpaRepository<MessageEmbeddi
 
     long countByMessageId(Long messageId);
 
-    List<MessageEmbedding> findByGroupId(String groupId);
-
     long countByModelAndDim(String model, int dim);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)

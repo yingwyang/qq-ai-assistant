@@ -337,7 +337,7 @@ kb:
     processing-timeout-seconds: ${KB_VECTOR_SYNC_PROCESSING_TIMEOUT_SECONDS:120}
     max-backoff-seconds: ${KB_VECTOR_SYNC_MAX_BACKOFF_SECONDS:300}
   qdrant:
-    # 默认关闭；本地验证时通过环境变量开启 mysql / shadow / qdrant。
+    # P4 后向量检索只有 Qdrant 路径；关闭或不可用时降级为关键词召回。
     enabled: ${KB_QDRANT_ENABLED:false}
     url: ${KB_QDRANT_URL:http://127.0.0.1:6333}
     collection: ${KB_QDRANT_COLLECTION:qqai_messages_current}
@@ -346,7 +346,6 @@ kb:
     timeout-ms: ${KB_QDRANT_TIMEOUT_MS:1500}
     reconcile-interval-ms: ${KB_QDRANT_RECONCILE_INTERVAL_MS:300000}
     drift-warn-threshold: ${KB_QDRANT_DRIFT_WARN_THRESHOLD:200}
-    mode: ${KB_QDRANT_MODE:mysql}
   retrieval:
     final-k: ${KB_FINAL_K:5}
     max-chars: ${KB_MAX_CHARS:300}
@@ -355,9 +354,6 @@ kb:
     recall-k: ${KB_RECALL_K:20}
     max-terms: ${KB_MAX_TERMS:5}
     min-score: ${KB_MIN_SCORE:0.8}
-    vector-cache-enabled: ${KB_VECTOR_CACHE_ENABLED:true}
-    vector-cache-ttl-seconds: ${KB_VECTOR_CACHE_TTL_SECONDS:300}
-    vector-cache-max-groups: ${KB_VECTOR_CACHE_MAX_GROUPS:2}
     # 命中锚点前后各取最多 2 条有效同群消息作为背景；检索 Top-K/召回指标仍按锚点原 ID 计算。
     neighbor-expansion-enabled: ${KB_NEIGHBOR_EXPANSION_ENABLED:true}
     neighbor-before: ${KB_NEIGHBOR_BEFORE:2}

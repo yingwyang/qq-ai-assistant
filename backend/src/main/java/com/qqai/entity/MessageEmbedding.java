@@ -11,9 +11,7 @@ import jakarta.persistence.UniqueConstraint;
 
 import java.time.LocalDateTime;
 
-/**
- * 群消息切片向量（RAG B1）。一条消息可切成多片，{@code (message_id, chunk_index)} 唯一。
- */
+/** 群消息切片元数据。向量本体由 Qdrant 保存，本表不再保存 JSON 向量列。 */
 @Entity
 @Table(name = "message_embedding",
         uniqueConstraints = @UniqueConstraint(name = "uk_msg_chunk", columnNames = {"message_id", "chunk_index"}),
@@ -39,10 +37,6 @@ public class MessageEmbedding {
     @Column(name = "chunk_text", nullable = false, columnDefinition = "TEXT")
     private String chunkText;
 
-    /** JSON 数组，512 维（bge-small-zh-v1.5）。 */
-    @Column(name = "vector", nullable = false, columnDefinition = "TEXT")
-    private String vector;
-
     @Column(name = "model", nullable = false, length = 64)
     private String model;
 
@@ -65,8 +59,6 @@ public class MessageEmbedding {
     public void setChunkIndex(int chunkIndex) { this.chunkIndex = chunkIndex; }
     public String getChunkText() { return chunkText; }
     public void setChunkText(String chunkText) { this.chunkText = chunkText; }
-    public String getVector() { return vector; }
-    public void setVector(String vector) { this.vector = vector; }
     public String getModel() { return model; }
     public void setModel(String model) { this.model = model; }
     public int getDim() { return dim; }

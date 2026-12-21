@@ -1,7 +1,6 @@
 package com.qqai.kb;
 
 import com.qqai.entity.Message;
-import com.qqai.repository.MessageEmbeddingRepository;
 import com.qqai.repository.MessageRepository;
 import com.qqai.service.MessageService;
 import org.slf4j.Logger;
@@ -35,45 +34,19 @@ public class KbSearchService {
     private final KbProperties properties;
     private final KbEmbeddingClient embeddingClient;
     private final MessageRepository messageRepository;
-    private final MySqlKbVectorStore mysqlVectorStore;
     private final QdrantKbVectorStore qdrantVectorStore;
-    private final KbVectorShadowMetrics shadowMetrics;
     private KbNeighborhoodExpander neighborhoodExpander;
-
-    /** 兼容旧测试的构造器：不启用向量缓存。 */
-    public KbSearchService(MessageService messageService, KbProperties properties,
-                           KbEmbeddingClient embeddingClient,
-                           MessageEmbeddingRepository embeddingRepository,
-                           MessageRepository messageRepository) {
-        this(messageService, properties, embeddingClient, messageRepository,
-                new MySqlKbVectorStore(embeddingRepository, messageRepository, null),
-                null, new KbVectorShadowMetrics());
-    }
-
-    public KbSearchService(MessageService messageService, KbProperties properties,
-                           KbEmbeddingClient embeddingClient,
-                           MessageEmbeddingRepository embeddingRepository,
-                           MessageRepository messageRepository,
-                           KbVectorCache vectorCache) {
-        this(messageService, properties, embeddingClient, messageRepository,
-                new MySqlKbVectorStore(embeddingRepository, messageRepository, vectorCache),
-                null, new KbVectorShadowMetrics());
-    }
 
     @Autowired
     public KbSearchService(MessageService messageService, KbProperties properties,
                            KbEmbeddingClient embeddingClient,
                            MessageRepository messageRepository,
-                           MySqlKbVectorStore mysqlVectorStore,
-                           QdrantKbVectorStore qdrantVectorStore,
-                           KbVectorShadowMetrics shadowMetrics) {
+                           QdrantKbVectorStore qdrantVectorStore) {
         this.messageService = messageService;
         this.properties = properties;
         this.embeddingClient = embeddingClient;
         this.messageRepository = messageRepository;
-        this.mysqlVectorStore = mysqlVectorStore;
         this.qdrantVectorStore = qdrantVectorStore;
-        this.shadowMetrics = shadowMetrics;
     }
 
     public boolean isEnabled() {
@@ -206,34 +179,13 @@ public class KbSearchService {
         try {
             float[] queryVector = embeddingClient.embedOne(query);
             int limit = Math.max(1, properties.getRetrieval().getRecallK());
-            KbProperties.VectorMode mode = properties.getQdrant().getMode();
-            if (mode == KbProperties.VectorMode.QDRANT) {
-                if (qdrantVectorStore == null || !qdrantVectorStore.available()) return List.of();
-                return qdrantVectorStore.search(groupId, selfQq, queryVector, limit, VECTOR_MIN_SCORE);
+            if (!properties.getQdrant().isEnabled()
+                    || qdrantVectorStore == null || !qdrantVectorStore.available()) {
+                return List.of();
             }
-            if (mode == KbProperties.VectorMode.SHADOW) {
-                List<KbVectorHit> mysql = searchSafely(mysqlVectorStore, groupId, selfQq,
-                        queryVector, limit, VECTOR_MIN_SCORE);
-                List<KbVectorHit> qdrant = qdrantVectorStore != null && qdrantVectorStore.available()
-                        ? searchSafely(qdrantVectorStore, groupId, selfQq, queryVector, limit, VECTOR_MIN_SCORE)
-                        : List.of();
-                if (shadowMetrics != null) shadowMetrics.compare(mysql, qdrant, limit);
-                return mysql;
-            }
-            return searchSafely(mysqlVectorStore, groupId, selfQq, queryVector, limit, VECTOR_MIN_SCORE);
+            return qdrantVectorStore.search(groupId, selfQq, queryVector, limit, VECTOR_MIN_SCORE);
         } catch (Exception e) {
             log.debug("向量检索不可用，降级关键词: {}", e.getMessage());
-            return List.of();
-        }
-    }
-
-    private List<KbVectorHit> searchSafely(KbVectorStore store, String groupId, String selfQq,
-                                           float[] queryVector, int limit, double minScore) {
-        if (store == null) return List.of();
-        try {
-            return store.search(groupId, selfQq, queryVector, limit, minScore);
-        } catch (Exception e) {
-            log.debug("{} 向量检索失败: {}", store.name(), e.getMessage());
             return List.of();
         }
     }

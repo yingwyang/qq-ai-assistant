@@ -49,14 +49,18 @@ public class QdrantKbVectorStore implements KbVectorStore {
         return "qdrant";
     }
 
-    public void upsertMessage(Message message, List<MessageEmbedding> rows) {
+    public void upsertMessage(Message message, List<MessageEmbedding> rows, List<float[]> vectors) {
         if (!writeRequired()) return;
         if (message == null || rows == null || rows.isEmpty()) return;
+        if (vectors == null || vectors.size() != rows.size()) {
+            throw new IllegalArgumentException("Qdrant 向量数量与切片数量不一致");
+        }
         try {
             ObjectNode body = objectMapper.createObjectNode();
             ArrayNode points = body.putArray("points");
-            for (MessageEmbedding row : rows) {
-                float[] values = objectMapper.readValue(row.getVector(), float[].class);
+            for (int i = 0; i < rows.size(); i++) {
+                MessageEmbedding row = rows.get(i);
+                float[] values = vectors.get(i);
                 ObjectNode point = points.addObject();
                 point.put("id", QdrantPointIds.forChunk(row.getMessageId(), row.getChunkIndex()));
                 ArrayNode vector = point.putArray("vector");

@@ -99,9 +99,7 @@ public class KbProperties {
         public void setMaxBackoffSeconds(int maxBackoffSeconds) { this.maxBackoffSeconds = maxBackoffSeconds; }
     }
 
-    public enum VectorMode { MYSQL, SHADOW, QDRANT }
-
-    /** Qdrant 查询路径；默认关闭，确认影子对比后再切换。 */
+    /** Qdrant 向量索引；关闭时检索降级为关键词。 */
     public static class Qdrant {
         private boolean enabled = false;
         private String url = "http://127.0.0.1:6333";
@@ -111,7 +109,6 @@ public class KbProperties {
         private int timeoutMs = 1500;
         private long reconcileIntervalMs = 300000;
         private long driftWarnThreshold = 200;
-        private VectorMode mode = VectorMode.MYSQL;
 
         public boolean isEnabled() { return enabled; }
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
@@ -129,8 +126,6 @@ public class KbProperties {
         public void setReconcileIntervalMs(long reconcileIntervalMs) { this.reconcileIntervalMs = reconcileIntervalMs; }
         public long getDriftWarnThreshold() { return driftWarnThreshold; }
         public void setDriftWarnThreshold(long driftWarnThreshold) { this.driftWarnThreshold = driftWarnThreshold; }
-        public VectorMode getMode() { return mode; }
-        public void setMode(VectorMode mode) { this.mode = mode; }
     }
 
     public static class Retrieval {
@@ -148,12 +143,6 @@ public class KbProperties {
         private int maxTerms = 5;
         /** 低于该分数的候选不注入。 */
         private double minScore = 0.8;
-        /** 是否启用按群的向量解析缓存。 */
-        private boolean vectorCacheEnabled = true;
-        /** 向量缓存 TTL（秒）。 */
-        private int vectorCacheTtlSeconds = 300;
-        /** 最多缓存多少个群的向量（LRU）。 */
-        private int vectorCacheMaxGroups = 2;
         /** 是否给生成链路补充命中消息前后的同群邻域背景；检索排名与评测锚点保持不变。 */
         private boolean neighborExpansionEnabled = true;
         /** 命中消息之前最多带入几条有效邻域消息（默认与开题「前后各 2 条」一致）。 */
@@ -179,12 +168,6 @@ public class KbProperties {
         public void setMaxTerms(int maxTerms) { this.maxTerms = maxTerms; }
         public double getMinScore() { return minScore; }
         public void setMinScore(double minScore) { this.minScore = minScore; }
-        public boolean isVectorCacheEnabled() { return vectorCacheEnabled; }
-        public void setVectorCacheEnabled(boolean vectorCacheEnabled) { this.vectorCacheEnabled = vectorCacheEnabled; }
-        public int getVectorCacheTtlSeconds() { return vectorCacheTtlSeconds; }
-        public void setVectorCacheTtlSeconds(int vectorCacheTtlSeconds) { this.vectorCacheTtlSeconds = vectorCacheTtlSeconds; }
-        public int getVectorCacheMaxGroups() { return vectorCacheMaxGroups; }
-        public void setVectorCacheMaxGroups(int vectorCacheMaxGroups) { this.vectorCacheMaxGroups = vectorCacheMaxGroups; }
         public boolean isNeighborExpansionEnabled() { return neighborExpansionEnabled; }
         public void setNeighborExpansionEnabled(boolean neighborExpansionEnabled) { this.neighborExpansionEnabled = neighborExpansionEnabled; }
         public int getNeighborBefore() { return neighborBefore; }

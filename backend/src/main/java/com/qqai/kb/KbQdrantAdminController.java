@@ -43,7 +43,7 @@ public class KbQdrantAdminController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("enabled", q.isEnabled());
         data.put("available", vectorStore.available());
-        data.put("mode", q.getMode());
+        data.put("mode", "qdrant");
         data.put("collection", q.getCollection());
         data.put("modelVersion", q.getModelVersion());
         data.put("metrics", shadowMetrics.snapshot());

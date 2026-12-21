@@ -107,12 +107,11 @@ class QdrantKbVectorStoreTest {
             row.setGroupId("g-1");
             row.setChunkIndex(0);
             row.setChunkText("hello chunk");
-            row.setVector("[0.1,0.2]");
             row.setModel("BAAI/bge-small-zh-v1.5");
             row.setDim(2);
             row.setContentHash("hash");
 
-            store.upsertMessage(message, List.of(row));
+            store.upsertMessage(message, List.of(row), List.of(new float[]{0.1f, 0.2f}));
             store.deleteByMessageId(42L);
 
             JsonNode upsert = new ObjectMapper().readTree(upsertBody.get());
