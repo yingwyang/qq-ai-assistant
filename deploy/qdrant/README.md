@@ -124,6 +124,16 @@ P4 退役前只读检查：
 
 该脚本只检查稳定期、漂移、失败任务、孤儿向量和快照新鲜度，不会删除或修改 MySQL 向量列。
 
+P4 切换前只读预检：
+
+```powershell
+.\deploy\qdrant\p4-cutover-preflight.ps1 `
+  -RepoRoot D:\ai\Documents\qq-web\qq-ai-assistant-p4 `
+  -EnvFile D:\ai\Documents\qq-web\qq-ai-assistant\backend\.env
+```
+
+生产切换、V10/Flyway 顺序、OPTIMIZE、验收和回滚步骤见 `P4-CUTOVER-RUNBOOK.md`。
+
 P4 表空间回收演练：
 
 ```powershell
