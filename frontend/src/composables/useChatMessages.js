@@ -160,6 +160,7 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
   const loadGroupMembers = async (gid) => {
     try {
       const members = await messageApi.getGroupMembers(gid);
+      if (String(gid) !== String(groupId.value || '')) return;
       const map = new Map();
       (members || []).forEach(m => {
         if (m.qq) {
@@ -205,14 +206,21 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
   let initializing = false;
   const loadMessages = async (showLoading = true, scrollToBottomFlag = true) => {
     const seq = ++loadSeq;
+    const requestGroup = props.group?.groupId || '';
+    const requestAccount = props.group?.official ? 'official' : (props.group?.ownerQq || '');
+    const scopeMatches = () => seq === loadSeq
+      && String(requestGroup) === String(groupId.value || '')
+      && String(requestAccount) === String(selfQq.value || '');
     initializing = true;
     atBottomState.value = false;
+    isLoadingMore.value = false;
+    // 群或接收账号切换时先清空旧可见消息与日报；慢响应只认当前作用域。
+    messages.value = [];
+    currentGroupName.value = '';
+    resetDigest();
     try {
       const g = resolveGroup();
       if (!g) {
-        messages.value = [];
-        currentGroupName.value = '';
-        resetDigest();
         initializing = false;
         return;
       }
@@ -235,7 +243,7 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
         messageApi.getMessagesByGroupIdPaged(gid, 0, PAGE_SIZE, sq),
         messageApi.getGroupReadState(gid).catch(() => null),
       ]);
-      if (seq !== loadSeq) return;
+      if (!scopeMatches()) return;
       const list = sortMessagesAsc(response.messages || []);
       messages.value = list;
       lastSeenMessageId.value = readState?.lastSeenMessageId ?? null;
@@ -256,19 +264,20 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
 
       if (scrollToBottomFlag) pendingScroll = true;
     } catch (error) {
+      if (!scopeMatches()) return;
       logger.error('加载消息失败:', error);
       if (showLoading) showToast(`加载消息失败: ${error.message}`, 'error');
     } finally {
-      if (seq === loadSeq) {
+      if (scopeMatches()) {
         if (showLoading) isLoading.value = false;
         const release = () => setTimeout(() => {
-          if (seq === loadSeq) initializing = false;
+          if (scopeMatches()) initializing = false;
         }, 400);
         if (pendingScroll) {
           pendingScroll = false;
           await nextTick();
           requestAnimationFrame(() => requestAnimationFrame(() => {
-            if (seq !== loadSeq) return;
+            if (!scopeMatches()) return;
             scrollToBottom(false);
             release();
           }));
@@ -281,6 +290,12 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
 
   const loadMoreMessages = async () => {
     if (!hasMore.value || isLoadingMore.value || !groupId.value || !selfQq.value) return;
+    const seq = loadSeq;
+    const requestGroup = groupId.value;
+    const requestAccount = selfQq.value;
+    const scopeMatches = () => seq === loadSeq
+      && String(requestGroup) === String(groupId.value || '')
+      && String(requestAccount) === String(selfQq.value || '');
     isLoadingMore.value = true;
     const container = messagesContainer.value;
     const prevScrollHeight = container?.scrollHeight || 0;
@@ -292,6 +307,7 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
         const legacy = await messageApi.getMessagesByGroupIdPaged(
           groupId.value, currentPage.value, PAGE_SIZE, selfQq.value
         );
+        if (!scopeMatches()) return;
         const legacyOlder = sortMessagesAsc(legacy.messages || []);
         const existing = new Set(messages.value.map(m => m.id));
         messages.value = [...legacyOlder.filter(m => !existing.has(m.id)), ...messages.value];
@@ -302,6 +318,7 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
       const response = await messageApi.getMessagesBefore(
         groupId.value, oldest.serverRecvMs, oldest.id, PAGE_SIZE, selfQq.value
       );
+      if (!scopeMatches()) return;
       const older = sortMessagesAsc(response.messages || []);
       if (older.length === 0) {
         hasMore.value = false;
@@ -318,18 +335,27 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
         }
       });
     } catch (error) {
-      logger.error('加载更多消息失败:', error);
-      currentPage.value -= 1;
+      if (scopeMatches()) {
+        logger.error('加载更多消息失败:', error);
+        currentPage.value -= 1;
+      }
     } finally {
-      isLoadingMore.value = false;
+      if (scopeMatches()) isLoadingMore.value = false;
     }
   };
 
   const fetchIncremental = async () => {
     if (!groupId.value || !selfQq.value || messages.value.length === 0) return;
+    const seq = loadSeq;
+    const requestGroup = groupId.value;
+    const requestAccount = selfQq.value;
+    const scopeMatches = () => seq === loadSeq
+      && String(requestGroup) === String(groupId.value || '')
+      && String(requestAccount) === String(selfQq.value || '');
     try {
       const afterId = getLastMessageId();
       const newMessages = await messageApi.getMessagesSince(groupId.value, afterId, selfQq.value);
+      if (!scopeMatches()) return;
       if (!newMessages?.length) return;
       const wasAtBottom = !initializing && isAtBottom();
       newMessages.forEach(mergeMessage);
@@ -337,7 +363,7 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
       if (!wasAtBottom) refreshUnseenCount();
       emit('new-message-arrived');
     } catch (error) {
-      logger.warn('增量拉取失败:', error);
+      if (scopeMatches()) logger.warn('增量拉取失败:', error);
     }
   };
 
@@ -553,10 +579,11 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
     if (unseenTimer) clearTimeout(unseenTimer);
     unseenTimer = setTimeout(async () => {
       unseenTimer = null;
-      const account = props.group?.official ? '' : (props.group?.ownerQq || '');
+      const currentAccount = () => (props.group?.official ? '' : (props.group?.ownerQq || ''));
+      const account = currentAccount();
       try {
         const res = await messageApi.getUnreadCount(gid, account);
-        if (gid !== groupId.value) return;
+        if (String(gid) !== String(groupId.value || '') || account !== currentAccount()) return;
         unseenCount.value = Number(res?.count) || 0;
       } catch (e) {
         logger.warn('统计未读条数失败:', e);

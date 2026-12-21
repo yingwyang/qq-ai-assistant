@@ -18,6 +18,12 @@ if (!TOKEN) {
   console.error('用法: node scripts/check-chat-history-states.mjs <JWT> [baseUrl]');
   process.exit(2);
 }
+let uid = 0;
+try {
+  const payload = TOKEN.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+  uid = Number(JSON.parse(Buffer.from(payload, 'base64').toString('utf8')).uid);
+} catch { /* 用非法值让下面的等待明确失败 */ }
+const SCOPED_KEY = `astrbot_current_conversation_${uid}_general_general`;
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push({ name, ok, detail });
@@ -41,7 +47,7 @@ const browser = await chromium.launch({
 });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
 await ctx.addCookies([{ name: 'qqai_token', value: TOKEN, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Lax' }]);
-await ctx.addInitScript(() => localStorage.setItem('astrbot_current_conversation', 'conv-current'));
+await ctx.addInitScript((key) => localStorage.setItem(key, 'conv-current'), SCOPED_KEY);
 await ctx.route('**/api/astrbot/conversations**', async (route) => {
   const req = route.request();
   const path = new URL(req.url()).pathname;
@@ -110,12 +116,14 @@ await chatError.waitFor({ state: 'visible', timeout: 8000 });
 check('切换会话失败给出可重试提示', (await chatError.innerText()).includes('对话加载失败') && (await chatError.innerText()).includes('已保留当前对话'));
 check('切换失败时原会话消息与当前会话 id 均保持不变',
   (await page.locator('.chat-messages').innerText()).includes('已打开的测试消息')
-  && (await page.evaluate(() => localStorage.getItem('astrbot_current_conversation'))) === 'conv-current');
+  && (await page.evaluate((key) => localStorage.getItem(key), SCOPED_KEY)) === 'conv-current');
 
 detailFail = false;
 await chatError.locator('.chat-inline-retry').click();
 await page.locator('.chat-messages').getByText('另一段历史消息', { exact: true }).waitFor({ state: 'visible', timeout: 8000 });
-check('重试成功后才切换到目标会话并清除错误', (await chatError.count()) === 0 && (await page.evaluate(() => localStorage.getItem('astrbot_current_conversation'))) === 'conv-other');
+check('重试成功后才切换到目标会话并清除错误',
+  (await chatError.count()) === 0
+  && (await page.evaluate((key) => localStorage.getItem(key), SCOPED_KEY)) === 'conv-other');
 
 const newBtn = page.locator('.right-panel button[title="新对话"]').first();
 await newBtn.click();
@@ -126,7 +134,7 @@ check('点击「新对话」提交的请求体不包含 DOM 事件或多余 titl
 
 createMode = 'success';
 await chatError.locator('.chat-inline-retry').click();
-await page.waitForFunction(() => localStorage.getItem('astrbot_current_conversation') === 'conv-created', null, { timeout: 8000 });
+await page.waitForFunction((key) => localStorage.getItem(key) === 'conv-created', SCOPED_KEY, { timeout: 8000 });
 check('重试新建成功后切到新会话并清空消息区', (await page.locator('.chat-messages .empty-chat').count()) === 1 && (await chatError.count()) === 0);
 check('重试请求仍然没有把点击事件写进 title', createBodies.length === 2 && createBodies.every((b) => b && typeof b === 'object' && !('title' in b)));
 check('全流程无未捕获页面异常', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));

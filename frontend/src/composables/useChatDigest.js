@@ -119,7 +119,7 @@ export function useChatDigest(groupId, selfQq) {
     } catch (e) {
       if (key === contextKey()) showToast(e?.message || '推送失败', 'error');
     } finally {
-      digestPushing.value = false;
+      if (key === contextKey()) digestPushing.value = false;
     }
   };
 
@@ -133,6 +133,9 @@ export function useChatDigest(groupId, selfQq) {
     digestHistory.value = [];
     digestExpanded.value = false;
     digestHistoryLoading.value = false;
+    digestGenerating.value = false;
+    digestPushing.value = false;
+    digestExporting.value = false;
     if (!gid || !currentSelfQq()) {
       return;
     }
@@ -181,7 +184,7 @@ export function useChatDigest(groupId, selfQq) {
       logger.warn('[digest] 生成今日速览失败:', error);
       showToast(error?.message || '生成今日速览失败', 'error');
     } finally {
-      digestGenerating.value = false;
+      if (seq === digestLoadSeq && key === contextKey()) digestGenerating.value = false;
     }
   };
 
@@ -194,6 +197,9 @@ export function useChatDigest(groupId, selfQq) {
     digestHistory.value = [];
     digestExpanded.value = false;
     digestHistoryLoading.value = false;
+    digestGenerating.value = false;
+    digestPushing.value = false;
+    digestExporting.value = false;
     historyPanelOpen.value = false;
     pushConfirmOpen.value = false;
   };
@@ -239,9 +245,9 @@ export function useChatDigest(groupId, selfQq) {
       URL.revokeObjectURL(url);
       showToast(`已导出 ${list.length} 期速览`, 'success');
     } catch (e) {
-      showToast(e?.message || '导出失败', 'error');
+      if (key === contextKey()) showToast(e?.message || '导出失败', 'error');
     } finally {
-      digestExporting.value = false;
+      if (key === contextKey()) digestExporting.value = false;
     }
   };
 

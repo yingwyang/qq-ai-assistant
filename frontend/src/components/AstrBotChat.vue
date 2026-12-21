@@ -883,10 +883,30 @@ export default {
     const conversations = ref([]);
     const currentConversationId = ref(null);
     const currentConversationTitle = ref('');
+    let conversationScopeEpoch = 0;
+    let conversationLoadSeq = 0;
     // 同一登录用户在同一群可绑定多个接收账号；会话状态、当前选中项都必须带账号作用域。
     const conversationScopeKey = () => {
       if (!props.userId) return null;
       return `astrbot_current_conversation_${props.userId}_${props.groupId || 'general'}_${props.selfQq || 'general'}`;
+    };
+    const conversationScopeIdentity = () => [
+      props.userId || '',
+      props.groupId || '',
+      props.selfQq || ''
+    ].join('\u0000');
+    const snapshotConversationScope = () => ({
+      epoch: conversationScopeEpoch,
+      identity: conversationScopeIdentity(),
+      storageKey: conversationScopeKey()
+    });
+    const isConversationScopeCurrent = (scope) => !!scope
+      && scope.epoch === conversationScopeEpoch
+      && scope.identity === conversationScopeIdentity()
+      && scope.storageKey === conversationScopeKey();
+    const invalidateConversationScope = () => {
+      conversationScopeEpoch += 1;
+      conversationLoadSeq += 1;
     };
     const rememberCurrentConversation = (conversationId) => {
       localStorage.removeItem('astrbot_current_conversation');
@@ -1761,38 +1781,47 @@ export default {
     // 加载对话列表
     const loadConversations = async () => {
       const seq = ++conversationsRequestSeq;
+      const scope = snapshotConversationScope();
       conversationsLoading.value = true;
       conversationsError.value = '';
       try {
-        const scope = {};
+        const query = {};
         if (props.groupId) {
-          scope.groupId = props.groupId;
-          scope.selfQq = props.selfQq || '';
+          query.groupId = props.groupId;
+          query.selfQq = props.selfQq || '';
         }
-        const response = await astrBotApi.getConversations(scope);
+        const response = await astrBotApi.getConversations(query);
         // 兼容多种响应结构：直接数组、{ data: [...] }、{ status: 'ok', data: [...] }
         const list = response?.data !== undefined ? response.data : (response || []);
-        if (seq !== conversationsRequestSeq) return;
+        if (seq !== conversationsRequestSeq || !isConversationScopeCurrent(scope)) return;
         conversations.value = Array.isArray(list) ? list : [];
       } catch (error) {
-        if (seq !== conversationsRequestSeq) return;
+        if (seq !== conversationsRequestSeq || !isConversationScopeCurrent(scope)) return;
         logger.error('加载对话列表失败:', error);
         // 初次失败：显示错误态而不是空态；已有成功列表：保留旧记录并明确标注刷新失败。
         conversationsError.value = '对话历史加载失败，请检查网络后重试。';
       } finally {
-        if (seq === conversationsRequestSeq) conversationsLoading.value = false;
+        if (seq === conversationsRequestSeq && isConversationScopeCurrent(scope)) {
+          conversationsLoading.value = false;
+        }
       }
     };
 
     // 加载特定对话的消息
-    const loadConversation = async (conversationId) => {
+    const loadConversation = async (conversationId, expectedScope = null) => {
+      const scope = expectedScope || snapshotConversationScope();
+      if (!isConversationScopeCurrent(scope)) return false;
+      const loadSeq = ++conversationLoadSeq;
+      const active = () => loadSeq === conversationLoadSeq && isConversationScopeCurrent(scope);
       if (!conversationId || conversationId === 'null' || conversationId === 'undefined') {
+        if (!active()) return false;
         currentConversationId.value = null;
         currentConversationTitle.value = '';
         messages.value = [];
         forgetCurrentConversation();
+        isLoading.value = false;
         showToast('请选择或新建一个对话', 'warning');
-        return;
+        return false;
       }
       dismissConversationError();
       // 选中会话后先收起历史浮层：即使读取失败，主消息区的错误与重试也不会被浮层遮住。
@@ -1801,15 +1830,16 @@ export default {
         isLoading.value = true;
 
         const convData = await astrBotApi.getConversation(conversationId, props.groupId ? props.selfQq : undefined);
+        if (!active()) return false;
         const conv = convData && convData.status === 'ok' ? convData.data : convData;
-        if (conv) {
-          currentConversationTitle.value = conv.title || '新对话';
-        }
+        const nextTitle = conv ? (conv.title || '新对话') : currentConversationTitle.value;
 
         const msgData = await astrBotApi.getConversationMessages(conversationId, 0, 50, props.groupId ? props.selfQq : undefined);
+        if (!active()) return false;
         const msgList = msgData && msgData.status === 'ok'
           ? msgData.data
           : (Array.isArray(msgData) ? msgData : []);
+        currentConversationTitle.value = nextTitle;
         messages.value = msgList.map(msg => ({
           text: msg.content,
           sender: msg.role === 'USER' ? (props.userNickname || '我') : 'AstrBot',
@@ -1846,8 +1876,12 @@ export default {
           }
         }
 
-        nextTick(() => scrollToBottom());
+        nextTick(() => {
+          if (active()) scrollToBottom();
+        });
+        return true;
       } catch (error) {
+        if (!active()) return false;
         const msg = error?.message || '';
         if (msg.includes('对话不存在') || msg.includes('不存在')) {
           // 对话已失效，清空当前对话并提示用户新建
@@ -1863,13 +1897,16 @@ export default {
           conversationError.value = '对话加载失败，已保留当前对话。请检查网络后重试。';
           retryConversationError = () => loadConversation(conversationId);
         }
+        return false;
       } finally {
-        isLoading.value = false;
+        if (active()) isLoading.value = false;
       }
     };
 
     // 创建新对话（可选传入自定义标题，用于 AI 分析场景带群名）
-    const createNewConversation = async (titleOverride = null) => {
+    const createNewConversation = async (titleOverride = null, expectedScope = null) => {
+      const scope = expectedScope || snapshotConversationScope();
+      if (!isConversationScopeCurrent(scope)) return null;
       // 模板按钮不传参；若收到 DOM 事件等非字符串值，不能把它当作标题序列化进请求体。
       const customTitle = typeof titleOverride === 'string' && titleOverride.trim() ? titleOverride.trim() : null;
       dismissConversationError();
@@ -1882,6 +1919,7 @@ export default {
         if (customTitle) request.title = customTitle;
 
         const response = await astrBotApi.createConversation(request);
+        if (!isConversationScopeCurrent(scope)) return null;
         const newConv = response && response.status === 'ok' ? response.data : response;
         if (newConv) {
           conversations.value.unshift(newConv);
@@ -1889,13 +1927,16 @@ export default {
           currentConversationTitle.value = String(newConv.title || customTitle || '新对话');
           messages.value = [];
           rememberCurrentConversation(newConv.conversationId);
+          return newConv;
         } else {
           throw new Error('服务端未返回新对话信息');
         }
       } catch (error) {
+        if (!isConversationScopeCurrent(scope)) return null;
         logger.error('创建新对话失败:', error);
         conversationError.value = '新建对话失败，当前页面内容未变。请检查网络后重试。';
         retryConversationError = () => createNewConversation(customTitle);
+        return null;
       }
     };
 
@@ -1915,12 +1956,15 @@ export default {
     const confirmDelete = async () => {
       const conversationId = conversationToDelete.value;
       if (!conversationId) return;
+      const scope = snapshotConversationScope();
+      if (!isConversationScopeCurrent(scope)) return;
 
       showConfirmDialog.value = false;
       isLoading.value = true;
 
       try {
         const response = await astrBotApi.deleteConversation(conversationId, props.groupId ? props.selfQq : undefined);
+        if (!isConversationScopeCurrent(scope)) return;
 
         if (!response || response.status === 'ok' || response.deleted) {
           // 从列表中移除
@@ -1940,11 +1984,14 @@ export default {
           showToast('删除失败: ' + (response?.message || '未知错误'), 'error');
         }
       } catch (error) {
+        if (!isConversationScopeCurrent(scope)) return;
         logger.error('删除对话失败:', error);
         showToast('删除对话失败: ' + error.message, 'error');
       } finally {
-        isLoading.value = false;
-        conversationToDelete.value = null;
+        if (isConversationScopeCurrent(scope)) {
+          isLoading.value = false;
+          conversationToDelete.value = null;
+        }
       }
     };
 
@@ -2081,6 +2128,8 @@ export default {
     const sendMessage = async () => {
       const text = inputMessage.value.trim();
       if ((!text && !pendingImage.value) || isLoading.value) return;
+      const scope = snapshotConversationScope();
+      if (!isConversationScopeCurrent(scope)) return;
       const userMessage = text || '（图片）';
       const imageFile = pendingImage.value;
       const imagePreview = pendingImagePreview.value;
@@ -2127,11 +2176,12 @@ export default {
               model: request.model
             });
           } finally {
-            imageUploading.value = false;
+            if (isConversationScopeCurrent(scope)) imageUploading.value = false;
           }
         } else {
           response = await astrBotApi.sendMessage(request);
         }
+        if (!isConversationScopeCurrent(scope)) return;
         if (response) {
           if (response.conversationId) {
             currentConversationId.value = response.conversationId;
@@ -2160,6 +2210,7 @@ export default {
           }
         }
       } catch (error) {
+        if (!isConversationScopeCurrent(scope)) return;
         logger.error('发送消息失败:', error);
         // 积分不足：自定义提示条
         if (error && error.errorCode === 'INSUFFICIENT_CREDITS') {
@@ -2186,18 +2237,22 @@ export default {
           });
         }
       } finally {
-        isLoading.value = false;
-        nextTick(() => scrollToBottom());
+        if (isConversationScopeCurrent(scope)) {
+          isLoading.value = false;
+          nextTick(() => scrollToBottom());
+        }
       }
     };
 
     // 从本地存储恢复对话
-    const restoreConversation = async () => {
-      const key = conversationScopeKey();
-      const savedConvId = key ? localStorage.getItem(key) : null;
+    const restoreConversation = async (expectedScope = null) => {
+      const scope = expectedScope || snapshotConversationScope();
+      if (!isConversationScopeCurrent(scope) || !scope.storageKey) return false;
+      const savedConvId = localStorage.getItem(scope.storageKey);
       if (savedConvId) {
-        await loadConversation(savedConvId);
+        return loadConversation(savedConvId, scope);
       }
+      return false;
     };
 
     // 检查 AstrBot 状态（顺带同步当前人格名，顶栏标题用它）
@@ -2328,6 +2383,8 @@ export default {
     // — 新链路（有 messageIds）：调用 /api/astrbot/analyze-selected 接口（后端按 messageIds 查 DB + 渲染 prompts.yml 模板）
     // — 旧链路（无 messageIds 但有 prompt）：fallback 到 sendMessage，保持向后兼容
     const handleAnalysisRequest = async (data) => {
+      const scope = snapshotConversationScope();
+      if (!isConversationScopeCurrent(scope)) return;
       // 简单的 HTML 转义，防止消息内容污染渲染
       const escapeHtml = (text) => {
         if (text == null) return '';
@@ -2357,7 +2414,8 @@ export default {
       const analysisTitle = props.groupName
         ? `${analysisTypeLabel} - ${props.groupName}`
         : `${analysisTypeLabel} - 群聊消息`;
-      await createNewConversation(analysisTitle);
+      const created = await createNewConversation(analysisTitle, scope);
+      if (!created || !isConversationScopeCurrent(scope)) return;
 
       // 添加系统提示消息，将转发的聊天记录折叠在 <details> 中
       const msgCount = Array.isArray(data.messages) ? data.messages.length : 0;
@@ -2404,6 +2462,7 @@ export default {
 
           logger.debug('[analyze-selected] 请求参数:', params);
           const raw = await astrBotApi.analyzeSelected(params);
+          if (!isConversationScopeCurrent(scope)) return;
           // 兼容两种返回包装：{status, analysis, ...} 或直接返回对象
           result = (raw && raw.status === 'ok') ? raw : (raw || {});
 
@@ -2420,6 +2479,7 @@ export default {
           if (props.userNickname) request.userNickname = props.userNickname;
           logger.debug('[fallback sendMessage] 分析请求:', request);
           const response = await astrBotApi.sendMessage(request);
+          if (!isConversationScopeCurrent(scope)) return;
           result = response || {};
           if (response && response.conversationId) {
             currentConversationId.value = response.conversationId;
@@ -2477,6 +2537,7 @@ export default {
           showCreditHintBriefly(cost, balance);
         }
       } catch (error) {
+        if (!isConversationScopeCurrent(scope)) return;
         logger.error('分析失败:', error);
         if (error && error.errorCode === 'INSUFFICIENT_CREDITS') {
           const need = (error.details && error.details.need) || 0;
@@ -2501,8 +2562,10 @@ export default {
           });
         }
       } finally {
-        isLoading.value = false;
-        nextTick(() => scrollToBottom());
+        if (isConversationScopeCurrent(scope)) {
+          isLoading.value = false;
+          nextTick(() => scrollToBottom());
+        }
       }
     };
 
@@ -2511,8 +2574,9 @@ export default {
     onMounted(async () => {
       await loadSettings();
       checkStatus();
+      const initialScope = snapshotConversationScope();
       loadConversations();
-      restoreConversation();
+      restoreConversation(initialScope);
       _statusInterval = setInterval(checkStatus, 30000);
 
       // ========== 先从 localStorage 恢复当前会话的模型选择 ==========
@@ -2576,15 +2640,28 @@ export default {
     // 监听 userId 变化，重新加载设置和会话（用户切换账号时）
     watch(() => props.userId, async (newUserId, oldUserId) => {
       if (newUserId && newUserId !== oldUserId) {
-        // 清除旧用户的会话数据
+        // 先推进作用域代次，使所有在途响应立即失效，再清空旧用户的可见数据。
+        invalidateConversationScope();
+        conversationsRequestSeq += 1;
         localStorage.removeItem('astrbot_current_conversation');
         currentConversationId.value = null;
         currentConversationTitle.value = '';
         messages.value = [];
         conversations.value = [];
+        conversationsLoading.value = false;
+        isLoading.value = false;
+        imageUploading.value = false;
+        showConversationList.value = false;
+        showConfirmDialog.value = false;
+        conversationToDelete.value = null;
+        dismissConversationError();
+        clearPendingImage();
+        const scope = snapshotConversationScope();
         // 重新加载当前用户的数据
         loadSettings();
         await loadConversations();
+        if (!isConversationScopeCurrent(scope)) return;
+        await restoreConversation(scope);
       }
     });
 
@@ -2592,17 +2669,27 @@ export default {
     // localStorage 中各自保存的当前会话互不覆盖，切回原账号可恢复原账号的对话。
     watch(() => [props.groupId, props.selfQq], async (next, prev) => {
       if (!props.userId || !prev || (next[0] === prev[0] && next[1] === prev[1])) return;
+      // 先推进代次，再清空可见状态；慢响应回来时会因 epoch/作用域不匹配被丢弃。
+      invalidateConversationScope();
       conversationsRequestSeq += 1;
       currentConversationId.value = null;
       currentConversationTitle.value = '';
       messages.value = [];
       conversations.value = [];
+      conversationsLoading.value = false;
+      isLoading.value = false;
+      imageUploading.value = false;
       conversationsError.value = '';
-      conversationError.value = '';
-      retryConversationError = null;
+      dismissConversationError();
       showConversationList.value = false;
+      showConfirmDialog.value = false;
+      conversationToDelete.value = null;
+      inputMessage.value = '';
+      clearPendingImage();
+      const scope = snapshotConversationScope();
       await loadConversations();
-      await restoreConversation();
+      if (!isConversationScopeCurrent(scope)) return;
+      await restoreConversation(scope);
     });
 
     return {

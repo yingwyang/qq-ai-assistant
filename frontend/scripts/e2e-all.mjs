@@ -39,6 +39,8 @@ const CASES = [
   { file: 'check-image-preview-zoom.mjs', needs: 'admin', label: '图片浏览缩放（放大/缩小/复位/滚轮/拖拽/禁用态）' },
   { file: 'check-redpacket-message.mjs', needs: 'user', label: '红包消息渲染（不可点 + 小程序带「红包」不误判）' },
   { file: 'e2e-forward-to-group.mjs', needs: 'admin', label: 'AstrBot 转发到群（send 被拦截，不真发群消息）' },
+  { file: 'check-chat-history-states.mjs', needs: 'user', label: '会话历史失败恢复与新建重试（作用域 localStorage）' },
+  { file: 'e2e-account-scope.mjs', needs: 'user', label: '同群双账号切换：消息/日报/会话慢响应不回写旧作用域' },
 ];
 
 const stripSlash = (u) => (u.endsWith('/') ? u.slice(0, -1) : u);
