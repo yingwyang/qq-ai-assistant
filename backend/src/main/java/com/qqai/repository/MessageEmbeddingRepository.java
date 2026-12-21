@@ -52,6 +52,16 @@ public interface MessageEmbeddingRepository extends JpaRepository<MessageEmbeddi
             """, nativeQuery = true)
     List<Object[]> staleBreakdown();
 
+    @Query(value = """
+            SELECT DISTINCT e.message_id
+            FROM message_embedding e
+            LEFT JOIN messages m ON m.id = e.message_id
+            WHERE m.id IS NULL OR m.deleted = TRUE OR m.recalled = TRUE OR m.archived = TRUE
+            ORDER BY e.message_id
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<Long> findStaleMessageIds(@Param("limit") int limit);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Transactional
     @Query(value = """

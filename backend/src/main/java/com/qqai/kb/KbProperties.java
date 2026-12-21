@@ -35,12 +35,15 @@ public class KbProperties {
 
     private final Sync sync = new Sync();
 
+    private final Qdrant qdrant = new Qdrant();
+
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public Retrieval getRetrieval() { return retrieval; }
     public Embedding getEmbedding() { return embedding; }
     public Maintenance getMaintenance() { return maintenance; }
     public Sync getSync() { return sync; }
+    public Qdrant getQdrant() { return qdrant; }
 
     /** 本地 embedding sidecar 配置（B2 起使用）。 */
     public static class Embedding {
@@ -94,6 +97,34 @@ public class KbProperties {
         public void setProcessingTimeoutSeconds(int processingTimeoutSeconds) { this.processingTimeoutSeconds = processingTimeoutSeconds; }
         public int getMaxBackoffSeconds() { return maxBackoffSeconds; }
         public void setMaxBackoffSeconds(int maxBackoffSeconds) { this.maxBackoffSeconds = maxBackoffSeconds; }
+    }
+
+    public enum VectorMode { MYSQL, SHADOW, QDRANT }
+
+    /** Qdrant 查询路径；默认关闭，确认影子对比后再切换。 */
+    public static class Qdrant {
+        private boolean enabled = false;
+        private String url = "http://127.0.0.1:6333";
+        private String collection = "qqai_messages_current";
+        private String apiKey = "";
+        private String modelVersion = "BAAI/bge-small-zh-v1.5@354763b9b1357bc9";
+        private int timeoutMs = 1500;
+        private VectorMode mode = VectorMode.MYSQL;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getUrl() { return url; }
+        public void setUrl(String url) { this.url = url; }
+        public String getCollection() { return collection; }
+        public void setCollection(String collection) { this.collection = collection; }
+        public String getApiKey() { return apiKey; }
+        public void setApiKey(String apiKey) { this.apiKey = apiKey; }
+        public String getModelVersion() { return modelVersion; }
+        public void setModelVersion(String modelVersion) { this.modelVersion = modelVersion; }
+        public int getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+        public VectorMode getMode() { return mode; }
+        public void setMode(VectorMode mode) { this.mode = mode; }
     }
 
     public static class Retrieval {

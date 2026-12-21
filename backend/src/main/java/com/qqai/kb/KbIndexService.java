@@ -53,6 +53,9 @@ public class KbIndexService {
     @Autowired(required = false)
     private KbVectorSyncService vectorSyncService;
 
+    @Autowired(required = false)
+    private QdrantKbVectorStore qdrantVectorStore;
+
     public KbIndexService(MessageRepository messageRepository,
                           MessageEmbeddingRepository embeddingRepository,
                           KbEmbeddingClient embeddingClient,
@@ -83,12 +86,14 @@ public class KbIndexService {
         Message message = messageRepository.findById(messageId).orElse(null);
         if (message == null || message.isDeleted() || message.isRecalled() || message.isArchived()) {
             embeddingRepository.deleteByMessageId(messageId);
+            deleteQdrantByMessageId(messageId);
             invalidateAll();
             return "skipped";
         }
         // 只索引有文本语义的消息；图片/视频/语音/文件/合并转发的 content 多为路径或占位符
         if (message.getMessageType() != null && !INDEXABLE_TYPES.contains(message.getMessageType())) {
             embeddingRepository.deleteByMessageId(messageId);
+            deleteQdrantByMessageId(messageId);
             invalidate(message.getGroupId());
             return "skipped";
         }
@@ -98,6 +103,7 @@ public class KbIndexService {
         List<String> chunks = KbChunker.split(message.getContent());
         if (chunks.isEmpty()) {
             embeddingRepository.deleteByMessageId(messageId);
+            deleteQdrantByMessageId(messageId);
             invalidate(message.getGroupId());
             return "skipped";
         }
@@ -112,6 +118,9 @@ public class KbIndexService {
                 }
             }
             if (same) {
+                if (qdrantVectorStore != null) {
+                    qdrantVectorStore.upsertMessage(message, existing);
+                }
                 return "skipped";
             }
         }
@@ -139,7 +148,10 @@ public class KbIndexService {
             row.setCreatedAt(now);
             rows.add(row);
         }
-        embeddingRepository.saveAll(rows);
+        List<MessageEmbedding> savedRows = embeddingRepository.saveAll(rows);
+        if (qdrantVectorStore != null) {
+            qdrantVectorStore.upsertMessage(message, savedRows);
+        }
         invalidate(message.getGroupId());
         return "indexed:" + rows.size();
     }
@@ -156,6 +168,20 @@ public class KbIndexService {
         }
     }
 
+    private void deleteQdrantByMessageId(Long messageId) {
+        if (qdrantVectorStore != null) {
+            qdrantVectorStore.deleteByMessageId(messageId);
+        }
+    }
+
+    private void deleteQdrantSafely(Long messageId) {
+        try {
+            deleteQdrantByMessageId(messageId);
+        } catch (Exception e) {
+            log.warn("Qdrant 删除消息向量失败 messageId={}: {}", messageId, e.getMessage());
+        }
+    }
+
     @Transactional
     public void deleteByMessageId(Long messageId) {
         if (messageId == null) return;
@@ -165,6 +191,7 @@ public class KbIndexService {
         } catch (Exception e) {
             log.warn("删除消息向量失败 messageId={}: {}", messageId, e.getMessage());
         }
+        deleteQdrantSafely(messageId);
     }
 
     /**
@@ -182,6 +209,15 @@ public class KbIndexService {
             int end = Math.min(start + DELETE_BATCH_SIZE, ids.size());
             deleted += embeddingRepository.deleteByMessageIdIn(ids.subList(start, end));
         }
+        if (qdrantVectorStore != null) {
+            for (Long id : ids) {
+                try {
+                    qdrantVectorStore.deleteByMessageId(id);
+                } catch (Exception e) {
+                    log.warn("Qdrant 批量删除消息向量失败 messageId={}: {}", id, e.getMessage());
+                }
+            }
+        }
         if (deleted > 0) {
             invalidateAll();
             log.info("批量删除消息向量完成 messages={} chunks={}", ids.size(), deleted);
@@ -195,6 +231,9 @@ public class KbIndexService {
         try {
             embeddingRepository.deleteByGroupId(groupId);
             invalidate(groupId);
+            if (qdrantVectorStore != null) {
+                qdrantVectorStore.deleteByGroup(groupId);
+            }
         } catch (Exception e) {
             log.warn("删除群向量失败 groupId={}: {}", groupId, e.getMessage());
         }

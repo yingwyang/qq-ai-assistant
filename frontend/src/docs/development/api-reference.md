@@ -192,6 +192,7 @@ updated: 2026-12-21
 | `POST /api/kb/reindex?groupId=&start=&end=&limit=1000` | ADMIN | `groupId` 必填；`start`、`end` 为 ISO 本地时间，例如 `2026-12-01T00:00:00`；`limit` 收敛到 1 至 5000。按时间范围选有效消息并投递 `kb.index.queue`，只返回 `queued` 条数，不等待向量全部生成。知识库关闭时返回 0。 |
 | `GET /api/kb/vector-health` | ADMIN | 返回向量总数、失效分类（源消息缺失/已删除/已撤回/已归档）、模型或维度不一致数、Top 10 群/账号/模型容量和最近巡检结果。默认缓存 60 秒，不修改数据。 |
 | `POST /api/kb/vector-cleanup` | ADMIN | 分批删除消息事实源已失效的向量，返回 `deleted`、`batches`、`completed` 和 `lastCleanupAt`。只处理源消息缺失、删除、撤回或归档的切片，不按重复文本去重。 |
+| `GET /api/kb/vector-shadow` | ADMIN | 返回 Qdrant 是否启用/可用、当前模式（`MYSQL`/`SHADOW`/`QDRANT`）、Collection、模型版本和影子对比统计。统计包含比较次数、Top-1/Top-K 一致率、平均重合数及最近两侧 Top-1 消息 ID，不含查询正文或 API Key。 |
 
 知识库没有单独的 `/api/kb/ask` 接口。问答在已有对话链路中发生：网页 AI 对话在勾选“引用群历史”且带 `groupId` 时检索，成功返回 `citations`；群内 @ 回复、单条摘要之外的分析背景和群日报历史输入由各自开关控制。见[知识库（RAG）接入方案](rag-knowledge-base-design)。
 

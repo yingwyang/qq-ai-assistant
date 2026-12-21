@@ -37,6 +37,27 @@ Invoke-RestMethod http://127.0.0.1:6333/healthz
 
 端口只绑定 `127.0.0.1`。镜像固定为 `v1.20.4`，升级前先创建 MySQL 和 Qdrant 快照，并验证恢复。
 
+## 后端接入
+
+在 `backend/.env` 中配置：
+
+```dotenv
+KB_QDRANT_ENABLED=true
+KB_QDRANT_URL=http://127.0.0.1:6333
+KB_QDRANT_COLLECTION=qqai_messages_current
+KB_QDRANT_API_KEY=<与 qdrant.env 相同>
+KB_QDRANT_MODEL_VERSION=BAAI/bge-small-zh-v1.5@354763b9b1357bc9
+KB_QDRANT_MODE=qdrant
+```
+
+`KB_QDRANT_MODE` 支持：
+
+- `mysql`：完全使用旧 MySQL 向量扫描，可用于立即回退。
+- `shadow`：同时查询 MySQL 和 Qdrant，记录重合率，但返回 MySQL 结果。
+- `qdrant`：默认使用 Qdrant；Qdrant 失败时降级关键词召回。
+
+管理员可用 `GET /api/kb/vector-shadow` 查看当前模式、可用性和影子统计。
+
 ## 导入现有 MySQL 向量
 
 在仓库根目录执行：

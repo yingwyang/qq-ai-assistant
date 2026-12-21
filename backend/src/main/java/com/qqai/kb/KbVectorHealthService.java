@@ -28,6 +28,7 @@ public class KbVectorHealthService {
     private final MessageEmbeddingRepository embeddingRepository;
     private final KbProperties properties;
     private final KbVectorCache vectorCache;
+    private final QdrantKbVectorStore qdrantVectorStore;
 
     private volatile Map<String, Object> cachedHealth;
     private volatile long cachedAtMs;
@@ -37,10 +38,12 @@ public class KbVectorHealthService {
 
     public KbVectorHealthService(MessageEmbeddingRepository embeddingRepository,
                                  KbProperties properties,
-                                 KbVectorCache vectorCache) {
+                                 KbVectorCache vectorCache,
+                                 QdrantKbVectorStore qdrantVectorStore) {
         this.embeddingRepository = embeddingRepository;
         this.properties = properties;
         this.vectorCache = vectorCache;
+        this.qdrantVectorStore = qdrantVectorStore;
     }
 
     /** 每 6 小时默认巡检一次；每次批量提交，避免大表清理形成长事务。 */
@@ -65,6 +68,10 @@ public class KbVectorHealthService {
 
     /** 管理员手动触发，返回本次批量清理结果。 */
     public Map<String, Object> cleanupNow() {
+        if (properties.getQdrant().isEnabled()
+                && (qdrantVectorStore == null || !qdrantVectorStore.available())) {
+            throw new IllegalStateException("Qdrant 已启用但当前不可用，暂不清理失效向量");
+        }
         int batchSize = Math.max(1, Math.min(properties.getMaintenance().getBatchSize(), 5000));
         int maxBatches = Math.max(1, Math.min(properties.getMaintenance().getMaxBatches(), 1000));
         int deleted = 0;
@@ -72,6 +79,15 @@ public class KbVectorHealthService {
         boolean completed = false;
 
         for (; batches < maxBatches; batches++) {
+            List<Long> staleMessageIds = embeddingRepository.findStaleMessageIds(batchSize);
+            if (staleMessageIds == null || staleMessageIds.isEmpty()) {
+                completed = true;
+                batches++;
+                break;
+            }
+            for (Long messageId : staleMessageIds) {
+                qdrantVectorStore.deleteByMessageId(messageId);
+            }
             int current = embeddingRepository.deleteStaleBatch(batchSize);
             deleted += current;
             if (current < batchSize) {

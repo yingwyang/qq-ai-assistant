@@ -22,9 +22,11 @@ class KbVectorHealthServiceTest {
         KbProperties properties = new KbProperties();
         properties.getMaintenance().setBatchSize(2);
         properties.getMaintenance().setMaxBatches(5);
+        when(repository.findStaleMessageIds(2)).thenReturn(List.of(1L, 2L), List.of(3L));
         when(repository.deleteStaleBatch(2)).thenReturn(2, 1);
+        QdrantKbVectorStore qdrant = mock(QdrantKbVectorStore.class);
 
-        KbVectorHealthService service = new KbVectorHealthService(repository, properties, cache);
+        KbVectorHealthService service = new KbVectorHealthService(repository, properties, cache, qdrant);
         Map<String, Object> result = service.cleanupNow();
 
         assertEquals(3, result.get("deleted"));
@@ -32,6 +34,9 @@ class KbVectorHealthServiceTest {
         assertEquals(true, result.get("completed"));
         verify(repository, times(2)).deleteStaleBatch(2);
         verify(cache).invalidateAll();
+        verify(qdrant).deleteByMessageId(1L);
+        verify(qdrant).deleteByMessageId(2L);
+        verify(qdrant).deleteByMessageId(3L);
     }
 
     @Test
@@ -39,15 +44,16 @@ class KbVectorHealthServiceTest {
         MessageEmbeddingRepository repository = mock(MessageEmbeddingRepository.class);
         KbVectorCache cache = mock(KbVectorCache.class);
         KbProperties properties = new KbProperties();
-        when(repository.deleteStaleBatch(500)).thenReturn(0);
+        when(repository.findStaleMessageIds(500)).thenReturn(List.of());
 
-        KbVectorHealthService service = new KbVectorHealthService(repository, properties, cache);
+        KbVectorHealthService service = new KbVectorHealthService(repository, properties, cache,
+                mock(QdrantKbVectorStore.class));
         Map<String, Object> result = service.cleanupNow();
 
         assertEquals(0, result.get("deleted"));
         assertEquals(1, result.get("batches"));
         assertEquals(true, result.get("completed"));
-        verify(repository).deleteStaleBatch(500);
+        verify(repository, org.mockito.Mockito.never()).deleteStaleBatch(500);
     }
 
     @Test
@@ -64,7 +70,8 @@ class KbVectorHealthServiceTest {
         when(repository.modelDistribution()).thenReturn(List.<Object[]>of(
                 new Object[]{properties.getEmbedding().getModel(), properties.getEmbedding().getDim(), 10L}));
 
-        KbVectorHealthService service = new KbVectorHealthService(repository, properties, mock(KbVectorCache.class));
+        KbVectorHealthService service = new KbVectorHealthService(repository, properties,
+                mock(KbVectorCache.class), mock(QdrantKbVectorStore.class));
         Map<String, Object> health = service.refreshHealth();
 
         assertEquals(10L, health.get("total"));

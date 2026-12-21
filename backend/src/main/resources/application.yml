@@ -336,6 +336,15 @@ kb:
     relay-interval-ms: ${KB_VECTOR_SYNC_RELAY_INTERVAL_MS:5000}
     processing-timeout-seconds: ${KB_VECTOR_SYNC_PROCESSING_TIMEOUT_SECONDS:120}
     max-backoff-seconds: ${KB_VECTOR_SYNC_MAX_BACKOFF_SECONDS:300}
+  qdrant:
+    # 默认关闭；本地验证时通过环境变量开启 mysql / shadow / qdrant。
+    enabled: ${KB_QDRANT_ENABLED:false}
+    url: ${KB_QDRANT_URL:http://127.0.0.1:6333}
+    collection: ${KB_QDRANT_COLLECTION:qqai_messages_current}
+    api-key: ${KB_QDRANT_API_KEY:}
+    model-version: ${KB_QDRANT_MODEL_VERSION:BAAI/bge-small-zh-v1.5@354763b9b1357bc9}
+    timeout-ms: ${KB_QDRANT_TIMEOUT_MS:1500}
+    mode: ${KB_QDRANT_MODE:mysql}
   retrieval:
     final-k: ${KB_FINAL_K:5}
     max-chars: ${KB_MAX_CHARS:300}

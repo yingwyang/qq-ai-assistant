@@ -77,6 +77,18 @@ Qdrant Collection 使用版本化名称，例如 `qqai_messages_v1_512_cosine`�
 - 快照导出约 594 MiB，SHA-256 校验一致；恢复到独立 Collection 后点数为 `187,975`，临时恢复库已删除。
 - 当前查询路径仍使用 MySQL 向量和 RRF，Qdrant 尚处于影子索引阶段；下一步切换到 `VectorStore` 并做影子对比。
 
+## P2 当前实现与验收
+
+- 新增 `KbVectorStore` 抽象、MySQL 实现和 Qdrant REST 实现；`kb.qdrant.mode` 支持 `mysql`、`shadow`、`qdrant`，Qdrant 不可用时自动降级关键词。
+- 新消息在生产事务完成后由 Outbox 消费者写入 MySQL，并同步 upsert Qdrant；删除、撤回、归档和批量失效清理会传播到 Qdrant。
+- Point ID 使用与导入脚本一致的 UUIDv5；Point Payload 增加 `embedding_id`，可在大批量导入与持续双写并行时按截止 ID 精确对账。
+- 30 条真实群消息影子查询中，MySQL 与 Qdrant 向量 Top-1 一致 30/30，Top-20 平均重合 `19.43/20`（约 97.2%）。
+- 切换到 Qdrant 后，同一组 30 个固定查询最终 Top-5 平均重合 96.7%，Top-1 一致率 96.7%。
+- 同一批 60 次端到端请求对比：MySQL 路径中位 1.92 秒、p95 10.16 秒；Qdrant 路径中位 237 毫秒、p95 1.77 秒。
+- 修复长消息在第 512 个 Java UTF-16 位置切断 emoji 代理对、导致 Embedding sidecar 返回 500 的边界问题；失败任务保留在 Outbox 中，修复后可恢复为 `INDEXED` 并补齐 MySQL/Qdrant 两侧切片。
+- 后端全量测试 773 项通过、1 项跳过；修复后切片、索引、Qdrant 写入等相关定向测试再次通过。
+- 当前部署环境默认使用 Qdrant；仓库默认仍保持关闭/MySQL，需显式配置 `KB_QDRANT_ENABLED=true`、API Key 和 `KB_QDRANT_MODE=qdrant`。回退只需把模式改为 `mysql` 并重启。
+
 ## 安全与回滚
 
 - Qdrant 只监听 `127.0.0.1:6333/6334`；在线数据使用 Docker Linux 命名卷，快照导出到 `D:\ai\Documents\qq-web\qdrant-runtime\snapshots-export`。

@@ -45,4 +45,22 @@ class KbChunkerTest {
         assertTrue(KbChunker.split("   ").isEmpty());
         assertTrue(KbChunker.split("[图片已过期] [CQ:image,file=x]").isEmpty());
     }
+
+    @Test
+    void chunkBoundaryNeverSplitsSurrogatePair() {
+        String text = "a".repeat(511) + "😀" + "b".repeat(700);
+        List<String> chunks = KbChunker.split(text);
+        assertEquals(3, chunks.size());
+        for (String chunk : chunks) {
+            for (int i = 0; i < chunk.length(); i++) {
+                char c = chunk.charAt(i);
+                if (Character.isHighSurrogate(c)) {
+                    assertTrue(i + 1 < chunk.length() && Character.isLowSurrogate(chunk.charAt(i + 1)));
+                    i++;
+                } else {
+                    assertFalse(Character.isLowSurrogate(c), "chunk must not start/end with half emoji");
+                }
+            }
+        }
+    }
 }

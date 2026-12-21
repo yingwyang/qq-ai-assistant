@@ -76,6 +76,7 @@ def ensure_collection(client: QdrantClient, name: str, dim: int, recreate: bool)
 
 def ensure_indexes(client: QdrantClient, name: str) -> None:
     indexes = {
+        "embedding_id": models.PayloadSchemaType.INTEGER,
         "group_id": models.PayloadSchemaType.KEYWORD,
         "self_qq": models.PayloadSchemaType.KEYWORD,
         "message_db_id": models.PayloadSchemaType.INTEGER,
@@ -182,6 +183,7 @@ def to_point(row, model_version: str) -> models.PointStruct:
     send_time = row["send_time"]
     epoch = int(send_time.replace(tzinfo=SHANGHAI).timestamp()) if send_time else 0
     payload = {
+        "embedding_id": int(row["id"]),
         "message_db_id": int(row["message_id"]),
         "platform_message_id": str(row["platform_message_id"] or ""),
         "group_id": str(row["group_id"]),
@@ -227,7 +229,10 @@ def load_checkpoint(path: Path) -> dict | None:
 def reconcile(client: QdrantClient, conn, collection: str,
               max_id: int, model: str, dim: int) -> bool:
     expected = source_count(conn, max_id, model, dim)
-    actual = int(client.count(collection, exact=True).count)
+    cutoff_filter = models.Filter(must=[
+        models.FieldCondition(key="embedding_id", range=models.Range(lte=max_id))
+    ])
+    actual = int(client.count(collection, count_filter=cutoff_filter, exact=True).count)
     print(f"reconcile total: mysql={expected} qdrant={actual}")
     if expected != actual:
         print("reconcile failed: total mismatch", file=sys.stderr)
@@ -238,6 +243,7 @@ def reconcile(client: QdrantClient, conn, collection: str,
         group_actual = int(client.count(
             collection,
             count_filter=models.Filter(must=[
+                models.FieldCondition(key="embedding_id", range=models.Range(lte=max_id)),
                 models.FieldCondition(key="group_id", match=models.MatchValue(value=group_id))
             ]),
             exact=True,
@@ -254,6 +260,7 @@ def reconcile(client: QdrantClient, conn, collection: str,
         account_actual = int(client.count(
             collection,
             count_filter=models.Filter(must=[
+                models.FieldCondition(key="embedding_id", range=models.Range(lte=max_id)),
                 models.FieldCondition(key="self_qq", match=models.MatchValue(value=self_qq))
             ]),
             exact=True,

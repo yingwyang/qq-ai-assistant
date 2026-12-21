@@ -6,6 +6,7 @@ import com.qqai.repository.MessageEmbeddingRepository;
 import com.qqai.repository.MessageRepository;
 import com.qqai.service.MessageQueueService;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -17,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -42,14 +44,18 @@ class KbIndexServiceTest {
         message.setSendTime(LocalDateTime.now());
         when(messageRepository.findById(7L)).thenReturn(Optional.of(message));
         when(embeddingRepository.findByMessageIdOrderByChunkIndexAsc(7L)).thenReturn(List.of());
+        when(embeddingRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
         when(client.embed(anyList())).thenReturn(List.of(new float[]{0.1f, 0.2f, 0.3f}));
+        QdrantKbVectorStore qdrant = mock(QdrantKbVectorStore.class);
 
         KbIndexService service = new KbIndexService(messageRepository, embeddingRepository,
                 client, properties, queueService);
+        ReflectionTestUtils.setField(service, "qdrantVectorStore", qdrant);
 
         String first = service.indexMessage(7L);
         assertEquals("indexed:1", first);
         verify(embeddingRepository).saveAll(anyList());
+        verify(qdrant).upsertMessage(eq(message), anyList());
 
         // 第二次：库中已有同 hash 的切片 → 跳过，不再调 embedding
         MessageEmbedding existing = new MessageEmbedding();
@@ -58,6 +64,7 @@ class KbIndexServiceTest {
         String second = service.indexMessage(7L);
         assertEquals("skipped", second);
         verify(client, org.mockito.Mockito.times(1)).embed(anyList());
+        verify(qdrant, times(2)).upsertMessage(eq(message), anyList());
     }
 
     @Test
@@ -70,12 +77,15 @@ class KbIndexServiceTest {
         deleted.setId(8L);
         deleted.setDeleted(true);
         when(messageRepository.findById(8L)).thenReturn(Optional.of(deleted));
+        QdrantKbVectorStore qdrant = mock(QdrantKbVectorStore.class);
 
         KbIndexService service = new KbIndexService(messageRepository, embeddingRepository,
                 client, properties, mock(MessageQueueService.class));
+        ReflectionTestUtils.setField(service, "qdrantVectorStore", qdrant);
 
         assertEquals("skipped", service.indexMessage(8L));
         verify(embeddingRepository).deleteByMessageId(8L);
+        verify(qdrant).deleteByMessageId(8L);
         verify(client, never()).embed(anyList());
     }
 

@@ -28,8 +28,15 @@ public final class KbChunker {
         int step = chunk - overlap;
         List<String> parts = new ArrayList<>();
         for (int start = 0; start < cleaned.length() && parts.size() < MAX_CHUNKS; start += step) {
-            int end = Math.min(cleaned.length(), start + chunk);
-            String part = cleaned.substring(start, end).trim();
+            int safeStart = start;
+            if (safeStart > 0 && Character.isLowSurrogate(cleaned.charAt(safeStart))) {
+                safeStart--;
+            }
+            int end = Math.min(cleaned.length(), safeStart + chunk);
+            if (end < cleaned.length() && Character.isLowSurrogate(cleaned.charAt(end))) {
+                end--;
+            }
+            String part = cleaned.substring(safeStart, end).trim();
             if (!part.isEmpty()) {
                 parts.add(part);
             }

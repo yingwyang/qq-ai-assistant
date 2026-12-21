@@ -1,7 +1,6 @@
 package com.qqai.kb;
 
 import com.qqai.entity.Message;
-import com.qqai.entity.MessageEmbedding;
 import com.qqai.repository.MessageEmbeddingRepository;
 import com.qqai.repository.MessageRepository;
 import com.qqai.service.MessageService;
@@ -15,12 +14,10 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * 群内检索：关键词（C1）+ 向量（B2）双路召回 → RRF 融合。
@@ -37,9 +34,10 @@ public class KbSearchService {
     private final MessageService messageService;
     private final KbProperties properties;
     private final KbEmbeddingClient embeddingClient;
-    private final MessageEmbeddingRepository embeddingRepository;
     private final MessageRepository messageRepository;
-    private final KbVectorCache vectorCache;
+    private final MySqlKbVectorStore mysqlVectorStore;
+    private final QdrantKbVectorStore qdrantVectorStore;
+    private final KbVectorShadowMetrics shadowMetrics;
     private KbNeighborhoodExpander neighborhoodExpander;
 
     /** 兼容旧测试的构造器：不启用向量缓存。 */
@@ -47,21 +45,35 @@ public class KbSearchService {
                            KbEmbeddingClient embeddingClient,
                            MessageEmbeddingRepository embeddingRepository,
                            MessageRepository messageRepository) {
-        this(messageService, properties, embeddingClient, embeddingRepository, messageRepository, null);
+        this(messageService, properties, embeddingClient, messageRepository,
+                new MySqlKbVectorStore(embeddingRepository, messageRepository, null),
+                null, new KbVectorShadowMetrics());
     }
 
-    @Autowired
     public KbSearchService(MessageService messageService, KbProperties properties,
                            KbEmbeddingClient embeddingClient,
                            MessageEmbeddingRepository embeddingRepository,
                            MessageRepository messageRepository,
                            KbVectorCache vectorCache) {
+        this(messageService, properties, embeddingClient, messageRepository,
+                new MySqlKbVectorStore(embeddingRepository, messageRepository, vectorCache),
+                null, new KbVectorShadowMetrics());
+    }
+
+    @Autowired
+    public KbSearchService(MessageService messageService, KbProperties properties,
+                           KbEmbeddingClient embeddingClient,
+                           MessageRepository messageRepository,
+                           MySqlKbVectorStore mysqlVectorStore,
+                           QdrantKbVectorStore qdrantVectorStore,
+                           KbVectorShadowMetrics shadowMetrics) {
         this.messageService = messageService;
         this.properties = properties;
         this.embeddingClient = embeddingClient;
-        this.embeddingRepository = embeddingRepository;
         this.messageRepository = messageRepository;
-        this.vectorCache = vectorCache;
+        this.mysqlVectorStore = mysqlVectorStore;
+        this.qdrantVectorStore = qdrantVectorStore;
+        this.shadowMetrics = shadowMetrics;
     }
 
     public boolean isEnabled() {
@@ -103,7 +115,7 @@ public class KbSearchService {
 
         List<String> terms = KbQueryTerms.extract(query, Math.max(1, properties.getRetrieval().getMaxTerms()));
         Map<Long, Candidate> keyword = keywordCandidates(groupId, account, terms);
-        List<VectorHit> vectorHits = vectorCandidates(groupId, account, query);
+        List<KbVectorHit> vectorHits = vectorCandidates(groupId, account, query);
 
         if (vectorHits.isEmpty()) {
             return rankKeyword(keyword, query, finalK, maxChars);
@@ -121,11 +133,11 @@ public class KbSearchService {
             rrf.merge(kwSorted.get(i).message.getId(), 1.0 / (RRF_K + i + 1), Double::sum);
         }
         for (int i = 0; i < vectorHits.size(); i++) {
-            rrf.merge(vectorHits.get(i).messageId, 1.0 / (RRF_K + i + 1), Double::sum);
+            rrf.merge(vectorHits.get(i).messageId(), 1.0 / (RRF_K + i + 1), Double::sum);
         }
 
-        Map<Long, VectorHit> vectorById = new LinkedHashMap<>();
-        for (VectorHit hit : vectorHits) vectorById.putIfAbsent(hit.messageId, hit);
+        Map<Long, KbVectorHit> vectorById = new LinkedHashMap<>();
+        for (KbVectorHit hit : vectorHits) vectorById.putIfAbsent(hit.messageId(), hit);
 
         List<Long> ids = new ArrayList<>(rrf.keySet());
         ids.sort(Comparator.comparingDouble((Long id) -> rrf.get(id)).reversed());
@@ -137,9 +149,9 @@ public class KbSearchService {
             Message message = messages.get(id);
             if (message == null || message.isDeleted() || message.isRecalled() || message.isArchived()) continue;
             if (account != null && !account.equals(normalizeSelfQq(message.getSelfQq()))) continue;
-            VectorHit hit = vectorById.get(id);
+            KbVectorHit hit = vectorById.get(id);
             Candidate candidate = keyword.get(id);
-            String text = hit != null ? hit.chunkText
+            String text = hit != null ? hit.chunkText()
                     : clean(message.getContent());
             result.add(new KbSnippet(id, message.getSendTime(), sender(message),
                     truncate(text, maxChars), rrf.get(id)));
@@ -190,75 +202,40 @@ public class KbSearchService {
         return result;
     }
 
-    private List<VectorHit> vectorCandidates(String groupId, String selfQq, String query) {
+    private List<KbVectorHit> vectorCandidates(String groupId, String selfQq, String query) {
         try {
             float[] queryVector = embeddingClient.embedOne(query);
-            List<KbVectorCache.CachedVector> rows = vectorCache != null
-                    ? vectorCache.get(groupId, () -> loadVectorRows(groupId))
-                    : loadVectorRows(groupId);
-            if (rows == null || rows.isEmpty()) return List.of();
-            // 必须在 recall 截断和打分前排除其他账号的消息，否则别的 self_qq 会挤占当前账号的召回名额。
-            // 缓存仍保存整群解析后的向量，只按当前账号消息 id 集做轻量过滤，避免重复解析 JSON。
-            if (selfQq != null) {
-                List<Long> allowedIds = messageRepository.findIdsByGroupIdAndSelfQq(groupId, selfQq);
-                if (allowedIds == null || allowedIds.isEmpty()) return List.of();
-                Set<Long> allowed = new HashSet<>(allowedIds);
-                rows = rows.stream().filter(row -> allowed.contains(row.messageId())).toList();
-            }
-            List<VectorHit> hits = new ArrayList<>();
-            for (KbVectorCache.CachedVector row : rows) {
-                float[] vector = row.vector();
-                if (vector.length == 0 || vector.length != queryVector.length) continue;
-                double score = cosine(queryVector, vector);
-                if (score >= VECTOR_MIN_SCORE) {
-                    hits.add(new VectorHit(row.messageId(), row.chunkText(), score));
-                }
-            }
-            hits.sort(Comparator.comparingDouble(VectorHit::score).reversed());
             int limit = Math.max(1, properties.getRetrieval().getRecallK());
-            return hits.size() > limit ? hits.subList(0, limit) : hits;
+            KbProperties.VectorMode mode = properties.getQdrant().getMode();
+            if (mode == KbProperties.VectorMode.QDRANT) {
+                if (qdrantVectorStore == null || !qdrantVectorStore.available()) return List.of();
+                return qdrantVectorStore.search(groupId, selfQq, queryVector, limit, VECTOR_MIN_SCORE);
+            }
+            if (mode == KbProperties.VectorMode.SHADOW) {
+                List<KbVectorHit> mysql = searchSafely(mysqlVectorStore, groupId, selfQq,
+                        queryVector, limit, VECTOR_MIN_SCORE);
+                List<KbVectorHit> qdrant = qdrantVectorStore != null && qdrantVectorStore.available()
+                        ? searchSafely(qdrantVectorStore, groupId, selfQq, queryVector, limit, VECTOR_MIN_SCORE)
+                        : List.of();
+                if (shadowMetrics != null) shadowMetrics.compare(mysql, qdrant, limit);
+                return mysql;
+            }
+            return searchSafely(mysqlVectorStore, groupId, selfQq, queryVector, limit, VECTOR_MIN_SCORE);
         } catch (Exception e) {
             log.debug("向量检索不可用，降级关键词: {}", e.getMessage());
             return List.of();
         }
     }
 
-    /** 从库里读出某群的全部向量并解析成 float[]（缓存未命中时调用）。 */
-    private List<KbVectorCache.CachedVector> loadVectorRows(String groupId) {
-        List<MessageEmbedding> rows = embeddingRepository.findByGroupId(groupId);
-        if (rows == null || rows.isEmpty()) return List.of();
-        List<KbVectorCache.CachedVector> out = new ArrayList<>(rows.size());
-        for (MessageEmbedding row : rows) {
-            float[] vector = parseVector(row.getVector());
-            if (vector.length == 0) continue;
-            out.add(new KbVectorCache.CachedVector(row.getMessageId(), row.getChunkText(), vector));
-        }
-        return out;
-    }
-
-    private float[] parseVector(String json) {
-        if (json == null || json.isBlank()) return new float[0];
-        String trimmed = json.trim();
-        if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return new float[0];
-        String[] parts = trimmed.substring(1, trimmed.length() - 1).split(",");
-        float[] vector = new float[parts.length];
+    private List<KbVectorHit> searchSafely(KbVectorStore store, String groupId, String selfQq,
+                                           float[] queryVector, int limit, double minScore) {
+        if (store == null) return List.of();
         try {
-            for (int i = 0; i < parts.length; i++) vector[i] = Float.parseFloat(parts[i].trim());
-            return vector;
-        } catch (NumberFormatException e) {
-            return new float[0];
+            return store.search(groupId, selfQq, queryVector, limit, minScore);
+        } catch (Exception e) {
+            log.debug("{} 向量检索失败: {}", store.name(), e.getMessage());
+            return List.of();
         }
-    }
-
-    private static double cosine(float[] a, float[] b) {
-        double dot = 0, na = 0, nb = 0;
-        for (int i = 0; i < a.length; i++) {
-            dot += a[i] * b[i];
-            na += a[i] * a[i];
-            nb += b[i] * b[i];
-        }
-        if (na == 0 || nb == 0) return 0;
-        return dot / (Math.sqrt(na) * Math.sqrt(nb));
     }
 
     private static String sender(Message message) {
@@ -286,9 +263,6 @@ public class KbSearchService {
 
     private static String normalizeSelfQq(String selfQq) {
         return selfQq == null || selfQq.isBlank() ? null : selfQq.trim();
-    }
-
-    private record VectorHit(Long messageId, String chunkText, double score) {
     }
 
     /** 单条候选的累计关键词得分。 */
