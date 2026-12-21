@@ -2,12 +2,14 @@
 param(
     [string]$RuntimeDir = 'D:\ai\Documents\qq-web\qdrant-runtime',
     [string]$RepoRoot = '',
+    [string]$EnvFile = '',
     [int]$RequiredDays = 14,
     [int]$DriftThreshold = 200
 )
 
 $ErrorActionPreference = 'Stop'
 if (-not $RepoRoot) { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
+if (-not $EnvFile) { $EnvFile = Join-Path $RepoRoot 'backend\.env' }
 $markerPath = Join-Path $RuntimeDir 'qdrant-cutover.marker'
 if (-not (Test-Path -LiteralPath $markerPath)) {
     throw "Cutover marker missing: $markerPath"
@@ -17,7 +19,7 @@ $now = [datetimeoffset]::Now
 $elapsedDays = [Math]::Floor(($now - $cutover).TotalDays)
 
 & (Join-Path $PSScriptRoot 'stability-check.ps1') -RuntimeDir $RuntimeDir -RepoRoot $RepoRoot `
-    -DriftThreshold $DriftThreshold | Out-Null
+    -EnvFile $EnvFile -DriftThreshold $DriftThreshold | Out-Null
 $stabilityExit = $LASTEXITCODE
 
 $evidenceDir = Join-Path $RuntimeDir 'stability'

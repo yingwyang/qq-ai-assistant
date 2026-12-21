@@ -35,7 +35,8 @@ function Read-DotEnv([string]$path) {
 }
 
 $readinessScript = Join-Path $PSScriptRoot 'p4-readiness.ps1'
-& $readinessScript -RuntimeDir $RuntimeDir -RepoRoot $RepoRoot -RequiredDays $RequiredDays | Out-Null
+& $readinessScript -RuntimeDir $RuntimeDir -RepoRoot $RepoRoot -EnvFile $EnvFile `
+    -RequiredDays $RequiredDays | Out-Null
 $readinessExit = $LASTEXITCODE
 $readinessPath = Join-Path $RuntimeDir 'p4-readiness-latest.json'
 $readiness = if (Test-Path -LiteralPath $readinessPath) {

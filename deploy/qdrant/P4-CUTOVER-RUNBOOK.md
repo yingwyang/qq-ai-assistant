@@ -5,7 +5,10 @@
 ## 1. 门禁与预检
 
 ```powershell
-.\deploy\qdrant\p4-readiness.ps1 -RequiredDays 14
+.\deploy\qdrant\p4-readiness.ps1 `
+  -RepoRoot D:\ai\Documents\qq-web\qq-ai-assistant-p4 `
+  -EnvFile D:\ai\Documents\qq-web\qq-ai-assistant\backend\.env `
+  -RequiredDays 14
 .\deploy\qdrant\p4-cutover-preflight.ps1 `
   -RepoRoot D:\ai\Documents\qq-web\qq-ai-assistant-p4 `
   -EnvFile D:\ai\Documents\qq-web\qq-ai-assistant\backend\.env

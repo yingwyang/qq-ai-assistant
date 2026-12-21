@@ -2,12 +2,14 @@
 param(
     [string]$RuntimeDir = 'D:\ai\Documents\qq-web\qdrant-runtime',
     [string]$RepoRoot = '',
+    [string]$EnvFile = '',
     [string]$Collection = 'qqai_messages_v1_512_cosine',
     [int]$DriftThreshold = 200
 )
 
 $ErrorActionPreference = 'Stop'
 if (-not $RepoRoot) { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
+if (-not $EnvFile) { $EnvFile = Join-Path $RepoRoot 'backend\.env' }
 $now = Get-Date
 $errors = [System.Collections.Generic.List[string]]::new()
 
@@ -26,7 +28,7 @@ function Read-DotEnv([string]$path) {
     return $map
 }
 
-$backendEnv = Read-DotEnv (Join-Path $RepoRoot 'backend\.env')
+$backendEnv = Read-DotEnv $EnvFile
 $qdrantEnv = Read-DotEnv (Join-Path $RuntimeDir 'qdrant.env')
 $model = if ($backendEnv['KB_EMBEDDING_MODEL']) { $backendEnv['KB_EMBEDDING_MODEL'] } else { 'BAAI/bge-small-zh-v1.5' }
 $dim = if ($backendEnv['KB_EMBEDDING_DIM']) { [int]$backendEnv['KB_EMBEDDING_DIM'] } else { 512 }
