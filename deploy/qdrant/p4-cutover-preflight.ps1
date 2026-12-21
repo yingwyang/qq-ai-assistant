@@ -6,7 +6,8 @@ param(
     [string]$P4Jar = '',
     [string]$Collection = 'qqai_messages_v1_512_cosine',
     [int]$RequiredDays = 14,
-    [int]$BackendPort = 8081
+    [int]$BackendPort = 8081,
+    [double]$MinimumFreeDiskGB = 10
 )
 
 $ErrorActionPreference = 'Stop'
@@ -112,6 +113,7 @@ SELECT COUNT(*) FROM kb_vector_sync WHERE status='FAILED';
 
 $qdrantHealthy = $false
 $qdrantCount = $null
+$aliasTarget = $null
 try {
     $health = Invoke-WebRequest 'http://127.0.0.1:6333/healthz' -UseBasicParsing -TimeoutSec 5
     $qdrantHealthy = $health.StatusCode -eq 200
@@ -119,14 +121,58 @@ try {
         $info = Invoke-RestMethod "http://127.0.0.1:6333/collections/$Collection" `
             -Headers @{ 'api-key' = $qdrantEnv['QDRANT_API_KEY'] } -TimeoutSec 15
         $qdrantCount = [int64]$info.result.points_count
+        $aliases = Invoke-RestMethod 'http://127.0.0.1:6333/aliases' `
+            -Headers @{ 'api-key' = $qdrantEnv['QDRANT_API_KEY'] } -TimeoutSec 15
+        $alias = $aliases.result.aliases | Where-Object { $_.alias_name -eq 'qqai_messages_current' } |
+            Select-Object -First 1
+        $aliasTarget = if ($alias) { $alias.collection_name } else { $null }
     }
 } catch {
     $blockers.Add("Qdrant preflight failed: $($_.Exception.Message)")
 }
 if (-not $qdrantHealthy) { $blockers.Add('Qdrant health check failed') }
+if ($aliasTarget -ne $Collection) { $blockers.Add("Alias qqai_messages_current points to $aliasTarget") }
 
 $backendListening = [bool](Get-NetTCPConnection -State Listen -LocalPort $BackendPort -ErrorAction SilentlyContinue)
-if (-not $backendListening) { $warnings.Add("Backend port $BackendPort is not currently listening") }
+$backendStatus = $null
+if (-not $backendListening) {
+    $warnings.Add("Backend port $BackendPort is not currently listening")
+} else {
+    try {
+        $backendHealth = Invoke-RestMethod "http://127.0.0.1:$BackendPort/api/system/health" -TimeoutSec 5
+        $backendStatus = $backendHealth.data.status
+        if ($backendStatus -ne 'ok') { $blockers.Add("Backend status is $backendStatus") }
+    } catch {
+        $blockers.Add("Backend health failed: $($_.Exception.Message)")
+    }
+}
+
+$embeddingStatus = $null
+$embeddingModelPath = $null
+try {
+    $embeddingHealth = Invoke-RestMethod 'http://127.0.0.1:8099/health' -TimeoutSec 5
+    $embeddingStatus = $embeddingHealth.status
+    $embeddingModelPath = $embeddingHealth.modelPath
+    if ($embeddingStatus -ne 'ok') {
+        $blockers.Add("Embedding sidecar is not warmed: $embeddingStatus")
+    }
+    if (-not $embeddingModelPath -or -not (Test-Path -LiteralPath $embeddingModelPath)) {
+        $blockers.Add("Embedding model path missing: $embeddingModelPath")
+    }
+} catch {
+    $blockers.Add("Embedding sidecar health failed: $($_.Exception.Message)")
+}
+
+$diskFreeGB = $null
+try {
+    $drive = [System.IO.DriveInfo]::new((Split-Path -Qualifier $RuntimeDir))
+    $diskFreeGB = [Math]::Round($drive.AvailableFreeSpace / 1GB, 2)
+    if ($diskFreeGB -lt $MinimumFreeDiskGB) {
+        $blockers.Add("Disk free space is $diskFreeGB GiB, below $MinimumFreeDiskGB GiB")
+    }
+} catch {
+    $warnings.Add("Could not read disk free space: $($_.Exception.Message)")
+}
 
 $report = [ordered]@{
     checkedAt = (Get-Date).ToString('o')
@@ -143,7 +189,13 @@ $report = [ordered]@{
     outboxFailed = $syncFailed
     qdrantHealthy = $qdrantHealthy
     qdrantPoints = $qdrantCount
+    aliasTarget = $aliasTarget
     backendListening = $backendListening
+    backendStatus = $backendStatus
+    embeddingStatus = $embeddingStatus
+    embeddingModelPath = $embeddingModelPath
+    diskFreeGB = $diskFreeGB
+    minimumFreeDiskGB = $MinimumFreeDiskGB
     note = 'Read-only cutover preflight. It never stops services or changes MySQL/Qdrant data.'
 }
 

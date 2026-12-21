@@ -16,6 +16,8 @@
 
 两个命令都必须返回 0。预检报告写入 `qdrant-runtime\p4-cutover-preflight-latest.json`。门禁未通过时只处理 blocker，不进入后续步骤。
 
+预检还会确认 Embedding `8099` 已完成模型预热、Qdrant Alias 指向目标 Collection、后端 `8081` 健康，以及运行时盘至少有 10 GiB 可用空间。
+
 ## 2. 冻结与现场备份
 
 只停止 qq-ai-assistant 后端 `8081`，不要停止 DSH 或前端静态服务。后端停止后依次执行：
