@@ -116,6 +116,27 @@ Qdrant Collection 使用版本化名称，例如 `qqai_messages_v1_512_cosine`�
 
 该预演证明 P4 SQL 路径可行，但不构成生产退役许可；生产执行仍必须等待 `p4-readiness.ps1` 通过，并在执行前创建新的 MySQL 备份和 Qdrant 快照。
 
+## P4 接手执行计划（2026-12-21）
+
+当前仍处于 14 天稳定期，生产 MySQL `message_embedding.vector` 列保持只读保留。P4 代码只在隔离分支 `p4/retire-mysql-vector` 准备，不合并到 `main`，也不执行任何生产 `ALTER/DROP`。
+
+优先级与验收顺序：
+
+| 优先级 | 工作项 | 验收标准 |
+| --- | --- | --- |
+| P4-A 代码退役 | 删除实体向量字段；索引写入直接使用内存向量；查询仅走 Qdrant；移除 MySQL/SHADOW 查询路径和旧向量缓存 | 后端编译与全量测试通过；Qdrant 故障时只降级关键词；不再有 `getVector/setVector` 引用 |
+| P4-B 重建能力 | 提供从 `message_embedding.chunk_text + messages` 重新调用 Embedding sidecar 并分批重建 Qdrant 的工具 | 不依赖旧 `vector` 列；支持断点、限量和完整对账；脚本单测与语法检查通过 |
+| P4-C 迁移演练 | 新增仅删除 `message_embedding.vector` 的 V10；P4 预演脚本直接执行 V10 源文件；不改 V7/V8，不删除真实消息 | 在 P0 独立备份恢复的临时库完成删列和 `OPTIMIZE TABLE`；行数与切片文本不变；关键列保留；临时库自动删除 |
+| P4-D 生产门禁 | 等到 `2027-01-04T17:06:31+08:00` 后运行只读 `p4-readiness.ps1`；通过后创建新的 MySQL 备份和 Qdrant 快照 | 门禁无 blocker；新备份可读；快照 SHA-256 与恢复演练通过；此前不得停止后端或执行 V10 |
+| P4-E 切换验收 | 受控停止后端，执行 V10 与表空间回收，部署 P4 构建并完成查询、同步、对账和故障降级验收；通过后才合并并推送 `origin/main` | 消息链路正常；Qdrant 数量/群/账号对账一致；Qdrant 故障时关键词可用；DSH `3080` 全程不中断 |
+
+执行边界：
+
+- P4-A 至 P4-C 仅使用隔离 worktree 和临时数据库，完成测试后提交并推送远端 P4 分支。
+- P4 分支的准备提交不代表生产退役完成；稳定期门禁未通过前禁止合并到 `main`。
+- 不修改 V7/V8，不删除真实消息，不输出数据库口令、JWT 或 Qdrant API Key。
+- 生产切换前必须重新核对后端端口 `8081`、DSH 端口 `3080`、Qdrant `6333/6334` 和当前 jar/进程基线。
+
 ## 安全与回滚
 
 - Qdrant 只监听 `127.0.0.1:6333/6334`；在线数据使用 Docker Linux 命名卷，快照导出到 `D:\ai\Documents\qq-web\qdrant-runtime\snapshots-export`。
