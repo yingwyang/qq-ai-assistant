@@ -69,12 +69,12 @@ D:\ai\Documents\qq-web\qdrant-runtime\.venv\Scripts\python.exe `
   --model-version 'BAAI/bge-small-zh-v1.5@354763b9b1357bc9'
 ```
 
-只做对账不写入：
+按当前全量数据只读对账。缺少集合、别名指向错误或总数不一致时返回失败，不创建资源或修复别名。省略 `--validate-current` 时按导入断点范围核对。
 
 ```powershell
 D:\ai\Documents\qq-web\qdrant-runtime\.venv\Scripts\python.exe `
   .\deploy\qdrant\import_mysql_vectors.py `
-  --model-version 'BAAI/bge-small-zh-v1.5@354763b9b1357bc9' --validate-only
+  --model-version 'BAAI/bge-small-zh-v1.5@354763b9b1357bc9' --validate-only --validate-current
 ```
 
 验收当前完整范围时追加 `--validate-current`，忽略历史导入 checkpoint 的 `max_id`。
@@ -106,7 +106,7 @@ docker cp qqai-qdrant:/qdrant/snapshots/qqai_messages_v1_512_cosine/. `
 .\deploy\qdrant\backup-snapshot.ps1 -Keep 7
 ```
 
-安装每日运维任务：
+用 PowerShell 7.2+ 安装每日运维任务。仅更新现有三个任务的执行方式时加 `-UpdateActionsOnly`，保留原触发器。备份加密模块不支持 Windows PowerShell 5.1。
 
 ```powershell
 .\deploy\qdrant\install-ops-tasks.ps1 -BackupAt 04:15 -StabilityAt 04:45
@@ -114,7 +114,7 @@ docker cp qqai-qdrant:/qdrant/snapshots/qqai_messages_v1_512_cosine/. `
 
 任务以当前登录用户运行，因此只在用户已登录且 Docker Desktop 可用时执行。稳定性证据写入 `qdrant-runtime\stability`。
 
-计划任务执行前会调用 `ensure-qdrant.ps1`：若 daemon 未运行，会通过 `docker desktop start --timeout 180` 启动 Docker Desktop，再等待 Qdrant 恢复。任务仍要求当前用户已登录。
+只有备份脚本默认调用 `ensure-qdrant.ps1`。手动补备可传 `-NoRestart` 禁止拉起 Docker 或重启容器。日检和切换预检只读探测，故障时保留证据。
 
 安装器还会注册只读任务 `QQAI-Qdrant-P4-Readiness`，从 `2027-01-04 17:10` 开始每日运行 P4 门禁；门禁通过前不会执行任何数据库变更。
 
@@ -124,7 +124,7 @@ P4 退役前只读检查：
 .\deploy\qdrant\p4-readiness.ps1 -RequiredDays 14
 ```
 
-该脚本只检查稳定期、漂移、失败任务、孤儿向量和快照新鲜度，不会删除或修改 MySQL 向量列。
+`QQAI-Qdrant-Stability` 每天运行同一脚本的 `-Daily` 模式。每日结果、严格门禁、现场备份、审批和回滚见 [P4 操作说明](../../doc/P4-CUTOVER-REMINDER.md)。
 
 P4 切换前只读预检：
 
@@ -150,4 +150,4 @@ P4 表空间回收演练：
 .\deploy\qdrant\p4-dry-run.ps1
 ```
 
-脚本会把指定 MySQL 备份恢复到独立的 `qq_chat_p4_dry_run_*` 临时库，直接执行仓库中的 `V10__retire_message_embedding_vector.sql` 和 `OPTIMIZE TABLE`，核对行数与切片文本，并自动删除临时库。生产库不会被修改。
+从主线执行，默认读取最新加密 MySQL 备份和同级 `qq-ai-assistant-p4` 的候选 jar。使用独立的本机 MySQL 进程和随机端口，验证 Flyway V10、表空间回收和第二次恢复。演练不会启动 Spring 应用或连接生产 MySQL。

@@ -333,6 +333,29 @@ def reconcile(client: QdrantClient, conn, collection: str,
     return True
 
 
+def validate_existing(client, conn, args, max_id: int, checkpoint: dict | None) -> int:
+    """Only read existing resources, even if the collection or alias is missing."""
+    if not client.collection_exists(args.collection):
+        print("validation failed: missing collection", file=sys.stderr)
+        return 2
+    vectors = client.get_collection(args.collection).config.params.vectors
+    if getattr(vectors, "size", None) != args.dim:
+        print("validation failed: unexpected vector dimensions", file=sys.stderr)
+        return 2
+    target = next((a.collection_name for a in client.get_aliases().aliases if a.alias_name == args.alias), None)
+    if target != args.collection:
+        print("validation failed: alias target mismatch", file=sys.stderr)
+        return 2
+    if args.validate_current:
+        expected = source_count(conn, max_id, args.model, args.dim)
+        if expected <= 0 or client.count(args.collection, exact=True).count != expected:
+            print("validation failed: empty source or unexpected full collection count", file=sys.stderr)
+            return 2
+    elif checkpoint and checkpoint.get("collection") == args.collection:
+        max_id = int(checkpoint.get("max_id", max_id))
+    return 0 if reconcile(client, conn, args.collection, max_id, args.model, args.dim) else 2
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
@@ -355,6 +378,10 @@ def main() -> int:
     parser.add_argument("--embedding-url", default="http://127.0.0.1:8099/v1")
     parser.add_argument("--embedding-timeout-seconds", type=int, default=120)
     args = parser.parse_args()
+    if args.validate_current and not args.validate_only:
+        parser.error("--validate-current requires --validate-only")
+    if args.validate_only and (args.recreate or args.reset_checkpoint):
+        parser.error("validation is incompatible with recreation and checkpoint reset")
 
     env_file = args.env_file or args.repo_root / "backend" / ".env"
     db_env = parse_env(env_file)
@@ -376,20 +403,16 @@ def main() -> int:
             if current_alias_target == args.collection:
                 raise RuntimeError("refusing to recreate the live alias target; use a new collection name")
         print(f"vector source: {source}")
-        ensure_collection(client, args.collection, args.dim, args.recreate)
-        ensure_indexes(client, args.collection)
         run_max_id = max_embedding_id(conn)
         checkpoint_suffix = "" if source == "mysql" else "-reembed"
         checkpoint_path = args.runtime_dir / f"import-checkpoint-{args.collection}{checkpoint_suffix}.json"
-        checkpoint = load_checkpoint(checkpoint_path)
+        checkpoint = None if args.validate_current else load_checkpoint(checkpoint_path)
 
         if args.validate_only:
-            validate_max_id = run_max_id
-            if not args.validate_current and checkpoint and checkpoint.get("collection") == args.collection:
-                validate_max_id = int(checkpoint.get("max_id", run_max_id))
-            ok = reconcile(client, conn, args.collection, validate_max_id, args.model, args.dim)
-            return 0 if ok else 2
+            return validate_existing(client, conn, args, run_max_id, checkpoint)
 
+        ensure_collection(client, args.collection, args.dim, args.recreate)
+        ensure_indexes(client, args.collection)
         if args.reset_checkpoint and checkpoint_path.exists():
             checkpoint_path.unlink()
             checkpoint = None
