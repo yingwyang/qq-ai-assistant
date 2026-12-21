@@ -18,7 +18,7 @@ public interface InviteCodeRepository extends JpaRepository<InviteCode, Long> {
 
     boolean existsByCode(String code);
 
-    List<InviteCode> findTop100ByOrderByCreatedAtDesc();
+    List<InviteCode> findTop100ByOrderByCreatedAtDescIdDesc();
 
     /**
      * 原子消费一次：只有启用、未过期、次数未用尽时才会 +1。

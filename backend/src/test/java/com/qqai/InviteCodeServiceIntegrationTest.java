@@ -116,10 +116,17 @@ class InviteCodeServiceIntegrationTest {
     void listReturnsNewestFirstAndValidationRejectsBadCreate() {
         InviteCode first = service.create("admin", 1, null, "first");
         InviteCode second = service.create("admin", 1, null, "second");
+        assertNotEquals(first.getCode(), second.getCode());
+
+        LocalDateTime sameInstant = LocalDateTime.of(2026, 12, 21, 12, 0);
+        first.setCreatedAt(sameInstant);
+        second.setCreatedAt(sameInstant);
+        repository.saveAndFlush(first);
+        repository.saveAndFlush(second);
+
         List<InviteCode> all = service.list();
         assertEquals(2, all.size());
-        assertEquals(second.getCode(), all.get(0).getCode(), "最新创建的排在最前");
-        assertNotEquals(first.getCode(), second.getCode());
+        assertEquals(second.getId(), all.get(0).getId(), "创建时间相同时应按较新的 ID 稳定排在前面");
 
         assertThrows(BizException.class, () -> service.create("admin", 0, null, null));
         assertThrows(BizException.class, () -> service.create("admin", 1, LocalDateTime.now().minusMinutes(1), null));

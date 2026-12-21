@@ -57,7 +57,7 @@ public class InviteCodeService {
     }
 
     public List<InviteCode> list() {
-        return repository.findTop100ByOrderByCreatedAtDesc();
+        return repository.findTop100ByOrderByCreatedAtDescIdDesc();
     }
 
     @Transactional
