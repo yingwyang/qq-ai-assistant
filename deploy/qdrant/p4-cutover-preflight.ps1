@@ -76,6 +76,7 @@ if (-not (Test-Path -LiteralPath $mysqlExe)) {
     $mysqlExe = (Get-Command mysql.exe -ErrorAction SilentlyContinue).Source
 }
 $rowCount = $null
+$chunkTextChars = $null
 $vectorColumns = $null
 $syncFailed = $null
 if (-not $mysqlExe) {
@@ -87,14 +88,16 @@ if (-not $mysqlExe) {
     try {
         $rows = & $mysqlExe --protocol=TCP -h 127.0.0.1 -P 3306 -u $dbUser -N -B qq_chat -e @"
 SELECT COUNT(*) FROM message_embedding;
+SELECT COALESCE(SUM(CHAR_LENGTH(chunk_text)),0) FROM message_embedding;
 SELECT COUNT(*) FROM information_schema.columns
  WHERE table_schema='qq_chat' AND table_name='message_embedding' AND column_name='vector';
 SELECT COUNT(*) FROM kb_vector_sync WHERE status='FAILED';
 "@
-        if ($LASTEXITCODE -ne 0 -or $rows.Count -lt 3) { throw 'MySQL preflight query failed' }
+        if ($LASTEXITCODE -ne 0 -or $rows.Count -lt 4) { throw 'MySQL preflight query failed' }
         $rowCount = [int64]$rows[0]
-        $vectorColumns = [int]$rows[1]
-        $syncFailed = [int64]$rows[2]
+        $chunkTextChars = [int64]$rows[1]
+        $vectorColumns = [int]$rows[2]
+        $syncFailed = [int64]$rows[3]
         if ($vectorColumns -ne 1) { $blockers.Add('Production vector column is not present before cutover') }
         if ($syncFailed -ne 0) { $blockers.Add("Outbox has $syncFailed failed tasks") }
     } catch {
@@ -135,6 +138,7 @@ $report = [ordered]@{
     p4Jar = $P4Jar
     migrationFile = $migrationFile
     mysqlRows = $rowCount
+    chunkTextChars = $chunkTextChars
     productionVectorColumns = $vectorColumns
     outboxFailed = $syncFailed
     qdrantHealthy = $qdrantHealthy
@@ -145,5 +149,7 @@ $report = [ordered]@{
 
 $reportPath = Join-Path $RuntimeDir 'p4-cutover-preflight-latest.json'
 $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+$baselinePath = Join-Path $RuntimeDir 'p4-cutover-baseline.json'
+$report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $baselinePath -Encoding UTF8
 $report | ConvertTo-Json -Depth 8
 if (-not $report.readyForCutover) { exit 2 }

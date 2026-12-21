@@ -48,6 +48,16 @@ V10 是 Flyway 迁移，正确顺序是由 P4 jar 启动时执行，不得先手
 
 ## 5. 切换验收
 
+先运行只读验收器，再人工核对查询语义：
+
+```powershell
+.\deploy\qdrant\p4-post-cutover-verify.ps1 `
+  -RepoRoot D:\ai\Documents\qq-web\qq-ai-assistant-p4 `
+  -EnvFile D:\ai\Documents\qq-web\qq-ai-assistant\backend\.env
+```
+
+验收器会比较切换前 `p4-cutover-baseline.json`，检查 V10、关键列、行数/文本、Outbox、Qdrant 点数、Alias、群/账号对账和 8081 健康。
+
 - MySQL `message_embedding` 行数和切片文本总量与停服备份一致。
 - Qdrant Collection 点数、每群计数、每账号计数与 MySQL 当前模型切片一致。
 - Outbox backlog 和 FAILED 为 0。

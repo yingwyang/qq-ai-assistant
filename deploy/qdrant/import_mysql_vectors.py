@@ -336,6 +336,7 @@ def reconcile(client: QdrantClient, conn, collection: str,
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--env-file", type=Path)
     parser.add_argument("--runtime-dir", type=Path,
                         default=Path("D:/ai/Documents/qq-web/qdrant-runtime"))
     parser.add_argument("--collection", default="qqai_messages_v1_512_cosine")
@@ -349,12 +350,14 @@ def main() -> int:
     parser.add_argument("--allow-live-recreate", action="store_true")
     parser.add_argument("--reset-checkpoint", action="store_true")
     parser.add_argument("--validate-only", action="store_true")
+    parser.add_argument("--validate-current", action="store_true")
     parser.add_argument("--source", choices=("auto", "mysql", "reembed"), default="auto")
     parser.add_argument("--embedding-url", default="http://127.0.0.1:8099/v1")
     parser.add_argument("--embedding-timeout-seconds", type=int, default=120)
     args = parser.parse_args()
 
-    db_env = parse_env(args.repo_root / "backend" / ".env")
+    env_file = args.env_file or args.repo_root / "backend" / ".env"
+    db_env = parse_env(env_file)
     qdrant_env = parse_env(args.runtime_dir / "qdrant.env")
     api_key = qdrant_env.get("QDRANT_API_KEY")
     if not api_key:
@@ -382,7 +385,7 @@ def main() -> int:
 
         if args.validate_only:
             validate_max_id = run_max_id
-            if checkpoint and checkpoint.get("collection") == args.collection:
+            if not args.validate_current and checkpoint and checkpoint.get("collection") == args.collection:
                 validate_max_id = int(checkpoint.get("max_id", run_max_id))
             ok = reconcile(client, conn, args.collection, validate_max_id, args.model, args.dim)
             return 0 if ok else 2

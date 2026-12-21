@@ -77,6 +77,8 @@ D:\ai\Documents\qq-web\qdrant-runtime\.venv\Scripts\python.exe `
   --model-version 'BAAI/bge-small-zh-v1.5@354763b9b1357bc9' --validate-only
 ```
 
+验收当前完整范围时追加 `--validate-current`，忽略历史导入 checkpoint 的 `max_id`。
+
 脚本默认自动识别旧列：`message_embedding.vector` 存在时直接导入原向量；V10 删列后改为按 `chunk_text` 调用本地 Embedding sidecar 重建。也可显式指定来源：
 
 ```powershell
@@ -133,6 +135,14 @@ P4 切换前只读预检：
 ```
 
 生产切换、V10/Flyway 顺序、OPTIMIZE、验收和回滚步骤见 `P4-CUTOVER-RUNBOOK.md`。
+
+切换后只读验收：
+
+```powershell
+.\deploy\qdrant\p4-post-cutover-verify.ps1 `
+  -RepoRoot D:\ai\Documents\qq-web\qq-ai-assistant-p4 `
+  -EnvFile D:\ai\Documents\qq-web\qq-ai-assistant\backend\.env
+```
 
 P4 表空间回收演练：
 
