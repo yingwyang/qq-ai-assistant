@@ -145,3 +145,19 @@ pwsh backend/scripts/backup-inventory.ps1
 ```
 
 报告写入 `backups/logs/backup-inventory-latest.json`，包含 MySQL/Qdrant/Redis 完整性、媒体与配置镜像、计划任务状态，并明确标注当前尚未加密、尚无第二副本。
+
+## 8. 备份加密与密钥
+
+加密格式和工具见 [BACKUP-SECURITY-PLAN.md](BACKUP-SECURITY-PLAN.md)。生产密钥默认位于：
+
+```text
+D:\ai\Documents\qq-web\backup-secrets\qqai-backup.key
+```
+
+密钥不在 `backups\` 下，也不会随备份复制。必须把密钥另存到离线介质；没有密钥无法恢复加密备份。日常可只查看非敏感指纹：
+
+```powershell
+pwsh backend/scripts/backup-key.ps1 -Action Fingerprint
+```
+
+P1 阶段尚未自动替换现有明文备份。后续接入后仍会保留现有明文备份，直到完成恢复演练和约定保留期。

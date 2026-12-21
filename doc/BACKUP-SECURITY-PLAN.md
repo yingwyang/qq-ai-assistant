@@ -42,3 +42,41 @@
 - 媒体镜像：`24030` 个文件、约 `18.65 GiB`；运行时配置镜像 `7` 个文件。
 - 四个计划任务最近结果均为 `0`。
 - 当前明确仍未加密、无第二副本，这两项分别进入 P1、P3，不在 P0 中改变现有备份。
+
+## P1 加密与密钥
+
+### 格式
+
+- 加密格式：`QQBAK001`，AES-256-CBC + PKCS7，追加 HMAC-SHA256。
+- HMAC 覆盖文件头、随机 IV 和全部密文；解密前先验证 MAC，失败不产生最终输出文件。
+- 文件处理为流式，内存占用约 1 MiB，不把大文件整体读入内存。
+
+### 密钥
+
+- 生产密钥：`D:\ai\Documents\qq-web\backup-secrets\qqai-backup.key`
+- 密钥为 32 字节随机值，Base64 存储；目录和文件 ACL 仅允许当前用户、SYSTEM、Administrators。
+- 指纹：`B13E8F8E8D9B07084B1385D8BB77D3B58F104BCD33D06CF2F5E6A6A489EF56F2`
+- 密钥不写入仓库、日志或备份目录。必须另存一份离线副本；丢失密钥等同于永久丢失加密备份。
+
+### 工具
+
+```powershell
+# 查看指纹，不输出密钥内容
+pwsh backend/scripts/backup-key.ps1 -Action Fingerprint
+
+# 加密 / 检查 / 解密
+pwsh backend/scripts/backup-crypto.ps1 -Action Encrypt -InputFile X.sql
+pwsh backend/scripts/backup-crypto.ps1 -Action Inspect -InputFile X.sql.qqbak
+pwsh backend/scripts/backup-crypto.ps1 -Action Decrypt -InputFile X.sql.qqbak -OutputFile X.restored.sql
+
+# 自测：往返哈希、MAC 校验、篡改拒绝
+pwsh backend/scripts/test-backup-crypto.ps1
+```
+
+### P1 验收记录（2026-12-21）
+
+- 2 MiB 随机数据加密后成功解密，明文 SHA-256 一致。
+- 对密文单字节篡改后，HMAC 校验拒绝。
+- 使用生产密钥完成小文件加密、Inspect、解密往返，结果一致。
+- 生产密钥 ACL 已收紧，密钥位于备份目录之外。
+- 现有明文备份未删除、未覆盖；自动接入 MySQL/Qdrant/Redis/媒体备份留到 P2。
