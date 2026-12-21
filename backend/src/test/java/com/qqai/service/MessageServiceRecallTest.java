@@ -1,6 +1,7 @@
 package com.qqai.service;
 
 import com.qqai.entity.Message;
+import com.qqai.kb.KbVectorSyncService;
 import com.qqai.repository.MessageRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,18 +16,22 @@ import static org.mockito.Mockito.*;
 class MessageServiceRecallTest {
 
     private MessageRepository repository;
+    private KbVectorSyncService vectorSyncService;
     private MessageService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(MessageRepository.class);
+        vectorSyncService = mock(KbVectorSyncService.class);
         service = new MessageService();
         ReflectionTestUtils.setField(service, "messageRepository", repository);
+        ReflectionTestUtils.setField(service, "kbVectorSyncService", vectorSyncService);
     }
 
     @Test
     void marksRecalledAndSaves() {
         Message m = new Message();
+        m.setId(10L);
         m.setGroupId("1121567934");
         m.setMessageId("123");
         when(repository.findFirstByGroupIdAndMessageId("1121567934", "123")).thenReturn(Optional.of(m));
@@ -37,6 +42,7 @@ class MessageServiceRecallTest {
         assertTrue(out.get().isRecalled());
         assertNotNull(out.get().getRecalledAt());
         verify(repository).save(m);
+        verify(vectorSyncService).enqueueDelete(10L);
     }
 
     @Test
@@ -48,6 +54,7 @@ class MessageServiceRecallTest {
         service.markRecalled("g", "m");
 
         verify(repository, never()).save(any());
+        verify(vectorSyncService, never()).enqueueDelete(any());
     }
 
     @Test

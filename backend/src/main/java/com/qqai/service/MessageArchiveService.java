@@ -2,6 +2,7 @@ package com.qqai.service;
 
 import com.qqai.entity.Message;
 import com.qqai.kb.KbIndexService;
+import com.qqai.kb.KbVectorSyncService;
 import com.qqai.repository.MessageRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +35,9 @@ public class MessageArchiveService {
     /** 归档后向量必须同步下架；纯单测未注入时由定时巡检兜底。 */
     @Autowired(required = false)
     private KbIndexService kbIndexService;
+
+    @Autowired(required = false)
+    private KbVectorSyncService kbVectorSyncService;
 
     @Value("${archive.days-before:90}")
     private int archiveDaysBefore;
@@ -193,11 +197,18 @@ public class MessageArchiveService {
     }
 
     private void deleteVectors(List<Message> messages) {
-        if (kbIndexService == null || messages == null || messages.isEmpty()) {
+        if (messages == null || messages.isEmpty()) {
+            return;
+        }
+        List<Long> ids = messages.stream().map(Message::getId).toList();
+        if (kbVectorSyncService != null) {
+            kbVectorSyncService.enqueueDeletes(ids);
+        }
+        if (kbIndexService == null) {
             return;
         }
         try {
-            int deleted = kbIndexService.deleteByMessageIds(messages.stream().map(Message::getId).toList());
+            int deleted = kbIndexService.deleteByMessageIds(ids);
             if (deleted > 0) {
                 log.info("归档消息向量已下架: messages={} chunks={}", messages.size(), deleted);
             }

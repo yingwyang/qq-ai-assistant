@@ -46,6 +46,8 @@ backend/data/
 backups/
 
 # ==================== 调试与临时文件 ====================
+__pycache__/
+*.py[cod]
 backend/effective-pom
 backend/forward-debug.json
 backend/runtime_verify_*.ps1

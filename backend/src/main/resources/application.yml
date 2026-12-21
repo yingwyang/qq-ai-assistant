@@ -330,6 +330,12 @@ kb:
     cleanup-cron: "${KB_VECTOR_CLEANUP_CRON:0 15 */6 * * ?}"
     batch-size: ${KB_VECTOR_CLEANUP_BATCH_SIZE:500}
     max-batches: ${KB_VECTOR_CLEANUP_MAX_BATCHES:20}
+  sync:
+    # 消息事务内落同步任务，后台中继再投递 MQ；失败按指数退避重试。
+    enabled: ${KB_VECTOR_SYNC_ENABLED:true}
+    relay-interval-ms: ${KB_VECTOR_SYNC_RELAY_INTERVAL_MS:5000}
+    processing-timeout-seconds: ${KB_VECTOR_SYNC_PROCESSING_TIMEOUT_SECONDS:120}
+    max-backoff-seconds: ${KB_VECTOR_SYNC_MAX_BACKOFF_SECONDS:300}
   retrieval:
     final-k: ${KB_FINAL_K:5}
     max-chars: ${KB_MAX_CHARS:300}

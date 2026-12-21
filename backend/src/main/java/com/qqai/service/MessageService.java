@@ -86,6 +86,13 @@ public class MessageService {
     @Autowired(required = false)
     private com.qqai.kb.KbIndexService kbIndexService;
 
+    @Autowired(required = false)
+    private com.qqai.kb.KbVectorSyncService kbVectorSyncService;
+
+    /** 生产环境用它原子写入消息与 Outbox；纯单测未注入时退回直接保存。 */
+    @Autowired(required = false)
+    private MessageVectorPersistenceService messageVectorPersistenceService;
+
     @Value("${file.storage.local-path:./uploads/images}")
     private String localStoragePath;
 
@@ -111,7 +118,9 @@ public class MessageService {
         message.setArchived(false);
         Message savedMessage;
         try {
-            savedMessage = messageRepository.save(message);
+            savedMessage = messageVectorPersistenceService != null
+                    ? messageVectorPersistenceService.saveAndEnqueue(message)
+                    : messageRepository.save(message);
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             // 并发下两个线程可能同时通过上面的预检，随后撞 uk_group_msgid 唯一约束。
             // 这种情况等价于“已存在”，按幂等处理，不能把异常抛给 webhook 调用方。
@@ -125,7 +134,7 @@ public class MessageService {
         messageBroadcastService.broadcastNewMessage(savedMessage);
         // RAG B1：入库后异步向量索引（失败不影响入库；kb.enabled=false 时消费者跳过）
         try {
-            if (kbIndexService != null && kbIndexService.isEnabled()) {
+            if (messageVectorPersistenceService == null && kbIndexService != null && kbIndexService.isEnabled()) {
                 messageQueueService.sendKbIndex(new com.qqai.dto.kb.KbIndexPayload(savedMessage.getId()));
             }
         } catch (Exception e) {
@@ -514,6 +523,7 @@ public class MessageService {
             m.setRecalled(true);
             m.setRecalledAt(LocalDateTime.now());
             messageRepository.save(m);
+            enqueueVectorDelete(m.getId());
             if (kbIndexService != null) {
                 kbIndexService.deleteByMessageId(m.getId());
             }
@@ -703,6 +713,7 @@ public class MessageService {
             message.setDeletedAt(java.time.LocalDateTime.now());
             message.setDeletedBy(userId);
             messageRepository.save(message);
+            enqueueVectorDelete(message.getId());
             messageBroadcastService.broadcastMessageUpdate(message);
             if (kbIndexService != null) {
                 kbIndexService.deleteByMessageId(message.getId());
@@ -736,6 +747,7 @@ public class MessageService {
             message.setDeletedAt(java.time.LocalDateTime.now());
             message.setDeletedBy(userId);
             messageRepository.save(message);
+            enqueueVectorDelete(message.getId());
             messageBroadcastService.broadcastMessageUpdate(message);
             if (kbIndexService != null) {
                 kbIndexService.deleteByMessageId(message.getId());
@@ -849,6 +861,9 @@ public class MessageService {
                 }
             }
             // 3. 硬删除所有消息记录
+            for (Message message : messages) {
+                enqueueVectorDelete(message.getId());
+            }
             messageRepository.deleteAll(messages);
             messageRepository.flush();
             if (kbIndexService != null) {
@@ -895,6 +910,12 @@ public class MessageService {
         result.put("readStateDeleted", readStateDeleted);
         result.put("message", String.format("已删除 %d 条消息、%d 个媒体文件", messageCount, mediaCount));
         return result;
+    }
+
+    private void enqueueVectorDelete(Long messageId) {
+        if (kbVectorSyncService != null) {
+            kbVectorSyncService.enqueueDelete(messageId);
+        }
     }
 
     /**

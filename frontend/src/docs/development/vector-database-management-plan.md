@@ -66,9 +66,20 @@ Qdrant Collection 使用版本化名称，例如 `qqai_messages_v1_512_cosine`�
 - 使用专用无效探针调用 `POST /api/kb/vector-cleanup`，接口删除 1 条且数据库剩余为 0。
 - DSH `3080` 在重启后端前后保持同一进程，未被中断。
 
+## P1 当前实现与验收
+
+- V9 已新增 `kb_vector_sync`，消息写入和 Outbox 登记使用同一 MySQL 事务；删除、撤回、归档会覆盖为 DELETE 任务。
+- RabbitMQ 投递由后台中继完成，消费者成功后收敛为 `INDEXED`/`DELETED`，技术失败进入 `FAILED` 并按指数退避重试。
+- Qdrant `v1.20.4` 使用 Docker 命名卷 `qqai_qdrant_storage` 和 `qqai_qdrant_snapshots` 保存在线数据，避免 Windows bind mount 的文件系统风险。
+- 现有向量从 MySQL 直读导入，不重新调用 Embedding；Collection 为 `qqai_messages_v1_512_cosine`，稳定 Alias 为 `qqai_messages_current`。
+- 首次命名卷迁移后导入 `187,975` 个点，MySQL/Qdrant 总数、每群、每账号计数完全一致；6 个 Payload 索引均已创建。
+- 带 `group_id + self_qq + model_version` 的过滤查询返回自身为 Top-1，跨账号无泄漏；20 次查询 p50 约 14 ms、p95 约 29 ms。
+- 快照导出约 594 MiB，SHA-256 校验一致；恢复到独立 Collection 后点数为 `187,975`，临时恢复库已删除。
+- 当前查询路径仍使用 MySQL 向量和 RRF，Qdrant 尚处于影子索引阶段；下一步切换到 `VectorStore` 并做影子对比。
+
 ## 安全与回滚
 
-- Qdrant 只监听 `127.0.0.1:6333/6334`，数据和快照放在仓库外的持久目录。
+- Qdrant 只监听 `127.0.0.1:6333/6334`；在线数据使用 Docker Linux 命名卷，快照导出到 `D:\ai\Documents\qq-web\qdrant-runtime\snapshots-export`。
 - MySQL 旧向量列在查询切换后至少只读保留 14 至 30 天。
 - Qdrant Collection 升级通过新 Collection 和 Alias 原子切换，不原地混写不同模型。
 - Qdrant 不可用时必须回退 MySQL 关键词检索。

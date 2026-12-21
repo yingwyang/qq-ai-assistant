@@ -3,6 +3,7 @@ package com.qqai.consumer;
 import com.qqai.config.RabbitMQConfig;
 import com.qqai.dto.kb.KbIndexPayload;
 import com.qqai.kb.KbIndexService;
+import com.qqai.kb.KbVectorSyncService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -20,9 +21,11 @@ public class KbIndexConsumer {
     private static final Logger log = LoggerFactory.getLogger(KbIndexConsumer.class);
 
     private final KbIndexService indexService;
+    private final KbVectorSyncService vectorSyncService;
 
-    public KbIndexConsumer(KbIndexService indexService) {
+    public KbIndexConsumer(KbIndexService indexService, KbVectorSyncService vectorSyncService) {
         this.indexService = indexService;
+        this.vectorSyncService = vectorSyncService;
     }
 
     @RabbitListener(queues = RabbitMQConfig.KB_INDEX_QUEUE, containerFactory = "kbContainerFactory")
@@ -33,8 +36,10 @@ public class KbIndexConsumer {
         }
         try {
             String result = indexService.indexMessage(payload.getMessageId());
+            vectorSyncService.complete(payload.getMessageId(), result);
             log.debug("索引任务完成 messageId={} result={}", payload.getMessageId(), result);
         } catch (Exception e) {
+            vectorSyncService.fail(payload.getMessageId(), e.getMessage());
             throw new RuntimeException("消息向量索引失败 messageId=" + payload.getMessageId(), e);
         }
     }

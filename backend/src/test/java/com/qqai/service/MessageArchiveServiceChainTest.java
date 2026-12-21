@@ -2,6 +2,7 @@ package com.qqai.service;
 
 import com.qqai.entity.Message;
 import com.qqai.kb.KbIndexService;
+import com.qqai.kb.KbVectorSyncService;
 import com.qqai.repository.MessageRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,7 @@ class MessageArchiveServiceChainTest {
     private MessageRepository messageRepository;
     private MessageColdArchiveService coldArchiveService;
     private KbIndexService kbIndexService;
+    private KbVectorSyncService kbVectorSyncService;
     private MessageArchiveService service;
 
     @TempDir
@@ -42,10 +44,12 @@ class MessageArchiveServiceChainTest {
         messageRepository = mock(MessageRepository.class);
         coldArchiveService = mock(MessageColdArchiveService.class);
         kbIndexService = mock(KbIndexService.class);
+        kbVectorSyncService = mock(KbVectorSyncService.class);
         service = new MessageArchiveService();
         ReflectionTestUtils.setField(service, "messageRepository", messageRepository);
         ReflectionTestUtils.setField(service, "coldArchiveService", coldArchiveService);
         ReflectionTestUtils.setField(service, "kbIndexService", kbIndexService);
+        ReflectionTestUtils.setField(service, "kbVectorSyncService", kbVectorSyncService);
         ReflectionTestUtils.setField(service, "archiveDaysBefore", 90);
         ReflectionTestUtils.setField(service, "archivePath", tempDir.toString());
     }
@@ -67,6 +71,7 @@ class MessageArchiveServiceChainTest {
 
         assertTrue(m.isArchived());
         verify(messageRepository).saveAll(List.of(m));
+        verify(kbVectorSyncService).enqueueDeletes(List.of(1L));
         verify(kbIndexService).deleteByMessageIds(List.of(1L));
         verify(coldArchiveService).archiveAfterLogicalArchive();
         try (var files = Files.list(tempDir)) {

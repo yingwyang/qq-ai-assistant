@@ -33,11 +33,14 @@ public class KbProperties {
 
     private final Maintenance maintenance = new Maintenance();
 
+    private final Sync sync = new Sync();
+
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public Retrieval getRetrieval() { return retrieval; }
     public Embedding getEmbedding() { return embedding; }
     public Maintenance getMaintenance() { return maintenance; }
+    public Sync getSync() { return sync; }
 
     /** 本地 embedding sidecar 配置（B2 起使用）。 */
     public static class Embedding {
@@ -74,6 +77,23 @@ public class KbProperties {
         public void setBatchSize(int batchSize) { this.batchSize = batchSize; }
         public int getMaxBatches() { return maxBatches; }
         public void setMaxBatches(int maxBatches) { this.maxBatches = maxBatches; }
+    }
+
+    /** 持久化向量同步任务的中继与重试参数。 */
+    public static class Sync {
+        private boolean enabled = true;
+        private long relayIntervalMs = 5000;
+        private int processingTimeoutSeconds = 120;
+        private int maxBackoffSeconds = 300;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public long getRelayIntervalMs() { return relayIntervalMs; }
+        public void setRelayIntervalMs(long relayIntervalMs) { this.relayIntervalMs = relayIntervalMs; }
+        public int getProcessingTimeoutSeconds() { return processingTimeoutSeconds; }
+        public void setProcessingTimeoutSeconds(int processingTimeoutSeconds) { this.processingTimeoutSeconds = processingTimeoutSeconds; }
+        public int getMaxBackoffSeconds() { return maxBackoffSeconds; }
+        public void setMaxBackoffSeconds(int maxBackoffSeconds) { this.maxBackoffSeconds = maxBackoffSeconds; }
     }
 
     public static class Retrieval {

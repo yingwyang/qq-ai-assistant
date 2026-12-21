@@ -50,6 +50,9 @@ public class KbIndexService {
     @Autowired(required = false)
     private KbVectorCache vectorCache;
 
+    @Autowired(required = false)
+    private KbVectorSyncService vectorSyncService;
+
     public KbIndexService(MessageRepository messageRepository,
                           MessageEmbeddingRepository embeddingRepository,
                           KbEmbeddingClient embeddingClient,
@@ -74,7 +77,7 @@ public class KbIndexService {
      */
     @Transactional
     public String indexMessage(Long messageId) {
-        if (!properties.isEnabled() || messageId == null) {
+        if (messageId == null) {
             return "skipped";
         }
         Message message = messageRepository.findById(messageId).orElse(null);
@@ -87,6 +90,9 @@ public class KbIndexService {
         if (message.getMessageType() != null && !INDEXABLE_TYPES.contains(message.getMessageType())) {
             embeddingRepository.deleteByMessageId(messageId);
             invalidate(message.getGroupId());
+            return "skipped";
+        }
+        if (!properties.isEnabled()) {
             return "skipped";
         }
         List<String> chunks = KbChunker.split(message.getContent());
@@ -207,6 +213,9 @@ public class KbIndexService {
         LocalDateTime to = end == null ? LocalDateTime.of(2100, 1, 1, 0, 0) : end;
         int size = Math.min(Math.max(limit, 1), 5000);
         List<Long> ids = messageRepository.findIdsForKbIndex(groupId, from, to, size);
+        if (vectorSyncService != null) {
+            return vectorSyncService.enqueueUpserts(ids);
+        }
         for (Long id : ids) {
             messageQueueService.sendKbIndex(new KbIndexPayload(id));
         }
