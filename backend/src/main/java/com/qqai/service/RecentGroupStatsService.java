@@ -35,13 +35,15 @@ public class RecentGroupStatsService {
 
     static final String STATS_TABLE = "group_list_stats";
 
-    /** 每个群最后一条有效消息时间（毫秒）。LEFT JOIN 保证没有消息的群也被清零，避免残留旧值。 */
+    /**
+     * 按群取最新有效消息，空群清零。保留完整的索引排序键，MySQL 才能在相关子查询中
+     * 沿 idx_group_server_time 反向读取，避免只按时间排序时扫描整个群再 filesort。
+     */
     static final String SQL_REFRESH_LAST_RECV =
-            "UPDATE chat_groups g " +
-            "LEFT JOIN (SELECT m.group_id, MAX(m.server_recv_ms) AS mx FROM messages m " +
-            "           WHERE m.archived = 0 AND m.deleted = 0 GROUP BY m.group_id) t " +
-            "       ON t.group_id = g.group_id " +
-            "SET g.last_recv_ms = COALESCE(t.mx, 0)";
+            "UPDATE chat_groups g SET last_recv_ms = COALESCE((" +
+            "SELECT m.server_recv_ms FROM messages m " +
+            "WHERE m.group_id = g.group_id AND m.archived = 0 AND m.deleted = 0 " +
+            "ORDER BY m.group_id DESC, m.server_recv_ms DESC LIMIT 1), 0)";
 
     /**
      * 每个用户对每个已读群的未读数。口径与 {@code MessageRepository.recentGroupStats} 完全一致：
@@ -83,7 +85,7 @@ public class RecentGroupStatsService {
             return;
         }
         if (!isMySql()) {
-            // 测试上下文跑 H2：UPDATE ... LEFT JOIN / REPLACE INTO 都不支持，直接停用，避免每 5 秒刷错误日志
+            // 快照建表及 REPLACE INTO 依赖 MySQL 行为，测试上下文跑 H2 时停用定时刷新。
             enabled = false;
             log.info("群列表快照跳过：当前数据库不是 MySQL");
             return;
