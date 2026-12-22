@@ -1,0 +1,42 @@
+{
+  "checkedAt": "2026-12-22T08:37:00.9773724+08:00",
+  "backupFile": "qq_chat-20261222-033002.sql.qqbak",
+  "success": true,
+  "stage": "complete",
+  "mode": "groups",
+  "base": "c55508d51f1f32ec2cbaa0d6d8af78ba2365dddb",
+  "javaVersion": "21.0.13.0",
+  "mysqlVersion": "9.5.0.0",
+  "pwshVersion": "7.7.0",
+  "sources": [
+    {
+      "sha256": "71F2F1D888FA567042552E929E01E84BDC833F07C96A0456AEAD9A984C1B61E6",
+      "name": "RecentGroupStatsService.java"
+    },
+    {
+      "sha256": "6CF348386DA57D0540349B0662BAD8BF0B5D9A4F9C1324CA939DBCED629F8C62",
+      "name": "KbNeighborhoodExpander.java"
+    },
+    {
+      "sha256": "537B0D30960C379A632AF9EAEC4393C90D8B4F87FF003A9F4C3CBA6FE86A3346",
+      "name": "GroupPerf.java"
+    },
+    {
+      "sha256": "AEF223A4081F1D3F6261FB66CD1184133DE703E2DCCFDB3514B57D6A0C2B10DD",
+      "name": "PerfDb.java"
+    },
+    {
+      "sha256": "A7011F12DCD1AD95CF313C70B18DE6069DBACB414A4A01043B6848AD4EC430A6",
+      "name": "verify.ps1"
+    },
+    {
+      "sha256": "AE29014BB5EC03FE7BE3216A327C04C755E6EF8B55D45A8C60E8A686A9AC3A2D",
+      "name": "baseline-last-recv.sql"
+    }
+  ],
+  "cleanup": true,
+  "backupSha256": "72D3CF9F267E9EA2982324D505496DAC5E42FCD503EFB917817444194856AE2E",
+  "backupVerified": true,
+  "port": 55808,
+  "elapsedSeconds": 131.4
+}

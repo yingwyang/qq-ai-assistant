@@ -1,0 +1,10 @@
+[
+  {
+    "id": "7988aad0b5c36c9ca4fcb81748bc27f11822a486d2270d9214bcf849c97a34d9",
+    "normalized": "UPDATE `chat_groups` `g` LEFT JOIN ( SELECT `m` . `group_id` , MAX ( `m` . `server_recv_ms` ) AS `mx` FROM `messages` `m` WHERE `m` . `archived` = ? AND `m` . `deleted` = ? GROUP BY `m` . `group_id` ) `t` ON `t` . `group_id` = `g` . `group_id` SET `g` . `last_recv_ms` = COALESCE ( `t` . `mx` , ? )"
+  },
+  {
+    "id": "fd4c4eeee11bfb4508cab781cb02c49cff4e8ba4faa61d766fdbafc09c74a2e7",
+    "normalized": "REPLACE INTO `group_list_stats` ( `user_id` , `group_id` , `unread_count` , `refreshed_at` ) SELECT `s` . `user_id` , `s` . `group_id` , COUNT ( `m` . `id` ) , NOW ( ) FROM `group_read_state` `s` LEFT JOIN `messages` `m` ON `m` . `group_id` = `s` . `group_id` AND `m` . `archived` = ? AND `m` . `deleted` = ? AND `m` . `server_recv_ms` > CAST ( `UNIX_TIMESTAMP` ( `s` . `last_read_time` ) * ? AS SIGNED ) GROUP BY `s` . `user_id` , `s` . `group_id`"
+  }
+]

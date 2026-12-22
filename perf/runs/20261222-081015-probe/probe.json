@@ -1,0 +1,535 @@
+{
+  "sql": {
+    "aggregate": "SELECT g.group_id, COALESCE(t.mx, 0) AS n FROM chat_groups g LEFT JOIN (SELECT m.group_id, MAX(m.server_recv_ms) AS mx FROM messages m            WHERE m.archived = 0 AND m.deleted = 0 GROUP BY m.group_id) t        ON t.group_id = g.group_id ",
+    "latest": "SELECT g.group_id, COALESCE((\n        SELECT m.server_recv_ms FROM messages m\n        WHERE m.group_id=g.group_id AND m.archived=0 AND m.deleted=0\n        ORDER BY m.server_recv_ms DESC LIMIT 1\n    ), 0) AS n FROM chat_groups g"
+  },
+  "ioBefore": {
+    "messages": [
+      3718775267,
+      0
+    ],
+    "group_list_stats": [
+      348425,
+      694210
+    ],
+    "chat_groups": [
+      470722,
+      5
+    ],
+    "group_read_state": [
+      357329,
+      0
+    ]
+  },
+  "stored": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+  "synthetic": {
+    "aggregate": [
+      [
+        1,
+        0
+      ],
+      [
+        2,
+        20
+      ],
+      [
+        3,
+        30
+      ],
+      [
+        4,
+        0
+      ],
+      [
+        5,
+        50
+      ],
+      [
+        6,
+        60
+      ],
+      [
+        6,
+        60
+      ],
+      [
+        7,
+        70
+      ],
+      [
+        8,
+        0
+      ]
+    ],
+    "latest": [
+      [
+        1,
+        0
+      ],
+      [
+        2,
+        20
+      ],
+      [
+        3,
+        30
+      ],
+      [
+        4,
+        0
+      ],
+      [
+        5,
+        50
+      ],
+      [
+        6,
+        60
+      ],
+      [
+        6,
+        60
+      ],
+      [
+        7,
+        70
+      ],
+      [
+        8,
+        0
+      ]
+    ]
+  },
+  "runs": [
+    {
+      "round": 0,
+      "order": [
+        "latest",
+        "aggregate"
+      ],
+      "trafficBefore": {
+        "Innodb_buffer_pool_read_requests": 1157907061,
+        "Innodb_buffer_pool_reads": 2582546,
+        "UPDATE": 6312,
+        "REPLAC": 6312
+      },
+      "latest": {
+        "startMs": 1797898229270,
+        "wallMs": 518.2366000008187,
+        "endMs": 1797898229788,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 74,
+          "Handler_read_next": 263019,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 0,
+          "Sort_rows": 67
+        }
+      },
+      "aggregate": {
+        "startMs": 1797898229790,
+        "wallMs": 471.3326000055531,
+        "endMs": 1797898230261,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 251148,
+          "Handler_read_next": 263044,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 66,
+          "Sort_rows": 0
+        }
+      },
+      "startMs": 1797898229269,
+      "wallMs": 992.4544000023161,
+      "endMs": 1797898230261,
+      "trafficAfter": {
+        "Innodb_buffer_pool_read_requests": 1160011582,
+        "Innodb_buffer_pool_reads": 2582561,
+        "UPDATE": 6312,
+        "REPLAC": 6312
+      },
+      "deltaMs": -46.90399999526562
+    },
+    {
+      "round": 1,
+      "order": [
+        "aggregate",
+        "latest"
+      ],
+      "trafficBefore": {
+        "Innodb_buffer_pool_read_requests": 1162085355,
+        "Innodb_buffer_pool_reads": 2582562,
+        "UPDATE": 6313,
+        "REPLAC": 6313
+      },
+      "aggregate": {
+        "startMs": 1797898235599,
+        "wallMs": 460.3906999982428,
+        "endMs": 1797898236057,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 251148,
+          "Handler_read_next": 263044,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 66,
+          "Sort_rows": 0
+        }
+      },
+      "latest": {
+        "startMs": 1797898236057,
+        "wallMs": 506.67849999445025,
+        "endMs": 1797898236567,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 74,
+          "Handler_read_next": 263019,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 0,
+          "Sort_rows": 67
+        }
+      },
+      "startMs": 1797898235598,
+      "wallMs": 969.6818999946117,
+      "endMs": 1797898236568,
+      "trafficAfter": {
+        "Innodb_buffer_pool_read_requests": 1164190198,
+        "Innodb_buffer_pool_reads": 2582562,
+        "UPDATE": 6313,
+        "REPLAC": 6313
+      },
+      "deltaMs": -46.28779999620747
+    },
+    {
+      "round": 2,
+      "order": [
+        "latest",
+        "aggregate"
+      ],
+      "trafficBefore": {
+        "Innodb_buffer_pool_read_requests": 1166280829,
+        "Innodb_buffer_pool_reads": 2582565,
+        "UPDATE": 6314,
+        "REPLAC": 6314
+      },
+      "latest": {
+        "startMs": 1797898241925,
+        "wallMs": 759.2889000006835,
+        "endMs": 1797898242685,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 74,
+          "Handler_read_next": 263019,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 0,
+          "Sort_rows": 67
+        }
+      },
+      "aggregate": {
+        "startMs": 1797898242687,
+        "wallMs": 554.6895000006771,
+        "endMs": 1797898243240,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 251148,
+          "Handler_read_next": 263044,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 66,
+          "Sort_rows": 0
+        }
+      },
+      "startMs": 1797898241925,
+      "wallMs": 1316.348400003335,
+      "endMs": 1797898243240,
+      "trafficAfter": {
+        "Innodb_buffer_pool_read_requests": 1168903118,
+        "Innodb_buffer_pool_reads": 2582565,
+        "UPDATE": 6314,
+        "REPLAC": 6314
+      },
+      "deltaMs": -204.59940000000643
+    },
+    {
+      "round": 3,
+      "order": [
+        "aggregate",
+        "latest"
+      ],
+      "trafficBefore": {
+        "Innodb_buffer_pool_read_requests": 1170976901,
+        "Innodb_buffer_pool_reads": 2582567,
+        "UPDATE": 6315,
+        "REPLAC": 6315
+      },
+      "aggregate": {
+        "startMs": 1797898248409,
+        "wallMs": 475.8866999982274,
+        "endMs": 1797898248885,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 251148,
+          "Handler_read_next": 263044,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 66,
+          "Sort_rows": 0
+        }
+      },
+      "latest": {
+        "startMs": 1797898248886,
+        "wallMs": 482.6370999944629,
+        "endMs": 1797898249362,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 74,
+          "Handler_read_next": 263019,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 0,
+          "Sort_rows": 67
+        }
+      },
+      "startMs": 1797898248409,
+      "wallMs": 961.0721999997622,
+      "endMs": 1797898249362,
+      "trafficAfter": {
+        "Innodb_buffer_pool_read_requests": 1173081414,
+        "Innodb_buffer_pool_reads": 2582568,
+        "UPDATE": 6315,
+        "REPLAC": 6315
+      },
+      "deltaMs": -6.750399996235501
+    },
+    {
+      "round": 4,
+      "order": [
+        "latest",
+        "aggregate"
+      ],
+      "trafficBefore": {
+        "Innodb_buffer_pool_read_requests": 1175155313,
+        "Innodb_buffer_pool_reads": 2582571,
+        "UPDATE": 6316,
+        "REPLAC": 6316
+      },
+      "latest": {
+        "startMs": 1797898254760,
+        "wallMs": 478.5650000048918,
+        "endMs": 1797898255236,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 74,
+          "Handler_read_next": 263019,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 0,
+          "Sort_rows": 67
+        }
+      },
+      "aggregate": {
+        "startMs": 1797898255240,
+        "wallMs": 459.09739999478916,
+        "endMs": 1797898255699,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 251148,
+          "Handler_read_next": 263044,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 66,
+          "Sort_rows": 0
+        }
+      },
+      "startMs": 1797898254760,
+      "wallMs": 940.2441999991424,
+      "endMs": 1797898255699,
+      "trafficAfter": {
+        "Innodb_buffer_pool_read_requests": 1177259819,
+        "Innodb_buffer_pool_reads": 2582571,
+        "UPDATE": 6316,
+        "REPLAC": 6316
+      },
+      "deltaMs": -19.467600010102615
+    },
+    {
+      "round": 5,
+      "order": [
+        "aggregate",
+        "latest"
+      ],
+      "trafficBefore": {
+        "Innodb_buffer_pool_read_requests": 1179333587,
+        "Innodb_buffer_pool_reads": 2582571,
+        "UPDATE": 6317,
+        "REPLAC": 6317
+      },
+      "aggregate": {
+        "startMs": 1797898261075,
+        "wallMs": 483.186299999943,
+        "endMs": 1797898261559,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 251148,
+          "Handler_read_next": 263044,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 66,
+          "Sort_rows": 0
+        }
+      },
+      "latest": {
+        "startMs": 1797898261561,
+        "wallMs": 531.7989000031957,
+        "endMs": 1797898262091,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 74,
+          "Handler_read_next": 263019,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 0,
+          "Sort_rows": 67
+        }
+      },
+      "startMs": 1797898261075,
+      "wallMs": 1017.3809999978403,
+      "endMs": 1797898262091,
+      "trafficAfter": {
+        "Innodb_buffer_pool_read_requests": 1181438100,
+        "Innodb_buffer_pool_reads": 2582572,
+        "UPDATE": 6317,
+        "REPLAC": 6317
+      },
+      "deltaMs": -48.61260000325274
+    },
+    {
+      "round": 6,
+      "order": [
+        "latest",
+        "aggregate"
+      ],
+      "trafficBefore": {
+        "Innodb_buffer_pool_read_requests": 1183724663,
+        "Innodb_buffer_pool_reads": 2585207,
+        "UPDATE": 6318,
+        "REPLAC": 6318
+      },
+      "latest": {
+        "startMs": 1797898267571,
+        "wallMs": 504.4320000015432,
+        "endMs": 1797898268074,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 74,
+          "Handler_read_next": 263019,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 0,
+          "Sort_rows": 67
+        }
+      },
+      "aggregate": {
+        "startMs": 1797898268074,
+        "wallMs": 462.0184000013978,
+        "endMs": 1797898268538,
+        "rows": 73,
+        "signature": "dc645377233ce87b42c2cc33833a6acebf1520345dbfebcac2241f29bb4a1a03",
+        "match": true,
+        "counters": {
+          "Handler_read_key": 251148,
+          "Handler_read_next": 263044,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd_next": 66,
+          "Sort_rows": 0
+        }
+      },
+      "startMs": 1797898267570,
+      "wallMs": 968.6349000039627,
+      "endMs": 1797898268539,
+      "trafficAfter": {
+        "Innodb_buffer_pool_read_requests": 1185829173,
+        "Innodb_buffer_pool_reads": 2585208,
+        "UPDATE": 6318,
+        "REPLAC": 6318
+      },
+      "deltaMs": -42.41360000014538
+    }
+  ],
+  "plans": {
+    "aggregate": [
+      "-> Nested loop left join  (cost=11216 rows=0) (actual time=465..465 rows=73 loops=1)",
+      "    -> Covering index scan on g using idx_group_id  (cost=7.55 rows=73) (actual time=0.0156..0.0304 rows=73 loops=1)",
+      "    -> Index lookup on t using <auto_key0> (group_id = g.group_id)  (cost=0.251..154 rows=614) (actual time=6.36..6.36 rows=0.918 loops=73)",
+      "        -> Materialize  (cost=0..0 rows=0) (actual time=465..465 rows=65 loops=1)",
+      "            -> Table scan on <temporary>  (actual time=465..465 rows=65 loops=1)",
+      "                -> Aggregate using temporary table  (actual time=465..465 rows=65 loops=1)",
+      "                    -> Filter: (m.deleted = 0)  (cost=9727 rows=61418) (actual time=0.0464..386 rows=251073 loops=1)",
+      "                        -> Index lookup on m using idx_archived (archived = 0)  (cost=9727 rows=122837) (actual time=0.0445..372 rows=262904 loops=1)"
+    ],
+    "latest": [
+      "-> Covering index scan on g using idx_group_id  (cost=7.55 rows=73) (actual time=0.0146..0.0541 rows=73 loops=1)",
+      "-> Select #2 (subquery in projection; dependent)",
+      "    -> Limit: 1 row(s)  (cost=1024 rows=1) (actual time=6.92..6.92 rows=0.918 loops=73)",
+      "        -> Sort: m.server_recv_ms DESC, limit input to 1 row(s) per chunk  (cost=1024 rows=3722) (actual time=6.92..6.92 rows=0.918 loops=73)",
+      "            -> Filter: ((m.deleted = 0) and (m.archived = 0))  (cost=1024 rows=3722) (actual time=0.0406..6.7 rows=3440 loops=73)",
+      "                -> Index lookup on m using idx_group_time (group_id = g.group_id)  (cost=1024 rows=3722) (actual time=0.0403..6.49 rows=3602 loops=73)"
+    ]
+  },
+  "ioAfter": {
+    "messages": [
+      3727134525,
+      0
+    ],
+    "group_list_stats": [
+      348810,
+      694980
+    ],
+    "chat_groups": [
+      472489,
+      5
+    ],
+    "group_read_state": [
+      357721,
+      0
+    ]
+  },
+  "stable": true,
+  "summary": {
+    "aggregate": {
+      "median": 468.9525499998126,
+      "minimum": 459.09739999478916,
+      "maximum": 554.6895000006771,
+      "spread": 95.59210000588791
+    },
+    "latest": {
+      "median": 505.5552499979967,
+      "minimum": 478.5650000048918,
+      "maximum": 759.2889000006835,
+      "spread": 280.7238999957917
+    },
+    "deltaMs": {
+      "median": -44.350699998176424,
+      "minimum": -204.59940000000643,
+      "maximum": -6.750399996235501,
+      "spread": 197.84900000377093
+    }
+  }
+}

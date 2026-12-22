@@ -1,0 +1,62 @@
+{
+  "run": "20261222-081240-ordered",
+  "capturedAt": "2026-12-22T08:12:45.2356264+08:00",
+  "git": "c55508d51f1f32ec2cbaa0d6d8af78ba2365dddb",
+  "status": [
+    "?? perf/"
+  ],
+  "cpu": "AMD Ryzen 9 8940HX with Radeon Graphics        ",
+  "physicalCores": 16,
+  "logicalCPUs": 32,
+  "os": "Microsoft Windows 11 家庭版 中文版",
+  "osVersion": "10.0.26300",
+  "ramMiB": 15647.0,
+  "pwsh": "7.7.0",
+  "apiStart": "2026-12-22T02:10:23.5408045+08:00",
+  "apiRuntime": "21.0.7.0",
+  "mysqlStart": null,
+  "jarMtime": "2026-12-22T02:10:10.7063842+08:00",
+  "localJarSha256": "93A79C5E62601E2A837630FAD9A37F700F9FBE3A91AC57F561BD745FCC59FCE5",
+  "sources": [
+    {
+      "name": "RecentGroupStatsService.java",
+      "sha256": "00C511DC5CD00024DD7957D455623DF58281C71380925598860F170AA18780A4"
+    },
+    {
+      "name": "KbNeighborhoodExpander.java",
+      "sha256": "6CF348386DA57D0540349B0662BAD8BF0B5D9A4F9C1324CA939DBCED629F8C62"
+    },
+    {
+      "name": "MessageRepository.java",
+      "sha256": "FA07E1EA5070A50F6E03DA9D2EDA810D0AE0A3FBAB9C1154023F2FF069A9E616"
+    },
+    {
+      "name": "common.py",
+      "sha256": "47951AFDA952027EBDE40868B3112B6EDE013B999E0CDF0600BD12CE0743C3AD"
+    },
+    {
+      "name": "neighbors.py",
+      "sha256": "D3A105C3743DD2D506DA65BA3D8375C06061A83303F76B1FDE40D70BDCC94ECF"
+    },
+    {
+      "name": "observe.py",
+      "sha256": "389F6B85899F993281B25A46CAD78DDD0D1423495366AF37ED07F9CAFED43692"
+    },
+    {
+      "name": "probe.py",
+      "sha256": "A7A1843BE08534278C81C4A3188B4FBC63546372E97BB2970B9C5035AA04B105"
+    },
+    {
+      "name": "profile.py",
+      "sha256": "43EFD95F55E01141B524AF2121EE3EF874B0F16ED1CE8A63213C537895B8D2F5"
+    },
+    {
+      "name": "summarize.py",
+      "sha256": "A51C7190D691AE06E66CBFE79C6D52278A18E19F599C98C5F11539F69B838A48"
+    },
+    {
+      "name": "run.ps1",
+      "sha256": "7C2894DB5E6FD6A4AC04BB3BBF6CC9F641C1C8B8E2FDF67C17CE9072D9FC9688"
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+环境采集成功，测量启动前 PdhCollectQueryData 返回失败。改用 PowerShell PerformanceCounter 并核对 3306 监听进程 PID。未产生计时样本。

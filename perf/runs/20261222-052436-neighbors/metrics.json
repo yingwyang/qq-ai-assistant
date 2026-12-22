@@ -1,0 +1,116 @@
+{
+  "k3": {
+    "rounds": [
+      {
+        "samples": 1,
+        "peakRssMiB": 229.98828125,
+        "cpuMs": null,
+        "wallMs": 95.04549999837764,
+        "meanMs": 4.69804,
+        "trafficDelta": {}
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 224.19140625,
+        "cpuMs": null,
+        "wallMs": 89.32070000446402,
+        "meanMs": 4.416885,
+        "trafficDelta": {}
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 224.1953125,
+        "cpuMs": null,
+        "wallMs": 85.36309999908553,
+        "meanMs": 4.21936,
+        "trafficDelta": {}
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 224.1953125,
+        "cpuMs": null,
+        "wallMs": 84.72289999917848,
+        "meanMs": 4.188915,
+        "trafficDelta": {}
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 224.1953125,
+        "cpuMs": null,
+        "wallMs": 82.63520000036806,
+        "meanMs": 4.085495,
+        "trafficDelta": {}
+      }
+    ],
+    "stats": {
+      "median": 4.21936,
+      "min": 4.085495,
+      "max": 4.69804,
+      "range": 0.6125449999999999
+    },
+    "p95ByRoundMs": [
+      5.1307,
+      4.6806,
+      4.5615,
+      4.4392,
+      4.2718
+    ]
+  },
+  "k5": {
+    "rounds": [
+      {
+        "samples": 1,
+        "peakRssMiB": 232.23828125,
+        "cpuMs": null,
+        "wallMs": 159.99039999587694,
+        "meanMs": 7.90973,
+        "trafficDelta": {}
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 224.19140625,
+        "cpuMs": null,
+        "wallMs": 154.75210000295192,
+        "meanMs": 7.6488,
+        "trafficDelta": {}
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 224.1953125,
+        "cpuMs": null,
+        "wallMs": 151.55919999961043,
+        "meanMs": 7.482885,
+        "trafficDelta": {}
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 224.1953125,
+        "cpuMs": null,
+        "wallMs": 141.10020000225632,
+        "meanMs": 6.9787099999999995,
+        "trafficDelta": {}
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 224.265625,
+        "cpuMs": null,
+        "wallMs": 135.33250000182306,
+        "meanMs": 6.692785,
+        "trafficDelta": {}
+      }
+    ],
+    "stats": {
+      "median": 7.482885,
+      "min": 6.692785,
+      "max": 7.90973,
+      "range": 1.216945
+    },
+    "p95ByRoundMs": [
+      8.8013,
+      8.0937,
+      7.8931,
+      7.6365,
+      7.1479
+    ]
+  }
+}

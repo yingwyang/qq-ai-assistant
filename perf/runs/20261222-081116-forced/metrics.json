@@ -1,0 +1,92 @@
+{
+  "probe": {
+    "summary": {
+      "ordinary": {
+        "median": 576.6090000033728,
+        "minimum": 486.8362999986857,
+        "maximum": 775.6480000025476,
+        "spread": 288.8117000038619
+      },
+      "forced": {
+        "median": 522.1909000028973,
+        "minimum": 492.88700000033714,
+        "maximum": 646.5975000028266,
+        "spread": 153.71050000248943
+      },
+      "deltaMs": {
+        "median": 48.09844999908819,
+        "minimum": -36.617600002500694,
+        "maximum": 154.86149999924237,
+        "spread": 191.47910000174306
+      }
+    },
+    "pairResources": [
+      {
+        "samples": 7,
+        "peakRssMiB": 223.44140625,
+        "cpuMs": 1500.0,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 2376851,
+          "Innodb_buffer_pool_reads": 63,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 7,
+        "peakRssMiB": 223.73046875,
+        "cpuMs": 921.875,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 2105300,
+          "Innodb_buffer_pool_reads": 0,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 7,
+        "peakRssMiB": 223.8984375,
+        "cpuMs": 1031.25,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 2105300,
+          "Innodb_buffer_pool_reads": 0,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 7,
+        "peakRssMiB": 223.875,
+        "cpuMs": 937.5,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 2105307,
+          "Innodb_buffer_pool_reads": 1,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 6,
+        "peakRssMiB": 223.6640625,
+        "cpuMs": 812.5,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 2105300,
+          "Innodb_buffer_pool_reads": 0,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 8,
+        "peakRssMiB": 223.703125,
+        "cpuMs": 1203.125,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 2105307,
+          "Innodb_buffer_pool_reads": 1,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      }
+    ]
+  }
+}

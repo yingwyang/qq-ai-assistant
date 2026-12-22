@@ -1,0 +1,8 @@
+0 ['latest', 'aggregate'] 471.333 518.237
+1 ['aggregate', 'latest'] 460.391 506.678
+2 ['latest', 'aggregate'] 554.69 759.289
+3 ['aggregate', 'latest'] 475.887 482.637
+4 ['latest', 'aggregate'] 459.097 478.565
+5 ['aggregate', 'latest'] 483.186 531.799
+6 ['latest', 'aggregate'] 462.018 504.432
+{'aggregate': {'median': 468.9525499998126, 'minimum': 459.09739999478916, 'maximum': 554.6895000006771, 'spread': 95.59210000588791}, 'latest': {'median': 505.5552499979967, 'minimum': 478.5650000048918, 'maximum': 759.2889000006835, 'spread': 280.7238999957917}, 'deltaMs': {'median': -44.350699998176424, 'minimum': -204.59940000000643, 'maximum': -6.750399996235501, 'spread': 197.84900000377093}}

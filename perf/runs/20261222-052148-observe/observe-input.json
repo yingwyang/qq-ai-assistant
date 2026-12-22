@@ -1,0 +1,16 @@
+{
+  "mysql": "9.5.0",
+  "poolBytes": 134217728,
+  "readOnlySession": 1,
+  "dbZone": "SYSTEM",
+  "messages": 262904,
+  "maxId": 262921,
+  "groupRows": 73,
+  "readStates": 55,
+  "readGroups": 54,
+  "users": 2,
+  "python": "3.10.11 (tags/v3.10.11:7d4cc5a, Apr  5 2023, 00:38:17) [MSC v.1929 64 bit (AMD64)]",
+  "pymysql": "1.2.4",
+  "local": "2026-12-22T05:21:53+0800",
+  "config": {}
+}

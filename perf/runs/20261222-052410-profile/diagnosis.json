@@ -1,0 +1,642 @@
+{
+  "ioBefore": {
+    "messages": [
+      2796112304,
+      0
+    ],
+    "group_list_stats": [
+      261415,
+      520410
+    ],
+    "chat_groups": [
+      352370,
+      5
+    ],
+    "group_read_state": [
+      266603,
+      0
+    ]
+  },
+  "indexes": [
+    {
+      "idx": "idx_archived",
+      "cols": "archived"
+    },
+    {
+      "idx": "idx_group_server_time",
+      "cols": "group_id,server_recv_ms"
+    },
+    {
+      "idx": "idx_group_time",
+      "cols": "group_id,send_time"
+    }
+  ],
+  "runs": [
+    {
+      "round": 0,
+      "last": {
+        "startMs": 1797888260307,
+        "wallMs": 452.1344999957364,
+        "endMs": 1797888260760,
+        "rows": 73,
+        "total": 120447799736505,
+        "signature": "1684ccfc0dcba6970f9802d0b5dae7210c3fffd0842e67b05458c75a624d0875",
+        "match": true,
+        "counters": {
+          "Handler_read_first": 1,
+          "Handler_read_key": 251148,
+          "Handler_read_next": 263044,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd": 0,
+          "Handler_read_rnd_next": 66,
+          "Sort_rows": 0
+        }
+      },
+      "unread": {
+        "startMs": 1797888260760,
+        "wallMs": 653.3646999960183,
+        "endMs": 1797888261415,
+        "rows": 55,
+        "total": 115389,
+        "signature": "fd1b57e23a377b71bf98058187d72e8456297ba4d7c57fa2e06f462b8e3ead9f",
+        "match": true,
+        "counters": {
+          "Handler_read_first": 1,
+          "Handler_read_key": 115459,
+          "Handler_read_next": 255176,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd": 0,
+          "Handler_read_rnd_next": 112,
+          "Sort_rows": 0
+        }
+      }
+    },
+    {
+      "round": 1,
+      "unread": {
+        "startMs": 1797888261780,
+        "wallMs": 929.4478000010713,
+        "endMs": 1797888262708,
+        "rows": 55,
+        "total": 115389,
+        "signature": "fd1b57e23a377b71bf98058187d72e8456297ba4d7c57fa2e06f462b8e3ead9f",
+        "match": true,
+        "counters": {
+          "Handler_read_first": 1,
+          "Handler_read_key": 115459,
+          "Handler_read_next": 255176,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd": 0,
+          "Handler_read_rnd_next": 112,
+          "Sort_rows": 0
+        }
+      },
+      "last": {
+        "startMs": 1797888262711,
+        "wallMs": 547.8382000001147,
+        "endMs": 1797888263259,
+        "rows": 73,
+        "total": 120447799736505,
+        "signature": "1684ccfc0dcba6970f9802d0b5dae7210c3fffd0842e67b05458c75a624d0875",
+        "match": true,
+        "counters": {
+          "Handler_read_first": 1,
+          "Handler_read_key": 251148,
+          "Handler_read_next": 263044,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd": 0,
+          "Handler_read_rnd_next": 66,
+          "Sort_rows": 0
+        }
+      }
+    },
+    {
+      "round": 2,
+      "last": {
+        "startMs": 1797888263611,
+        "wallMs": 447.5209999945946,
+        "endMs": 1797888264058,
+        "rows": 73,
+        "total": 120447799736505,
+        "signature": "1684ccfc0dcba6970f9802d0b5dae7210c3fffd0842e67b05458c75a624d0875",
+        "match": true,
+        "counters": {
+          "Handler_read_first": 1,
+          "Handler_read_key": 251148,
+          "Handler_read_next": 263044,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd": 0,
+          "Handler_read_rnd_next": 66,
+          "Sort_rows": 0
+        }
+      },
+      "unread": {
+        "startMs": 1797888264058,
+        "wallMs": 541.1512999999104,
+        "endMs": 1797888264603,
+        "rows": 55,
+        "total": 115389,
+        "signature": "fd1b57e23a377b71bf98058187d72e8456297ba4d7c57fa2e06f462b8e3ead9f",
+        "match": true,
+        "counters": {
+          "Handler_read_first": 1,
+          "Handler_read_key": 115459,
+          "Handler_read_next": 255176,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd": 0,
+          "Handler_read_rnd_next": 112,
+          "Sort_rows": 0
+        }
+      }
+    },
+    {
+      "round": 3,
+      "unread": {
+        "startMs": 1797888264963,
+        "wallMs": 573.8335999994888,
+        "endMs": 1797888265528,
+        "rows": 55,
+        "total": 115389,
+        "signature": "fd1b57e23a377b71bf98058187d72e8456297ba4d7c57fa2e06f462b8e3ead9f",
+        "match": true,
+        "counters": {
+          "Handler_read_first": 1,
+          "Handler_read_key": 115459,
+          "Handler_read_next": 255176,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd": 0,
+          "Handler_read_rnd_next": 112,
+          "Sort_rows": 0
+        }
+      },
+      "last": {
+        "startMs": 1797888265528,
+        "wallMs": 453.4286000052816,
+        "endMs": 1797888265992,
+        "rows": 73,
+        "total": 120447799736505,
+        "signature": "1684ccfc0dcba6970f9802d0b5dae7210c3fffd0842e67b05458c75a624d0875",
+        "match": true,
+        "counters": {
+          "Handler_read_first": 1,
+          "Handler_read_key": 251148,
+          "Handler_read_next": 263044,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd": 0,
+          "Handler_read_rnd_next": 66,
+          "Sort_rows": 0
+        }
+      }
+    },
+    {
+      "round": 4,
+      "last": {
+        "startMs": 1797888266347,
+        "wallMs": 447.7536999984295,
+        "endMs": 1797888266792,
+        "rows": 73,
+        "total": 120447799736505,
+        "signature": "1684ccfc0dcba6970f9802d0b5dae7210c3fffd0842e67b05458c75a624d0875",
+        "match": true,
+        "counters": {
+          "Handler_read_first": 1,
+          "Handler_read_key": 251148,
+          "Handler_read_next": 263044,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd": 0,
+          "Handler_read_rnd_next": 66,
+          "Sort_rows": 0
+        }
+      },
+      "unread": {
+        "startMs": 1797888266792,
+        "wallMs": 549.7383999972953,
+        "endMs": 1797888267341,
+        "rows": 55,
+        "total": 115389,
+        "signature": "fd1b57e23a377b71bf98058187d72e8456297ba4d7c57fa2e06f462b8e3ead9f",
+        "match": true,
+        "counters": {
+          "Handler_read_first": 1,
+          "Handler_read_key": 115459,
+          "Handler_read_next": 255176,
+          "Handler_read_prev": 0,
+          "Handler_read_rnd": 0,
+          "Handler_read_rnd_next": 112,
+          "Sort_rows": 0
+        }
+      }
+    }
+  ],
+  "plans": {
+    "last": [
+      "-> Nested loop left join  (cost=11216 rows=0) (actual time=622..623 rows=73 loops=1)",
+      "    -> Covering index scan on g using idx_group_id  (cost=7.55 rows=73) (actual time=0.0152..0.0429 rows=73 loops=1)",
+      "    -> Index lookup on t using <auto_key0> (group_id = g.group_id)  (cost=0.251..154 rows=614) (actual time=8.53..8.53 rows=0.918 loops=73)",
+      "        -> Materialize  (cost=0..0 rows=0) (actual time=622..622 rows=65 loops=1)",
+      "            -> Table scan on <temporary>  (actual time=622..622 rows=65 loops=1)",
+      "                -> Aggregate using temporary table  (actual time=622..622 rows=65 loops=1)",
+      "                    -> Filter: (m.deleted = 0)  (cost=9727 rows=61418) (actual time=0.046..516 rows=251073 loops=1)",
+      "                        -> Index lookup on m using idx_archived (archived = 0)  (cost=9727 rows=122837) (actual time=0.044..501 rows=262904 loops=1)"
+    ],
+    "unread": [
+      "-> Table scan on <temporary>  (actual time=973..973 rows=55 loops=1)",
+      "    -> Aggregate using temporary table  (actual time=973..973 rows=55 loops=1)",
+      "        -> Nested loop left join  (cost=71661 rows=204729) (actual time=37.3..886 rows=115403 loops=1)",
+      "            -> Table scan on s  (cost=5.75 rows=55) (actual time=0.0174..0.0675 rows=55 loops=1)",
+      "            -> Filter: ((m.deleted = 0) and (m.archived = 0) and (m.server_recv_ms > cast((unix_timestamp(s.last_read_time) * 1000) as signed)))  (cost=937 rows=3722) (actual time=8.31..16 rows=2098 loops=55)",
+      "                -> Index lookup on m using idx_group_time (group_id = s.group_id)  (cost=937 rows=3722) (actual time=0.0624..14 rows=4640 loops=55)"
+    ]
+  },
+  "distribution": {
+    "groups": 48,
+    "total": 255155,
+    "sizes": [
+      54291,
+      23014,
+      18811,
+      17802,
+      14777,
+      14235,
+      13585,
+      12527,
+      10458,
+      9593,
+      9555,
+      8674,
+      8416,
+      7947,
+      6421,
+      2726,
+      2704,
+      2623,
+      2464,
+      2354,
+      2180,
+      1727,
+      1655,
+      1579,
+      1248,
+      869,
+      831,
+      361,
+      346,
+      287,
+      238,
+      222,
+      150,
+      144,
+      125,
+      46,
+      44,
+      35,
+      21,
+      17,
+      13,
+      10,
+      8,
+      8,
+      6,
+      3,
+      3,
+      2
+    ]
+  },
+  "scale": [
+    {
+      "groupRows": 54291,
+      "readStates": 1,
+      "runs": [
+        {
+          "last": {
+            "startMs": 1797888269474,
+            "wallMs": 564.7102000002633,
+            "endMs": 1797888270037,
+            "rows": 1,
+            "total": 1797848645877,
+            "signature": "33def0eba034efd8bebd0f3b1201c9d22ee076077bb0727a602c7f701a9ce5a7",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 0,
+              "Handler_read_key": 251076,
+              "Handler_read_next": 262906,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 66,
+              "Sort_rows": 0
+            }
+          },
+          "unread": {
+            "startMs": 1797888270037,
+            "wallMs": 114.02149999776157,
+            "endMs": 1797888270155,
+            "rows": 1,
+            "total": 20180,
+            "signature": "c70b68ef3a35c11e039fc3486c77a4aaea248015f90789b7034668f5a424c69c",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 1,
+              "Handler_read_key": 20182,
+              "Handler_read_next": 54291,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 58,
+              "Sort_rows": 0
+            }
+          }
+        },
+        {
+          "last": {
+            "startMs": 1797888270156,
+            "wallMs": 464.1168000016478,
+            "endMs": 1797888270620,
+            "rows": 1,
+            "total": 1797848645877,
+            "signature": "33def0eba034efd8bebd0f3b1201c9d22ee076077bb0727a602c7f701a9ce5a7",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 0,
+              "Handler_read_key": 251076,
+              "Handler_read_next": 262906,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 66,
+              "Sort_rows": 0
+            }
+          },
+          "unread": {
+            "startMs": 1797888270621,
+            "wallMs": 107.63109999970766,
+            "endMs": 1797888270730,
+            "rows": 1,
+            "total": 20180,
+            "signature": "c70b68ef3a35c11e039fc3486c77a4aaea248015f90789b7034668f5a424c69c",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 1,
+              "Handler_read_key": 20182,
+              "Handler_read_next": 54291,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 58,
+              "Sort_rows": 0
+            }
+          }
+        },
+        {
+          "last": {
+            "startMs": 1797888270730,
+            "wallMs": 581.6462000002502,
+            "endMs": 1797888271310,
+            "rows": 1,
+            "total": 1797848645877,
+            "signature": "33def0eba034efd8bebd0f3b1201c9d22ee076077bb0727a602c7f701a9ce5a7",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 0,
+              "Handler_read_key": 251076,
+              "Handler_read_next": 262906,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 66,
+              "Sort_rows": 0
+            }
+          },
+          "unread": {
+            "startMs": 1797888271314,
+            "wallMs": 266.8268000052194,
+            "endMs": 1797888271580,
+            "rows": 1,
+            "total": 20180,
+            "signature": "c70b68ef3a35c11e039fc3486c77a4aaea248015f90789b7034668f5a424c69c",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 1,
+              "Handler_read_key": 20182,
+              "Handler_read_next": 54291,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 58,
+              "Sort_rows": 0
+            }
+          }
+        },
+        {
+          "last": {
+            "startMs": 1797888271582,
+            "wallMs": 794.9902000036673,
+            "endMs": 1797888272376,
+            "rows": 1,
+            "total": 1797848645877,
+            "signature": "33def0eba034efd8bebd0f3b1201c9d22ee076077bb0727a602c7f701a9ce5a7",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 0,
+              "Handler_read_key": 251076,
+              "Handler_read_next": 262906,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 66,
+              "Sort_rows": 0
+            }
+          },
+          "unread": {
+            "startMs": 1797888272376,
+            "wallMs": 258.2258000038564,
+            "endMs": 1797888272637,
+            "rows": 1,
+            "total": 20180,
+            "signature": "c70b68ef3a35c11e039fc3486c77a4aaea248015f90789b7034668f5a424c69c",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 1,
+              "Handler_read_key": 20182,
+              "Handler_read_next": 54291,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 58,
+              "Sort_rows": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "groupRows": 10458,
+      "readStates": 1,
+      "runs": [
+        {
+          "last": {
+            "startMs": 1797888272638,
+            "wallMs": 810.4797999985749,
+            "endMs": 1797888273447,
+            "rows": 1,
+            "total": 1797848637128,
+            "signature": "096e80a9a8fb3ebc5947af6a3297657e0a9106df2d90d59dc8fd68a3fc8b314b",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 0,
+              "Handler_read_key": 251076,
+              "Handler_read_next": 262906,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 66,
+              "Sort_rows": 0
+            }
+          },
+          "unread": {
+            "startMs": 1797888273447,
+            "wallMs": 100.93460000643972,
+            "endMs": 1797888273552,
+            "rows": 1,
+            "total": 8517,
+            "signature": "3bd3c9e02a3b6d969aa77141ccc04d6d92819fa1ec2efe7a34157028cdd012fb",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 1,
+              "Handler_read_key": 8519,
+              "Handler_read_next": 10458,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 58,
+              "Sort_rows": 0
+            }
+          }
+        },
+        {
+          "last": {
+            "startMs": 1797888273553,
+            "wallMs": 629.027999995742,
+            "endMs": 1797888274182,
+            "rows": 1,
+            "total": 1797848637128,
+            "signature": "096e80a9a8fb3ebc5947af6a3297657e0a9106df2d90d59dc8fd68a3fc8b314b",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 0,
+              "Handler_read_key": 251076,
+              "Handler_read_next": 262906,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 66,
+              "Sort_rows": 0
+            }
+          },
+          "unread": {
+            "startMs": 1797888274183,
+            "wallMs": 37.219600002572406,
+            "endMs": 1797888274220,
+            "rows": 1,
+            "total": 8517,
+            "signature": "3bd3c9e02a3b6d969aa77141ccc04d6d92819fa1ec2efe7a34157028cdd012fb",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 1,
+              "Handler_read_key": 8519,
+              "Handler_read_next": 10458,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 58,
+              "Sort_rows": 0
+            }
+          }
+        },
+        {
+          "last": {
+            "startMs": 1797888274220,
+            "wallMs": 446.15730000077747,
+            "endMs": 1797888274658,
+            "rows": 1,
+            "total": 1797848637128,
+            "signature": "096e80a9a8fb3ebc5947af6a3297657e0a9106df2d90d59dc8fd68a3fc8b314b",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 0,
+              "Handler_read_key": 251076,
+              "Handler_read_next": 262906,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 66,
+              "Sort_rows": 0
+            }
+          },
+          "unread": {
+            "startMs": 1797888274658,
+            "wallMs": 27.630499993392732,
+            "endMs": 1797888274693,
+            "rows": 1,
+            "total": 8517,
+            "signature": "3bd3c9e02a3b6d969aa77141ccc04d6d92819fa1ec2efe7a34157028cdd012fb",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 1,
+              "Handler_read_key": 8519,
+              "Handler_read_next": 10458,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 58,
+              "Sort_rows": 0
+            }
+          }
+        },
+        {
+          "last": {
+            "startMs": 1797888274697,
+            "wallMs": 670.3233000007458,
+            "endMs": 1797888275366,
+            "rows": 1,
+            "total": 1797848637128,
+            "signature": "096e80a9a8fb3ebc5947af6a3297657e0a9106df2d90d59dc8fd68a3fc8b314b",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 0,
+              "Handler_read_key": 251076,
+              "Handler_read_next": 262906,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 66,
+              "Sort_rows": 0
+            }
+          },
+          "unread": {
+            "startMs": 1797888275366,
+            "wallMs": 38.39169999992009,
+            "endMs": 1797888275408,
+            "rows": 1,
+            "total": 8517,
+            "signature": "3bd3c9e02a3b6d969aa77141ccc04d6d92819fa1ec2efe7a34157028cdd012fb",
+            "match": true,
+            "counters": {
+              "Handler_read_first": 1,
+              "Handler_read_key": 8519,
+              "Handler_read_next": 10458,
+              "Handler_read_prev": 0,
+              "Handler_read_rnd": 0,
+              "Handler_read_rnd_next": 58,
+              "Sort_rows": 0
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "ioAfter": {
+    "messages": [
+      2802874381,
+      0
+    ],
+    "group_list_stats": [
+      261580,
+      520630
+    ],
+    "chat_groups": [
+      353052,
+      5
+    ],
+    "group_read_state": [
+      267610,
+      0
+    ]
+  },
+  "stableInputs": true
+}

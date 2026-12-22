@@ -1,0 +1,8 @@
+0 ['forced', 'ordinary'] 492.578 621.87
+1 ['ordinary', 'forced'] 637.453 520.928
+2 ['forced', 'ordinary'] 647.748 492.887
+3 ['ordinary', 'forced'] 515.765 552.3
+4 ['forced', 'ordinary'] 486.836 523.454
+5 ['ordinary', 'forced'] 493.243 513.571
+6 ['forced', 'ordinary'] 775.648 646.598
+{'ordinary': {'median': 576.6090000033728, 'minimum': 486.8362999986857, 'maximum': 775.6480000025476, 'spread': 288.8117000038619}, 'forced': {'median': 522.1909000028973, 'minimum': 492.88700000033714, 'maximum': 646.5975000028266, 'spread': 153.71050000248943}, 'deltaMs': {'median': 48.09844999908819, 'minimum': -36.617600002500694, 'maximum': 154.86149999924237, 'spread': 191.47910000174306}}

@@ -1,0 +1,330 @@
+{
+  "profile": {
+    "last": {
+      "rounds": [
+        {
+          "samples": 3,
+          "peakRssMiB": 245.00390625,
+          "cpuMs": 296.875,
+          "wallMs": 446.21639999968465,
+          "meanMs": 446.21639999968465,
+          "trafficDelta": {
+            "Innodb_buffer_pool_read_requests": 2073325,
+            "Innodb_buffer_pool_reads": 0,
+            "UPDATE": 0,
+            "REPLAC": 0
+          }
+        },
+        {
+          "samples": 3,
+          "peakRssMiB": 241.45703125,
+          "cpuMs": 296.875,
+          "wallMs": 442.84719999996014,
+          "meanMs": 442.84719999996014,
+          "trafficDelta": {
+            "Innodb_buffer_pool_read_requests": 2073330,
+            "Innodb_buffer_pool_reads": 1,
+            "UPDATE": 0,
+            "REPLAC": 0
+          }
+        },
+        {
+          "samples": 3,
+          "peakRssMiB": 233.75,
+          "cpuMs": 281.25,
+          "wallMs": 433.0282999944757,
+          "meanMs": 433.0282999944757,
+          "trafficDelta": {
+            "Innodb_buffer_pool_read_requests": 2073323,
+            "Innodb_buffer_pool_reads": 0,
+            "UPDATE": 0,
+            "REPLAC": 0
+          }
+        },
+        {
+          "samples": 3,
+          "peakRssMiB": 232.78515625,
+          "cpuMs": 281.25,
+          "wallMs": 441.7041999986395,
+          "meanMs": 441.7041999986395,
+          "trafficDelta": {
+            "Innodb_buffer_pool_read_requests": 2073323,
+            "Innodb_buffer_pool_reads": 0,
+            "UPDATE": 0,
+            "REPLAC": 0
+          }
+        }
+      ],
+      "stats": {
+        "median": 442.27569999929983,
+        "min": 433.0282999944757,
+        "max": 446.21639999968465,
+        "range": 13.18810000520898
+      }
+    },
+    "unread": {
+      "rounds": [
+        {
+          "samples": 4,
+          "peakRssMiB": 237.875,
+          "cpuMs": 468.75,
+          "wallMs": 583.191199999419,
+          "meanMs": 583.191199999419,
+          "trafficDelta": {
+            "Innodb_buffer_pool_read_requests": 2073325,
+            "Innodb_buffer_pool_reads": 0,
+            "UPDATE": 0,
+            "REPLAC": 0
+          }
+        },
+        {
+          "samples": 4,
+          "peakRssMiB": 237.2734375,
+          "cpuMs": 484.375,
+          "wallMs": 586.7988000027253,
+          "meanMs": 586.7988000027253,
+          "trafficDelta": {
+            "Innodb_buffer_pool_read_requests": 2073330,
+            "Innodb_buffer_pool_reads": 1,
+            "UPDATE": 0,
+            "REPLAC": 0
+          }
+        },
+        {
+          "samples": 4,
+          "peakRssMiB": 228.18359375,
+          "cpuMs": 421.875,
+          "wallMs": 537.8880999996909,
+          "meanMs": 537.8880999996909,
+          "trafficDelta": {
+            "Innodb_buffer_pool_read_requests": 2073323,
+            "Innodb_buffer_pool_reads": 0,
+            "UPDATE": 0,
+            "REPLAC": 0
+          }
+        },
+        {
+          "samples": 4,
+          "peakRssMiB": 227.90625,
+          "cpuMs": 421.875,
+          "wallMs": 535.6697000024724,
+          "meanMs": 535.6697000024724,
+          "trafficDelta": {
+            "Innodb_buffer_pool_read_requests": 2073323,
+            "Innodb_buffer_pool_reads": 0,
+            "UPDATE": 0,
+            "REPLAC": 0
+          }
+        }
+      ],
+      "stats": {
+        "median": 560.539649999555,
+        "min": 535.6697000024724,
+        "max": 586.7988000027253,
+        "range": 51.12910000025295
+      }
+    }
+  },
+  "scale": [
+    {
+      "last": {
+        "rounds": [
+          {
+            "samples": 3,
+            "peakRssMiB": 235.27734375,
+            "cpuMs": 281.25,
+            "wallMs": 432.9479999942123,
+            "meanMs": 432.9479999942123,
+            "trafficDelta": {
+              "Innodb_buffer_pool_read_requests": 1269194,
+              "Innodb_buffer_pool_reads": 1,
+              "UPDATE": 0,
+              "REPLAC": 0
+            }
+          },
+          {
+            "samples": 3,
+            "peakRssMiB": 233.54296875,
+            "cpuMs": 312.5,
+            "wallMs": 432.6574000006076,
+            "meanMs": 432.6574000006076,
+            "trafficDelta": {
+              "Innodb_buffer_pool_read_requests": 1269181,
+              "Innodb_buffer_pool_reads": 0,
+              "UPDATE": 0,
+              "REPLAC": 0
+            }
+          },
+          {
+            "samples": 3,
+            "peakRssMiB": 232.515625,
+            "cpuMs": 296.875,
+            "wallMs": 423.1951999972807,
+            "meanMs": 423.1951999972807,
+            "trafficDelta": {
+              "Innodb_buffer_pool_read_requests": 1269181,
+              "Innodb_buffer_pool_reads": 0,
+              "UPDATE": 0,
+              "REPLAC": 0
+            }
+          }
+        ],
+        "stats": {
+          "median": 432.6574000006076,
+          "min": 423.1951999972807,
+          "max": 432.9479999942123,
+          "range": 9.752799996931572
+        }
+      },
+      "unread": {
+        "rounds": [
+          {
+            "samples": 1,
+            "peakRssMiB": 220.77734375,
+            "cpuMs": null,
+            "wallMs": 107.83140000421554,
+            "meanMs": 107.83140000421554,
+            "trafficDelta": {
+              "Innodb_buffer_pool_read_requests": 1269194,
+              "Innodb_buffer_pool_reads": 1,
+              "UPDATE": 0,
+              "REPLAC": 0
+            }
+          },
+          {
+            "samples": 1,
+            "peakRssMiB": 220.1640625,
+            "cpuMs": null,
+            "wallMs": 107.2275999977137,
+            "meanMs": 107.2275999977137,
+            "trafficDelta": {
+              "Innodb_buffer_pool_read_requests": 1269181,
+              "Innodb_buffer_pool_reads": 0,
+              "UPDATE": 0,
+              "REPLAC": 0
+            }
+          },
+          {
+            "samples": 1,
+            "peakRssMiB": 220.19921875,
+            "cpuMs": null,
+            "wallMs": 106.45289999956731,
+            "meanMs": 106.45289999956731,
+            "trafficDelta": {
+              "Innodb_buffer_pool_read_requests": 1269181,
+              "Innodb_buffer_pool_reads": 0,
+              "UPDATE": 0,
+              "REPLAC": 0
+            }
+          }
+        ],
+        "stats": {
+          "median": 107.2275999977137,
+          "min": 106.45289999956731,
+          "max": 107.83140000421554,
+          "range": 1.378500004648231
+        }
+      }
+    },
+    {
+      "last": {
+        "rounds": [
+          {
+            "samples": 3,
+            "peakRssMiB": 232.26953125,
+            "cpuMs": 281.25,
+            "wallMs": 431.5874000021722,
+            "meanMs": 431.5874000021722,
+            "trafficDelta": {
+              "Innodb_buffer_pool_read_requests": 1093769,
+              "Innodb_buffer_pool_reads": 0,
+              "UPDATE": 0,
+              "REPLAC": 0
+            }
+          },
+          {
+            "samples": 3,
+            "peakRssMiB": 236.0,
+            "cpuMs": 281.25,
+            "wallMs": 424.89140000543557,
+            "meanMs": 424.89140000543557,
+            "trafficDelta": {
+              "Innodb_buffer_pool_read_requests": 1093769,
+              "Innodb_buffer_pool_reads": 0,
+              "UPDATE": 0,
+              "REPLAC": 0
+            }
+          },
+          {
+            "samples": 3,
+            "peakRssMiB": 235.515625,
+            "cpuMs": 281.25,
+            "wallMs": 420.98179999447893,
+            "meanMs": 420.98179999447893,
+            "trafficDelta": {
+              "Innodb_buffer_pool_read_requests": 1094193,
+              "Innodb_buffer_pool_reads": 0,
+              "UPDATE": 0,
+              "REPLAC": 0
+            }
+          }
+        ],
+        "stats": {
+          "median": 424.89140000543557,
+          "min": 420.98179999447893,
+          "max": 431.5874000021722,
+          "range": 10.605600007693283
+        }
+      },
+      "unread": {
+        "rounds": [
+          {
+            "samples": 1,
+            "peakRssMiB": 220.953125,
+            "cpuMs": null,
+            "wallMs": 24.709199999051634,
+            "meanMs": 24.709199999051634,
+            "trafficDelta": {
+              "Innodb_buffer_pool_read_requests": 1093769,
+              "Innodb_buffer_pool_reads": 0,
+              "UPDATE": 0,
+              "REPLAC": 0
+            }
+          },
+          {
+            "samples": 0,
+            "peakRssMiB": null,
+            "cpuMs": null,
+            "wallMs": 23.819000001822133,
+            "meanMs": 23.819000001822133,
+            "trafficDelta": {
+              "Innodb_buffer_pool_read_requests": 1093769,
+              "Innodb_buffer_pool_reads": 0,
+              "UPDATE": 0,
+              "REPLAC": 0
+            }
+          },
+          {
+            "samples": 0,
+            "peakRssMiB": null,
+            "cpuMs": null,
+            "wallMs": 24.547899993194733,
+            "meanMs": 24.547899993194733,
+            "trafficDelta": {
+              "Innodb_buffer_pool_read_requests": 1094193,
+              "Innodb_buffer_pool_reads": 0,
+              "UPDATE": 0,
+              "REPLAC": 0
+            }
+          }
+        ],
+        "stats": {
+          "median": 24.547899993194733,
+          "min": 23.819000001822133,
+          "max": 24.709199999051634,
+          "range": 0.8901999972295016
+        }
+      }
+    }
+  ]
+}

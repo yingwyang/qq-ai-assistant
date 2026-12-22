@@ -1,0 +1,53 @@
+diff --git a/backend/src/main/java/com/qqai/kb/KbNeighborhoodExpander.java b/backend/src/main/java/com/qqai/kb/KbNeighborhoodExpander.java
+index 2408080..ea1ea5d 100644
+--- a/backend/src/main/java/com/qqai/kb/KbNeighborhoodExpander.java
++++ b/backend/src/main/java/com/qqai/kb/KbNeighborhoodExpander.java
+@@ -27 +26,0 @@ public class KbNeighborhoodExpander {
+-    private static final int EXTRA_FETCH = 4;
+@@ -79,0 +79 @@ public class KbNeighborhoodExpander {
++        // 查询已按 (sendTime,id) 严格排除锚点。空正文在确定偏移后过滤，不用更远的消息补位。
+@@ -83 +83 @@ public class KbNeighborhoodExpander {
+-                                PageRequest.of(0, before + EXTRA_FETCH))
++                                PageRequest.of(0, before))
+@@ -85 +85 @@ public class KbNeighborhoodExpander {
+-                                anchor.messageId(), PageRequest.of(0, before + EXTRA_FETCH)))
++                                anchor.messageId(), PageRequest.of(0, before)))
+@@ -90 +90 @@ public class KbNeighborhoodExpander {
+-                                PageRequest.of(0, after + EXTRA_FETCH))
++                                PageRequest.of(0, after))
+@@ -92 +92 @@ public class KbNeighborhoodExpander {
+-                                anchor.messageId(), PageRequest.of(0, after + EXTRA_FETCH)))
++                                anchor.messageId(), PageRequest.of(0, after)))
+diff --git a/backend/src/test/java/com/qqai/kb/KbNeighborhoodExpanderTest.java b/backend/src/test/java/com/qqai/kb/KbNeighborhoodExpanderTest.java
+index eb38983..478960f 100644
+--- a/backend/src/test/java/com/qqai/kb/KbNeighborhoodExpanderTest.java
++++ b/backend/src/test/java/com/qqai/kb/KbNeighborhoodExpanderTest.java
+@@ -6,0 +7 @@ import org.junit.jupiter.api.Test;
++import org.springframework.data.domain.PageRequest;
+@@ -76,0 +78,23 @@ class KbNeighborhoodExpanderTest {
++    @Test
++    void sameTimeNeighborsKeepOffsetsAndBlanksDoNotExtendTheWindow() {
++        var page = PageRequest.of(0, 2);
++        when(repository.findValidNeighborsBefore("g1", T, 10L, page))
++                .thenReturn(List.of(msg(9, "   ", T), msg(8, "前文", T)));
++        when(repository.findValidNeighborsAfter("g1", T, 10L, page))
++                .thenReturn(List.of(msg(11, "后文", T)));
++
++        var result = expander.expand("g1", List.of(anchor()));
++        assertEquals(List.of(-2, 1), result.get(0).neighbors().stream().map(KbNeighbor::offset).toList());
++        assertEquals(List.of(10L, 8L, 11L), KbNeighborhoodExpander.flattenEvidence(result).stream()
++                .map(KbSnippet::messageId).toList());
++    }
++
++    @Test
++    void scopedExpansionHonorsDisabledDirectionAndCustomLimit() {
++        properties.getRetrieval().setNeighborBefore(0);
++        properties.getRetrieval().setNeighborAfter(3);
++        expander.expand("g1", " account ", List.of(anchor()));
++        verify(repository, never()).findValidNeighborsBeforeBySelfQq(any(), any(), any(), any(), any());
++        verify(repository).findValidNeighborsAfterBySelfQq("g1", "account", T, 10L, PageRequest.of(0, 3));
++    }
++
+@@ -148,0 +173,2 @@ class KbNeighborhoodExpanderTest {
++        verify(repository).findValidNeighborsBeforeBySelfQq("g1", "3649735451", T, 10L, PageRequest.of(0, 2));
++        verify(repository).findValidNeighborsAfterBySelfQq("g1", "3649735451", T, 10L, PageRequest.of(0, 2));

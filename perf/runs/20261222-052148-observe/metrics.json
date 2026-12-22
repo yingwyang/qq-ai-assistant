@@ -1,0 +1,60 @@
+{
+  "observe": {
+    "rounds": [
+      {
+        "samples": 218,
+        "peakRssMiB": 239.77734375,
+        "cpuMs": 6578.125,
+        "wallMs": 31477.747400000226,
+        "meanMs": 1260.94086,
+        "trafficDelta": {}
+      },
+      {
+        "samples": 214,
+        "peakRssMiB": 237.92578125,
+        "cpuMs": 8515.625,
+        "wallMs": 31427.48980000033,
+        "meanMs": 1274.52792,
+        "trafficDelta": {}
+      },
+      {
+        "samples": 218,
+        "peakRssMiB": 229.203125,
+        "cpuMs": 6515.625,
+        "wallMs": 31224.149199995736,
+        "meanMs": 1265.6131,
+        "trafficDelta": {}
+      },
+      {
+        "samples": 214,
+        "peakRssMiB": 229.109375,
+        "cpuMs": 7281.25,
+        "wallMs": 31440.69020000461,
+        "meanMs": 1278.16722,
+        "trafficDelta": {}
+      }
+    ],
+    "stats": {
+      "median": 1270.07051,
+      "min": 1260.94086,
+      "max": 1278.16722,
+      "range": 17.226360000000113
+    },
+    "share": {
+      "last": 0.4532243122315069,
+      "unread": 0.5466050247466697
+    },
+    "busyFraction": 0.2022149514775319,
+    "intervalsMs": {
+      "median": 6272.81315,
+      "min": 6265.67814,
+      "max": 6306.76454,
+      "range": 41.08640000000014
+    },
+    "meanMs": {
+      "last": 575.509795,
+      "unread": 694.08577
+    },
+    "consistent": true
+  }
+}

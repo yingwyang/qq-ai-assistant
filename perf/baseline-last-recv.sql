@@ -1,0 +1,1 @@
+UPDATE chat_groups g LEFT JOIN (SELECT m.group_id, MAX(m.server_recv_ms) AS mx FROM messages m            WHERE m.archived = 0 AND m.deleted = 0 GROUP BY m.group_id) t        ON t.group_id = g.group_id SET g.last_recv_ms = COALESCE(t.mx, 0)

@@ -1,0 +1,166 @@
+{
+  "k3": {
+    "rounds": [
+      {
+        "samples": 1,
+        "peakRssMiB": 220.70703125,
+        "cpuMs": null,
+        "wallMs": 102.05149999819696,
+        "meanMs": 5.036985,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 17922,
+          "Innodb_buffer_pool_reads": 1,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 0,
+        "peakRssMiB": null,
+        "cpuMs": null,
+        "wallMs": 83.04180000413908,
+        "meanMs": 4.099305,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 47629,
+          "Innodb_buffer_pool_reads": 1,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 0,
+        "peakRssMiB": null,
+        "cpuMs": null,
+        "wallMs": 122.4142999999458,
+        "meanMs": 6.0329,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 17909,
+          "Innodb_buffer_pool_reads": 0,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 0,
+        "peakRssMiB": null,
+        "cpuMs": null,
+        "wallMs": 88.46989999437938,
+        "meanMs": 4.3689,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 47624,
+          "Innodb_buffer_pool_reads": 0,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 221.79296875,
+        "cpuMs": null,
+        "wallMs": 90.95810000144411,
+        "meanMs": 4.490895,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 17909,
+          "Innodb_buffer_pool_reads": 0,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      }
+    ],
+    "stats": {
+      "median": 4.490895,
+      "min": 4.099305,
+      "max": 6.0329,
+      "range": 1.9335949999999995
+    },
+    "p95ByRoundMs": [
+      5.9768,
+      5.314,
+      6.3442,
+      5.3587,
+      5.3712
+    ]
+  },
+  "k5": {
+    "rounds": [
+      {
+        "samples": 1,
+        "peakRssMiB": 220.70703125,
+        "cpuMs": null,
+        "wallMs": 173.72370000521187,
+        "meanMs": 8.562695,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 47636,
+          "Innodb_buffer_pool_reads": 1,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 220.7578125,
+        "cpuMs": null,
+        "wallMs": 146.01399999810383,
+        "meanMs": 7.206725,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 29721,
+          "Innodb_buffer_pool_reads": 1,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 220.80859375,
+        "cpuMs": null,
+        "wallMs": 199.39200000226265,
+        "meanMs": 9.83325,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 47622,
+          "Innodb_buffer_pool_reads": 0,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 220.82421875,
+        "cpuMs": null,
+        "wallMs": 167.91689999809023,
+        "meanMs": 8.297585,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 29716,
+          "Innodb_buffer_pool_reads": 0,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      },
+      {
+        "samples": 1,
+        "peakRssMiB": 221.79296875,
+        "cpuMs": null,
+        "wallMs": 167.6995000016177,
+        "meanMs": 8.272905,
+        "trafficDelta": {
+          "Innodb_buffer_pool_read_requests": 47622,
+          "Innodb_buffer_pool_reads": 0,
+          "UPDATE": 0,
+          "REPLAC": 0
+        }
+      }
+    ],
+    "stats": {
+      "median": 8.297585,
+      "min": 7.206725,
+      "max": 9.83325,
+      "range": 2.626525
+    },
+    "p95ByRoundMs": [
+      9.4028,
+      8.6974,
+      10.91,
+      9.01,
+      9.2737
+    ]
+  }
+}

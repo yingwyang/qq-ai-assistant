@@ -1,0 +1,916 @@
+[
+  {
+    "label": "warmup",
+    "before": {
+      "rows": 59,
+      "unread": 115389,
+      "fingerprint": "6b9e860f4a6c9b5eba21053a3c8de196d4757468a2d5dd16ee6103e2a5234aac"
+    },
+    "ioBefore": {
+      "messages": [
+        2782093092,
+        0
+      ],
+      "group_list_stats": [
+        259655,
+        517880
+      ],
+      "chat_groups": [
+        349569,
+        5
+      ],
+      "group_read_state": [
+        264706,
+        0
+      ]
+    },
+    "countsBefore": {
+      "last": 4708,
+      "unread": 4708
+    },
+    "cycles": [
+      {
+        "last": {
+          "t0": 39436604832000000,
+          "t1": 39437189952500000,
+          "elapsed": 585120500000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 1000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39437190113700000,
+          "t1": 39437874673700000,
+          "elapsed": 684560000000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 2000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1269.8417,
+        "gapMs": 0.1612,
+        "intervalMs": null
+      },
+      {
+        "last": {
+          "t0": 39442879451900000,
+          "t1": 39443498172100000,
+          "elapsed": 618720200000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39443498509700000,
+          "t1": 39444219932400000,
+          "elapsed": 721422700000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 2000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1340.4805,
+        "gapMs": 0.3376,
+        "intervalMs": 6274.6199
+      }
+    ],
+    "startMs": 1797888113119,
+    "wallMs": 11219.460300002538,
+    "endMs": 1797888124338,
+    "after": {
+      "rows": 59,
+      "unread": 115389,
+      "fingerprint": "6b9e860f4a6c9b5eba21053a3c8de196d4757468a2d5dd16ee6103e2a5234aac"
+    },
+    "ioAfter": {
+      "messages": [
+        2783655072,
+        0
+      ],
+      "group_list_stats": [
+        259820,
+        518100
+      ],
+      "chat_groups": [
+        349831,
+        5
+      ],
+      "group_read_state": [
+        264873,
+        0
+      ]
+    },
+    "countsAfter": {
+      "last": 4710,
+      "unread": 4710
+    },
+    "meanMs": 1305.1610999999998,
+    "consistent": true
+  },
+  {
+    "label": "round1",
+    "before": {
+      "rows": 59,
+      "unread": 115389,
+      "fingerprint": "6b9e860f4a6c9b5eba21053a3c8de196d4757468a2d5dd16ee6103e2a5234aac"
+    },
+    "ioBefore": {
+      "messages": [
+        2783655072,
+        0
+      ],
+      "group_list_stats": [
+        259875,
+        518100
+      ],
+      "chat_groups": [
+        349945,
+        5
+      ],
+      "group_read_state": [
+        264928,
+        0
+      ]
+    },
+    "countsBefore": {
+      "last": 4710,
+      "unread": 4710
+    },
+    "cycles": [
+      {
+        "last": {
+          "t0": 39449228057900000,
+          "t1": 39449793376500000,
+          "elapsed": 565318600000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 2000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39449793594200000,
+          "t1": 39450465985600000,
+          "elapsed": 672391400000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 4000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1237.9277,
+        "gapMs": 0.2177,
+        "intervalMs": 6348.606
+      },
+      {
+        "last": {
+          "t0": 39455467998100000,
+          "t1": 39456031102400000,
+          "elapsed": 563104300000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39456031293200000,
+          "t1": 39456702095500000,
+          "elapsed": 670802300000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1234.0974,
+        "gapMs": 0.1908,
+        "intervalMs": 6239.9402
+      },
+      {
+        "last": {
+          "t0": 39461707064600000,
+          "t1": 39462273191500000,
+          "elapsed": 566126900000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 2000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39462273359100000,
+          "t1": 39462997501100000,
+          "elapsed": 724142000000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1290.4365,
+        "gapMs": 0.1676,
+        "intervalMs": 6239.0665
+      },
+      {
+        "last": {
+          "t0": 39468001589500000,
+          "t1": 39468559941000000,
+          "elapsed": 558351500000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39468560211400000,
+          "t1": 39469261608200000,
+          "elapsed": 701396800000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 2000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1260.0187,
+        "gapMs": 0.2704,
+        "intervalMs": 6294.5249
+      },
+      {
+        "last": {
+          "t0": 39474262754000000,
+          "t1": 39474848248900000,
+          "elapsed": 585494900000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 2000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39474848416000000,
+          "t1": 39475544978000000,
+          "elapsed": 696562000000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1282.224,
+        "gapMs": 0.1671,
+        "intervalMs": 6261.1645
+      }
+    ],
+    "startMs": 1797888124341,
+    "wallMs": 31477.747400000226,
+    "endMs": 1797888155821,
+    "after": {
+      "rows": 59,
+      "unread": 115389,
+      "fingerprint": "6b9e860f4a6c9b5eba21053a3c8de196d4757468a2d5dd16ee6103e2a5234aac"
+    },
+    "ioAfter": {
+      "messages": [
+        2786245502,
+        0
+      ],
+      "group_list_stats": [
+        260205,
+        518650
+      ],
+      "chat_groups": [
+        350429,
+        5
+      ],
+      "group_read_state": [
+        265263,
+        0
+      ]
+    },
+    "countsAfter": {
+      "last": 4715,
+      "unread": 4715
+    },
+    "meanMs": 1260.94086,
+    "consistent": true
+  },
+  {
+    "label": "round2",
+    "before": {
+      "rows": 59,
+      "unread": 115389,
+      "fingerprint": "6b9e860f4a6c9b5eba21053a3c8de196d4757468a2d5dd16ee6103e2a5234aac"
+    },
+    "ioBefore": {
+      "messages": [
+        2786245502,
+        0
+      ],
+      "group_list_stats": [
+        260260,
+        518650
+      ],
+      "chat_groups": [
+        350543,
+        5
+      ],
+      "group_read_state": [
+        265318,
+        0
+      ]
+    },
+    "countsBefore": {
+      "last": 4715,
+      "unread": 4715
+    },
+    "cycles": [
+      {
+        "last": {
+          "t0": 39480562081500000,
+          "t1": 39481132121100000,
+          "elapsed": 570039600000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39481132295000000,
+          "t1": 39481801283000000,
+          "elapsed": 668988000000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1239.2015,
+        "gapMs": 0.1739,
+        "intervalMs": 6299.3275
+      },
+      {
+        "last": {
+          "t0": 39486801970900000,
+          "t1": 39487378466800000,
+          "elapsed": 576495900000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 2000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39487378896900000,
+          "t1": 39488066626800000,
+          "elapsed": 687729900000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1264.6559,
+        "gapMs": 0.4301,
+        "intervalMs": 6239.8894
+      },
+      {
+        "last": {
+          "t0": 39493068557900000,
+          "t1": 39493640613100000,
+          "elapsed": 572055200000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39493640803500000,
+          "t1": 39494333905000000,
+          "elapsed": 693101500000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 2000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1265.3471,
+        "gapMs": 0.1904,
+        "intervalMs": 6266.587
+      },
+      {
+        "last": {
+          "t0": 39499335602300000,
+          "t1": 39499917620200000,
+          "elapsed": 582017900000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39499917806600000,
+          "t1": 39500605932300000,
+          "elapsed": 688125700000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 4000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1270.33,
+        "gapMs": 0.1864,
+        "intervalMs": 6267.0444
+      },
+      {
+        "last": {
+          "t0": 39505607583400000,
+          "t1": 39506188998200000,
+          "elapsed": 581414800000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 2000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39506189168600000,
+          "t1": 39506940688500000,
+          "elapsed": 751519900000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1333.1051,
+        "gapMs": 0.1704,
+        "intervalMs": 6271.9811
+      }
+    ],
+    "startMs": 1797888155825,
+    "wallMs": 31427.48980000033,
+    "endMs": 1797888187251,
+    "after": {
+      "rows": 59,
+      "unread": 115389,
+      "fingerprint": "6b9e860f4a6c9b5eba21053a3c8de196d4757468a2d5dd16ee6103e2a5234aac"
+    },
+    "ioAfter": {
+      "messages": [
+        2789624645,
+        0
+      ],
+      "group_list_stats": [
+        260590,
+        519200
+      ],
+      "chat_groups": [
+        351027,
+        5
+      ],
+      "group_read_state": [
+        265653,
+        0
+      ]
+    },
+    "countsAfter": {
+      "last": 4720,
+      "unread": 4720
+    },
+    "meanMs": 1274.52792,
+    "consistent": true
+  },
+  {
+    "label": "round3",
+    "before": {
+      "rows": 59,
+      "unread": 115389,
+      "fingerprint": "6b9e860f4a6c9b5eba21053a3c8de196d4757468a2d5dd16ee6103e2a5234aac"
+    },
+    "ioBefore": {
+      "messages": [
+        2789624645,
+        0
+      ],
+      "group_list_stats": [
+        260645,
+        519200
+      ],
+      "chat_groups": [
+        351141,
+        5
+      ],
+      "group_read_state": [
+        265708,
+        0
+      ]
+    },
+    "countsBefore": {
+      "last": 4720,
+      "unread": 4720
+    },
+    "cycles": [
+      {
+        "last": {
+          "t0": 39511946656000000,
+          "t1": 39512505757400000,
+          "elapsed": 559101400000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39512506016000000,
+          "t1": 39513177291900000,
+          "elapsed": 671275900000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1230.6359,
+        "gapMs": 0.2586,
+        "intervalMs": 6339.0726
+      },
+      {
+        "last": {
+          "t0": 39518180046900000,
+          "t1": 39518768556100000,
+          "elapsed": 588509200000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39518768863500000,
+          "t1": 39519445653300000,
+          "elapsed": 676789800000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1265.6064,
+        "gapMs": 0.3074,
+        "intervalMs": 6233.3909
+      },
+      {
+        "last": {
+          "t0": 39524452407000000,
+          "t1": 39525013933000000,
+          "elapsed": 561526000000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39525014166700000,
+          "t1": 39525694945800000,
+          "elapsed": 680779100000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1242.5388,
+        "gapMs": 0.2337,
+        "intervalMs": 6272.3601
+      },
+      {
+        "last": {
+          "t0": 39530706342700000,
+          "t1": 39531263516000000,
+          "elapsed": 557173300000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39531263716300000,
+          "t1": 39531935110900000,
+          "elapsed": 671394600000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 2000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1228.7682,
+        "gapMs": 0.2003,
+        "intervalMs": 6253.9357
+      },
+      {
+        "last": {
+          "t0": 39536935974100000,
+          "t1": 39537515510900000,
+          "elapsed": 579536800000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39537515636800000,
+          "t1": 39538296490300000,
+          "elapsed": 780853500000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1360.5162,
+        "gapMs": 0.1259,
+        "intervalMs": 6229.6314
+      }
+    ],
+    "startMs": 1797888187257,
+    "wallMs": 31224.149199995736,
+    "endMs": 1797888218481,
+    "after": {
+      "rows": 59,
+      "unread": 115389,
+      "fingerprint": "6b9e860f4a6c9b5eba21053a3c8de196d4757468a2d5dd16ee6103e2a5234aac"
+    },
+    "ioAfter": {
+      "messages": [
+        2792215075,
+        0
+      ],
+      "group_list_stats": [
+        260975,
+        519750
+      ],
+      "chat_groups": [
+        351625,
+        5
+      ],
+      "group_read_state": [
+        266043,
+        0
+      ]
+    },
+    "countsAfter": {
+      "last": 4725,
+      "unread": 4725
+    },
+    "meanMs": 1265.6131,
+    "consistent": true
+  },
+  {
+    "label": "round4",
+    "before": {
+      "rows": 59,
+      "unread": 115389,
+      "fingerprint": "6b9e860f4a6c9b5eba21053a3c8de196d4757468a2d5dd16ee6103e2a5234aac"
+    },
+    "ioBefore": {
+      "messages": [
+        2792215075,
+        0
+      ],
+      "group_list_stats": [
+        261030,
+        519750
+      ],
+      "chat_groups": [
+        351739,
+        5
+      ],
+      "group_read_state": [
+        266098,
+        0
+      ]
+    },
+    "countsBefore": {
+      "last": 4725,
+      "unread": 4725
+    },
+    "cycles": [
+      {
+        "last": {
+          "t0": 39543302621200000,
+          "t1": 39543867912600000,
+          "elapsed": 565291400000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39543868157700000,
+          "t1": 39544549636100000,
+          "elapsed": 681478400000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1247.0149,
+        "gapMs": 0.2451,
+        "intervalMs": 6366.6471
+      },
+      {
+        "last": {
+          "t0": 39549558118000000,
+          "t1": 39550127975600000,
+          "elapsed": 569857600000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 2000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39550128145300000,
+          "t1": 39550813893600000,
+          "elapsed": 685748300000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 2000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1255.7756,
+        "gapMs": 0.1697,
+        "intervalMs": 6255.4968
+      },
+      {
+        "last": {
+          "t0": 39555819604600000,
+          "t1": 39556406208900000,
+          "elapsed": 586604300000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39556406403500000,
+          "t1": 39557092111800000,
+          "elapsed": 685708300000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 4000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1272.5072,
+        "gapMs": 0.1946,
+        "intervalMs": 6261.4866
+      },
+      {
+        "last": {
+          "t0": 39562096365800000,
+          "t1": 39562745905800000,
+          "elapsed": 649540000000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 4000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39562746072400000,
+          "t1": 39563458186600000,
+          "elapsed": 712114200000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1361.8208,
+        "gapMs": 0.1666,
+        "intervalMs": 6276.7612
+      },
+      {
+        "last": {
+          "t0": 39568469796800000,
+          "t1": 39569042433100000,
+          "elapsed": 572636300000,
+          "examined": 140,
+          "affected": 73,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "unread": {
+          "t0": 39569042700600000,
+          "t1": 39569723514400000,
+          "elapsed": 680813800000,
+          "examined": 255231,
+          "affected": 110,
+          "errors": 0,
+          "warnings": 0,
+          "lockPs": 3000000,
+          "diskTmp": 0
+        },
+        "pairMs": 1253.7176,
+        "gapMs": 0.2675,
+        "intervalMs": 6373.431
+      }
+    ],
+    "startMs": 1797888218485,
+    "wallMs": 31440.69020000461,
+    "endMs": 1797888249924,
+    "after": {
+      "rows": 59,
+      "unread": 115389,
+      "fingerprint": "6b9e860f4a6c9b5eba21053a3c8de196d4757468a2d5dd16ee6103e2a5234aac"
+    },
+    "ioAfter": {
+      "messages": [
+        2795331313,
+        0
+      ],
+      "group_list_stats": [
+        261360,
+        520300
+      ],
+      "chat_groups": [
+        352223,
+        5
+      ],
+      "group_read_state": [
+        266433,
+        0
+      ]
+    },
+    "countsAfter": {
+      "last": 4730,
+      "unread": 4730
+    },
+    "meanMs": 1278.16722,
+    "consistent": true
+  }
+]

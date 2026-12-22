@@ -1,0 +1,6 @@
+warmup 1305.16 True
+round1 1260.94 True
+round2 1274.53 True
+round3 1265.61 True
+round4 1278.17 True
+{'median': 1270.07051, 'minimum': 1260.94086, 'maximum': 1278.16722, 'spread': 17.226360000000113}

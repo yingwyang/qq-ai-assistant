@@ -1,0 +1,2 @@
+K 3 {'median': 4.21936, 'minimum': 4.085495, 'maximum': 4.69804, 'spread': 0.6125449999999999}
+K 5 {'median': 7.482885, 'minimum': 6.692785, 'maximum': 7.90973, 'spread': 1.216945}

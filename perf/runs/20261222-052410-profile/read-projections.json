@@ -1,0 +1,4 @@
+{
+  "last": "SELECT g.group_id, COALESCE(t.mx, 0) AS n FROM chat_groups g LEFT JOIN (SELECT m.group_id, MAX(m.server_recv_ms) AS mx FROM messages m            WHERE m.archived = 0 AND m.deleted = 0 GROUP BY m.group_id) t        ON t.group_id = g.group_id ",
+  "unread": "SELECT s.user_id, s.group_id, COUNT(m.id) AS n FROM group_read_state s LEFT JOIN messages m ON m.group_id = s.group_id      AND m.archived = 0 AND m.deleted = 0      AND m.server_recv_ms > CAST(UNIX_TIMESTAMP(s.last_read_time) * 1000 AS SIGNED) GROUP BY s.user_id, s.group_id"
+}
