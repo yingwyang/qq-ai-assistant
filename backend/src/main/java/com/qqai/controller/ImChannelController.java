@@ -54,7 +54,9 @@ public class ImChannelController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> updateConfig(@RequestBody Map<String, String> body) {
         channelService.save(body);
         // OneBot 地址/Token 属于运行时可应用项：保存后立刻生效，减少“保存了但没反应”
-        napCatService.applyOneBotConfig(body.get("onebotApiUrl"), body.get("onebotToken"), body.get("onebotWebuiUrl"));
+        if (channelService.currentProvider() == ImChannelService.Provider.SNOWLUMA && !channelService.restartRequired()) {
+            napCatService.applyOneBotConfig(body.get("onebotApiUrl"), body.get("onebotToken"), body.get("onebotWebuiUrl"));
+        }
         auditLogService.log(currentUsername(), "IM_CHANNEL_CONFIG", "im", "SUCCESS",
                 "保存 IM 渠道配置: provider=" + body.get("provider"));
         return ResponseEntity.ok(ApiResponse.success(channelService.adminConfig()));
@@ -68,11 +70,15 @@ public class ImChannelController {
         out.put("restartRequired", channelService.restartRequired());
 
         // SnowLuma / NapCat 都是 OneBot 11：真正探一次 get_login_info，而不是只回“已保存”
-        if (provider != ImChannelService.Provider.OFFICIAL) {
+        if (channelService.restartRequired()) {
+            out.put("online", false);
+            out.put("message", "新渠道尚未启动，重启后端后再测试");
+        } else if (provider != ImChannelService.Provider.OFFICIAL) {
             Map<String, Object> probe = napCatService.probeOneBot();
             out.put("onebot", probe);
             boolean reachable = Boolean.TRUE.equals(probe.get("reachable"));
             boolean loggedIn = Boolean.TRUE.equals(probe.get("loggedIn"));
+            out.put("online", reachable && loggedIn);
             String channelName = provider == ImChannelService.Provider.SNOWLUMA ? "SnowLuma" : "NapCat";
             if (!reachable) {
                 out.put("message", "OneBot HTTP 不可达（" + probe.get("apiUrl") + "），请检查 " + channelName + " 是否启动、端口与 Token");
@@ -82,9 +88,10 @@ public class ImChannelController {
                 out.put("message", "OneBot 在线：" + probe.get("nickname") + " (" + probe.get("selfId") + ")");
             }
         } else {
-            out.put("message", channelService.restartRequired()
-                    ? "配置已保存，重启后端后生效"
-                    : "官方渠道配置已生效");
+            boolean connected = officialGateway.connectedToActiveBot();
+            out.put("online", connected);
+            out.put("message", connected ? "当前官方机器人网关已连接"
+                    : "当前官方机器人网关未连接，请检查启用状态。若已切换机器人，请重启后端");
         }
         return ResponseEntity.ok(ApiResponse.success(out));
     }
@@ -99,7 +106,7 @@ public class ImChannelController {
         out.put("capabilities", channelService.capabilities().toMap());
         out.put("officialConfigured", channelService.officialConfigured());
         out.put("officialGatewayReady", channelService.officialGatewayReady());
-        out.put("officialGatewayOnline", officialGateway.isOnline());
+        out.put("officialGatewayOnline", officialGateway.connectedToActiveBot());
         // OneBot 渠道（NapCat / SnowLuma）附上实时连通性，前端不用再猜
         if (channelService.currentProvider() != ImChannelService.Provider.OFFICIAL) {
             out.put("onebot", napCatService.probeOneBot());

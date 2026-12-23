@@ -3,13 +3,14 @@ import { messageApi } from '../services/api';
 import { showToast } from '../components/Toast.vue';
 import { showConfirm } from '../components/ConfirmDialog.vue';
 import { extractForwardMessages } from '../utils/messageParser';
+import { officialTranscript } from '../utils/officialTranscript';
 import logger from '../utils/logger';
 
 /**
  * 消息选择模式、合并转发、批量删除与 AI 融入分析请求。
  * 只读取消息数组并按数据库 id 发出分析请求；prompt 由后端模板生成。
  */
-export function useChatSelection({ props, groupId, messages, qqNicknameMap, capabilities, emit }) {
+export function useChatSelection({ props, groupId, messages, qqNicknameMap, capabilities, prepareShare, emit }) {
   const isSelectionMode = ref(false);
   const isMultiSelect = ref(false);
   const selectedMessageIds = ref(new Set());
@@ -89,7 +90,19 @@ export function useChatSelection({ props, groupId, messages, qqNicknameMap, capa
   const isSelected = (messageId) => selectedMessageIds.value.has(messageId);
   const clearSelection = () => { selectedMessageIds.value.clear(); };
 
-  /** 把选中消息合并转发到当前群（按数据库 id，最多 20 条） */
+  /** 官方群只准备可编辑草稿，发出前由用户核对。 */
+  const shareSelected = () => {
+    if (!props.group?.official) return;
+    try {
+      if (selectedMessagesData.value.length !== selectedMessages.value.length) throw new Error('请重新选择当前群的消息');
+      prepareShare(officialTranscript(selectedMessagesData.value, groupId.value));
+      toggleSelectionMode();
+      showToast('已放入输入框，请核对后发送到本群。附件和链接仅显示占位文字', 'success');
+    } catch (e) {
+      showToast(e.message, 'warning');
+    }
+  };
+
   const forwardSelected = async () => {
     if (selectedMessages.value.length === 0) return;
     if (!capabilities.value.forwardSend) {
@@ -255,6 +268,7 @@ export function useChatSelection({ props, groupId, messages, qqNicknameMap, capa
     isSelected,
     clearSelection,
     forwardSelected,
+    shareSelected,
     selectRecentMessages,
     analyzeWithType,
     analyzeSelected,

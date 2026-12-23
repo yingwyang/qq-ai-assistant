@@ -1,5 +1,6 @@
 package com.qqai.entity;
 
+import com.qqai.security.ProviderSettingsConverter;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -22,10 +23,12 @@ public class UserSettings {
     @Column(length = 100)
     private String botName = "AstrBot 助手";  // Bot名称
 
-    @Column(length = 1000)
+    @Column(columnDefinition = "TEXT")
+    @Convert(converter = ProviderSettingsConverter.AstrBotKey.class)
     private String astrbotApiKey;  // AstrBot API Key
 
-    @Column(length = 1000)
+    @Column(columnDefinition = "TEXT")
+    @Convert(converter = ProviderSettingsConverter.LlmKey.class)
     private String llmApiKey;  // 大模型 API Key
 
     @Column(length = 500)
@@ -37,7 +40,8 @@ public class UserSettings {
     @Column(columnDefinition = "TEXT")
     private String llmModels;  // 模型列表JSON格式: ["model1", "model2"]
 
-    @Column(columnDefinition = "TEXT")
+    @Column(columnDefinition = "MEDIUMTEXT")
+    @Convert(converter = ProviderSettingsConverter.class)
     private String providers;  // 提供商列表JSON格式: [{"name":"siliconflow","apiKey":"xxx","baseUrl":"xxx"}]
 
     /**

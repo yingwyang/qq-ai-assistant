@@ -839,6 +839,10 @@ export default {
     
     // 缩略图与图库共用同一个提取器，防止地址规则、类型过滤再次漂移。
     const imageUrl = computed(() => extractImageUrl(props.message));
+    watch(imageUrl, () => {
+      imageError.value = false;
+      useRemoteImage.value = false;
+    });
 
     // 提取语音URL
     const voiceUrl = computed(() => {

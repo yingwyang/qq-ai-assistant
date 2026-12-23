@@ -18,17 +18,41 @@ import static org.mockito.Mockito.*;
 /** 兜底装饰器只该在「AstrBot 不可达」时接管，4xx 必须原样抛出。 */
 class FallbackChatProviderTest {
 
+    @Test
+    void upstreamQuotaDiagnosticIsNeverAnOfficialReply() {
+        when(primary.chat(any())).thenReturn(new ChatReply("LLM 响应错误: RateLimitError: 429", null, null, null));
+        when(fallback.isAvailable()).thenReturn(false);
+        for (String id : List.of("qqai-c2c-1", "qqai-official-group")) {
+            var prompt = new ChatRequest(2L, id, "你好", List.of(), null, null, null, null, null, ChatPurpose.CHAT);
+            var error = assertThrows(com.qqai.exception.BizException.class, () -> provider.chat(prompt));
+            assertEquals(429, error.getCode());
+            assertFalse(error.getMessage().contains("RateLimitError"));
+        }
+    }
+
     private final ChatProvider primary = mock(ChatProvider.class);
     private final OpenAiCompatChatProvider fallback = mock(OpenAiCompatChatProvider.class);
     private final FallbackChatProvider provider = new FallbackChatProvider(primary, fallback);
     private final ChatRequest request = new ChatRequest(2L, "conv-1", "你好", List.of(),
             null, null, null, "2488130337", null, ChatPurpose.CHAT);
 
-    @org.junit.jupiter.api.BeforeEach
-    void initMarkers() throws Exception {
-        // 直接 new 出来的对象没有 Spring 注入，手动补齐默认标记（与 application.yml 默认值一致）
-        setField(provider, "errorMarkers",
-                "LLM 响应错误,All chat models failed,AuthenticationError,Insufficient Balance,Token is invalid");
+    @Test
+    void doesNotSwitchWhenAnswerDiscussesAuthenticationErrors() {
+        var reply = new ChatReply("这次错误是 AuthenticationError，说明密钥无效。", null, null, null);
+        when(primary.chat(request)).thenReturn(reply);
+        assertSame(reply, provider.chat(request));
+        verifyNoInteractions(fallback);
+    }
+
+    @Test
+    void emptyPrimaryCanFailOverOnlyOnceAndNeverReturnsSecondDiagnostic() {
+        when(primary.chat(request)).thenThrow(new com.qqai.exception.BizException(502, "ASTRBOT_EMPTY_REPLY", "空"));
+        when(fallback.isAvailable()).thenReturn(true);
+        when(fallback.chat(request)).thenReturn(new ChatReply("RateLimitError: 429", null, null, null));
+        var error = assertThrows(com.qqai.exception.BizException.class, () -> provider.chat(request));
+        assertEquals(429, error.getCode());
+        verify(fallback).chat(request);
+        assertEquals(1, provider.fallbackUses());
     }
 
     @Test
@@ -122,11 +146,23 @@ class FallbackChatProviderTest {
     }
 
     @Test
-    void upstreamErrorWithoutFallbackKeepsOriginalText() {
+    void usageLimitWithoutStatusCodeFailsChat() {
+        when(primary.chat(request)).thenReturn(new ChatReply(
+                "LLM 响应错误: All chat models failed: usage limit reached https://example.org", null, null, null));
+        when(fallback.isAvailable()).thenReturn(false);
+        var error = assertThrows(com.qqai.exception.BizException.class, () -> provider.chat(request));
+        assertEquals(429, error.getCode());
+        assertFalse(error.getMessage().contains("example.org"));
+    }
+
+    @Test
+    void upstreamErrorWithoutFallbackFailsChat() {
         when(primary.chat(request)).thenReturn(new ChatReply("LLM 响应错误: All chat models failed", null, null, null));
         when(fallback.isAvailable()).thenReturn(false);
 
-        assertEquals("LLM 响应错误: All chat models failed", provider.chat(request).text());
+        var error = assertThrows(com.qqai.exception.BizException.class, () -> provider.chat(request));
+        assertEquals(502, error.getCode());
+        assertFalse(error.getMessage().contains("All chat models failed"));
         assertEquals(0, provider.fallbackUses());
     }
 

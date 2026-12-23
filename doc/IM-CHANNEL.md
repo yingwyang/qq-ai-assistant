@@ -22,15 +22,25 @@
 
 保存后需要**重启后端**。官方渠道只有在存在 active 官方机器人配置后才允许切换；官方二维码不是“客户登录 QQ”，而是“添加机器人到群/消息列表”。
 
-## 2.1 官方机器人能力与限制（2026-12-16 更新）
+## 2.1 官方机器人能力与限制
 
 **已支持**
 
 - 入站：文本、@（含全量模式 `mentions.is_you`）、纯 @、图片、引用、表情、结构化/扁平合并转发、多附件
-- 出站：文本被动回复、网页回复（`reply` 段转 `msg_id+msg_seq`）、TTS 语音（`files` 上传 + `msg_type=7`）、**网页群图片/文件**（`OfficialImAdapter` 接入 `files` 上传 + `msg_type=7`，单文件 ≤5MB；图片可带回复，媒体与附加文本按两条发送；文件为主动上传）
+- 出站：文本被动回复、网页回复（`reply` 段转 `msg_id+msg_seq`）、TTS 语音（`files` 上传 + `msg_type=7`）、**网页群图片/文件**（`OfficialImAdapter` 接入 `files` 上传 + `msg_type=7`，单文件 ≤5MB；图片可带回复，媒体与附加文本按两条发送；文件可随群消息被动回复，未选回复对象时按主动消息发送）
 - 出站本地策略：`OfficialMessagingPolicy` 记录群事件首次接收时间（重启后回查入库时间），被动回复默认 60 分钟窗口；主动消息默认 Bot 30/分、单群 20/分、单群 1000/上海自然日，发送前本地拦截并提示，最终仍以官方返回为准
 - 展示：`@昵称` 替换、引用框、转发卡片、语音消息、官方群未读红点、WebSocket 实时推送
 - 权限：openid 绑定码、owner 自动可见、`/images/<type>/<openid>/` 群 ACL
+- 群聊多选 → 合并分享，最多 20 条、合计 2000 字。先生成文字草稿，确认后发到当前群。附件显示占位文字。网页发送的最后一条群文字收到回执后，60 秒内可尝试撤回。
+
+**私聊收件箱**
+
+1. 发布时由 Flyway 应用 `V9_1__official_direct_messages.sql`。保留 V10 给后续向量迁移，合并该分支前需同步 V9.1。启用 QQ 官方渠道，切换机器人后重启网关，在管理员「IM 接入」确认实际连接状态。
+2. 当前机器人所有者在「个人中心 → 官方机器人」查看收件箱。联系人来自 `C2C_MESSAGE_CREATE`，身份按用户、AppID、联系人 OpenID 隔离。私信保存在独立表中，不进入群历史、群检索或群广播。附件保存元数据和可用的 QQ 链接，临时链接可能过期。
+3. 选择联系人可以发送文字、图片、音频、视频或文件，单个附件上限 5 MB。默认回复最近一条来信，私聊窗口为 60 分钟，每条最多 5 次。超时后须另行勾选主动发送并确认。平台可能限制主动额度或拒绝不支持的格式。未收到回执时先在 QQ 核对，避免重复发送。
+4. 「AI 起草」仅填入输入框。自动回复默认关闭，按联系人单独开启。开启后新文字交给当前聊天模型处理，可能产生费用。发送 `/时间` 查看北京时间，`/帮助` 或 `/help` 查看菜单，`/ai 问题` 发起问答。纯附件不自动提交给模型。
+5. 在开放平台配置已审核的 Markdown 模板（参数名 `content`）和指令键盘（按钮以文字命令发送 `/帮助`、`/时间` 或 `/ai`）。在后端设置 `OFFICIAL_DIRECT_TEMPLATE_ID` 和 `OFFICIAL_DIRECT_KEYBOARD_ID` 后重启。缺少任一项时发送文字菜单。设置错误或平台拒绝时不会自动补发。
+6. 本地验收可用后端 `mvn test` 和前端 `npm run test:official`，浏览器测试会拦截全部 API 请求。上线前另用测试机器人和授权测试联系人验证消息权限、媒体格式、键盘回传及真实回执。
 
 **限制**
 
@@ -133,6 +143,7 @@ HTTP/WS 服务端（`network startup applied ... adapters=2`），不会向铃�
 | groupInfo / groupMemberList | ✅ | ✅ | ✅ | |
 | recall | ✅ | ✅ | ❌ | OneBot `notice.group_recall` → 标记 recalled + WS 广播；官方无撤回事件 |
 | privateMessage | ✅ | ✅ | ❌ | 会话 id `private_<对方QQ>`；网页可直接发文本，收到即入侧边栏 |
+| officialDirect | ❌ | ❌ | ✅ | OpenID 私聊独立收件箱，不用于 QQ 号绑定发码 |
 | fileSend | ✅ 20MB | ✅ 20MB | ✅ 群聊 5MB | NapCat/SnowLuma 群聊 `upload_group_file`、私聊 `upload_private_file`；官方群走 `files` 上传 + `msg_type=7`；附件按钮与上限按能力位显隐/提示 |
 | forwardSend | ✅ | ✅ | ❌ | 多选消息 → `send_group_forward_msg`，最多 20 条 |
 | reaction | ✅ | ✅ | ❌ | OneBot `set_msg_emoji_like`；文字气泡 hover「表情」；只存聚合计数 |

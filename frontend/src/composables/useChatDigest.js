@@ -1,3 +1,4 @@
+import { displayDigest } from '../utils/analysisDisplay';
 import { ref, computed } from 'vue';
 import { messageApi } from '../services/api';
 import { showToast } from '../components/Toast.vue';
@@ -41,9 +42,9 @@ export function useChatDigest(groupId, selfQq) {
   /** 兼容「data 里直接是日报对象」与「data 被省略（无日报）」两种响应形态 */
   const normalizeDigest = (res) => {
     if (!res || typeof res !== 'object') return null;
-    if (res.summary || res.digestDate || res.tags) return res;
+    if (res.summary || res.digestDate || res.tags) return displayDigest(res);
     const inner = res.data;
-    if (inner && (inner.summary || inner.digestDate || inner.tags)) return inner;
+    if (inner && (inner.summary || inner.digestDate || inner.tags)) return displayDigest(inner);
     return null;
   };
 
@@ -51,7 +52,7 @@ export function useChatDigest(groupId, selfQq) {
     if (!gid || !currentSelfQq()) return [];
     const res = await messageApi.getGroupDigests(gid, currentSelfQq(), limit);
     const arr = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
-    return arr.filter(Boolean);
+    return arr.filter(Boolean).map(displayDigest);
   };
 
   const toggleHistoryPanel = async () => {
@@ -100,7 +101,7 @@ export function useChatDigest(groupId, selfQq) {
   });
 
   const openPushConfirm = () => {
-    if (!groupDigest.value) {
+    if (!groupDigest.value || groupDigest.value.invalid) {
       showToast('当前没有可推送的速览', 'warning');
       return;
     }
@@ -108,7 +109,8 @@ export function useChatDigest(groupId, selfQq) {
   };
 
   const confirmPush = async () => {
-    if (!groupId.value || !currentSelfQq() || !groupDigest.value) return;
+    if (!pushConfirmOpen.value || digestPushing.value || !groupId.value || !currentSelfQq()
+        || !groupDigest.value || groupDigest.value.invalid) return;
     digestPushing.value = true;
     const key = contextKey();
     try {
@@ -153,7 +155,7 @@ export function useChatDigest(groupId, selfQq) {
       const list = await messageApi.getGroupDigests(gid, currentSelfQq(), 10);
       if (seq !== digestLoadSeq || key !== contextKey()) return;
       const arr = Array.isArray(list) ? list : (Array.isArray(list?.data) ? list.data : []);
-      digestHistory.value = arr.filter(Boolean);
+      digestHistory.value = arr.filter(Boolean).map(displayDigest);
     } catch (e) {
       if (seq !== digestLoadSeq || key !== contextKey()) return;
       digestHistory.value = [];
@@ -172,8 +174,8 @@ export function useChatDigest(groupId, selfQq) {
     try {
       const view = normalizeDigest(await messageApi.generateGroupDigest(groupId.value, currentSelfQq(), null, hadDigest));
       if (seq !== digestLoadSeq || key !== contextKey()) return;
-      if (!view) {
-        showToast('速览返回为空，请稍后重试', 'warning');
+      if (!view || view.invalid) {
+        showToast('未生成有效速览，请稍后重试', 'warning');
         return;
       }
       groupDigest.value = view;

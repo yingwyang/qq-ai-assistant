@@ -120,6 +120,39 @@ class OpenAiCompatChatProviderTest {
         assertEquals("AI_FALLBACK_TEXT_ONLY", e.getErrorCode());
     }
 
+    @Test
+    void enforcesConfiguredReadTimeoutAndSanitizesQuotaErrors() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                if (exchange.getRequestHeaders().containsKey("Authorization")) {
+                    byte[] message = "provider-private-detail".getBytes(StandardCharsets.UTF_8);
+                    exchange.sendResponseHeaders(429, message.length);
+                    exchange.getResponseBody().write(message);
+                } else {
+                    try { Thread.sleep(800); }
+                    catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                    exchange.sendResponseHeaders(200, -1);
+                }
+            }
+        });
+        server.start();
+        provider = new OpenAiCompatChatProvider(new ObjectMapper(), 250);
+        set("enabled", true);
+        set("baseUrl", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
+        set("model", "test");
+        var request = new ChatRequest(1L, "test", "test", List.of(), null, null, null, null, null, ChatPurpose.CHAT);
+        set("apiKey", "fixture");
+        var quota = assertThrows(BizException.class, () -> provider.chat(request));
+        assertEquals(429, quota.getCode());
+        assertFalse(quota.getMessage().contains("provider-private-detail"));
+        set("apiKey", "");
+        var timeout = assertThrows(BizException.class, () -> provider.chat(request));
+        assertEquals(504, timeout.getCode());
+        assertEquals("AI_FALLBACK_TIMEOUT", timeout.getErrorCode());
+    }
+
     private void set(String name, Object value) throws Exception {
         Field f = OpenAiCompatChatProvider.class.getDeclaredField(name);
         f.setAccessible(true);

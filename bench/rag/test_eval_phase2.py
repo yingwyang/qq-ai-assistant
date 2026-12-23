@@ -37,7 +37,7 @@ class Phase2Test(unittest.TestCase):
         self.assertEqual([1, 3], out["anchor_ids"])
         self.assertEqual([1, 3, 2, 4], out["expanded_ids"])
         rows = eval_prepare.prepare([{"id": "q1", "type": "fact", "group_id": "g", "question": "问", "gold_message_ids": [1]}],
-                                    lambda *a: hits, lambda ids: "[1] gold", lambda *a: "当天上下文", 5)
+                                    lambda *a: hits, lambda gid, ids: "[1] gold", lambda *a: "当天上下文", 5)
         self.assertEqual(rows[0]["contexts"]["rag"], out["rag"])
         self.assertEqual(eval_answer.sha256_text(out["rag_plain"]), rows[0]["rag_plain_sha256"])
 

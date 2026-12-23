@@ -19,9 +19,15 @@ export function useMessageWebSocket(onMessage) {
       return;
     }
 
-    ws = new WebSocket(getWebSocketUrl());
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    const socket = new WebSocket(getWebSocketUrl());
+    ws = socket;
 
     ws.onopen = () => {
+      if (socket !== ws) return;
       connected.value = true;
       retryCount = 0; // 连接成功，重置退避计数
       if (subscribedGroupId) {
@@ -33,6 +39,7 @@ export function useMessageWebSocket(onMessage) {
     };
 
     ws.onmessage = (event) => {
+      if (socket !== ws) return;
       try {
         const data = JSON.parse(event.data);
         if (data.type === 'subscribed') return;
@@ -43,6 +50,8 @@ export function useMessageWebSocket(onMessage) {
     };
 
     ws.onclose = () => {
+      if (socket !== ws) return;
+      ws = null;
       connected.value = false;
       // 指数退避重连：delay = min(1000 * 2^retryCount, 30000)
       const delay = Math.min(1000 * Math.pow(2, retryCount), 30000);
@@ -51,7 +60,7 @@ export function useMessageWebSocket(onMessage) {
     };
 
     ws.onerror = () => {
-      ws?.close();
+      socket.close();
     };
   };
 
@@ -83,8 +92,9 @@ export function useMessageWebSocket(onMessage) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
-    ws?.close();
+    const socket = ws;
     ws = null;
+    socket?.close();
     connected.value = false;
   };
 

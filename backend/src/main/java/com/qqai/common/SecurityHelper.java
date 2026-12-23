@@ -68,6 +68,12 @@ public class SecurityHelper {
      * 只查 owner_qq ACL，不再查官方群绑定。
      * 调用方已经自行算过 officialAccess 时用它，避免同一个请求把官方绑定查两遍。
      */
+    public List<String> activeGroupOwners(String groupId, List<String> bindings) {
+        if (bindings.isEmpty()) return List.of();
+        if (bindings.size() == 1) return hasOwnerQqAccess(groupId, bindings) ? bindings : List.of();
+        return groupRepository.findActiveOwners(groupId, bindings);
+    }
+
     public boolean hasOwnerQqAccess(String groupId, List<String> userQqList) {
         if (userQqList == null || userQqList.isEmpty()) {
             return false;

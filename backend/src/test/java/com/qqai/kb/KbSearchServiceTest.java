@@ -21,6 +21,25 @@ class KbSearchServiceTest {
     private final KbProperties properties = new KbProperties();
 
     @Test
+    void evidenceRequiresLiveMessageInSameAccountAndGroup() {
+        MessageService messages = mock(MessageService.class);
+        KbSearchService search = new KbSearchService(messages, properties, null, null, null);
+        Message m = message(1L, "原文".repeat(300), LocalDateTime.now());
+        when(messages.getMessageById(1L)).thenReturn(java.util.Optional.of(m));
+        assertEquals(m.getContent(), search.evidence("123", "10001", 1L).orElseThrow().content());
+        assertTrue(search.evidence("123", "10002", 1L).isEmpty());
+        assertTrue(search.evidence("456", "10001", 1L).isEmpty());
+        m.setRecalled(true);
+        assertTrue(search.evidence("123", "10001", 1L).isEmpty());
+        m.setRecalled(false);
+        m.setDeleted(true);
+        assertTrue(search.evidence("123", "10001", 1L).isEmpty());
+        m.setDeleted(false);
+        m.setArchived(true);
+        assertTrue(search.evidence("123", "10001", 1L).isEmpty());
+    }
+
+    @Test
     void mergesTermHitsAndRanksByRelevance() {
         MessageService messageService = mock(MessageService.class);
         Message deploy = message(1L, "部署走 Docker，方案已定", LocalDateTime.now().minusDays(1));
@@ -96,8 +115,10 @@ class KbSearchServiceTest {
     void scopedKeywordSearchFiltersForeignAccountBeforeRanking() {
         MessageService messageService = mock(MessageService.class);
         Message foreign = message(90L, "部署方案属于另一个账号", LocalDateTime.now().minusMinutes(1));
+        foreign.setGroupId("1082243522");
         foreign.setSelfQq("2488130337");
         Message own = message(91L, "部署方案属于当前账号", LocalDateTime.now());
+        own.setGroupId("1082243522");
         own.setSelfQq("3649735451");
         when(messageService.searchMessages(eq("1082243522"), eq("3649735451"), isNull(), eq("部署"), anyInt()))
                 .thenReturn(List.of(foreign, own));
@@ -140,6 +161,7 @@ class KbSearchServiceTest {
         com.qqai.repository.MessageRepository messageRepository =
                 mock(com.qqai.repository.MessageRepository.class);
         Message own = message(91L, "部署", LocalDateTime.now());
+        own.setGroupId("1082243522");
         own.setSelfQq("3649735451");
         when(messageRepository.findIdsByGroupIdAndSelfQq("1082243522", "3649735451"))
                 .thenReturn(List.of(91L));

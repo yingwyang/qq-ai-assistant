@@ -34,6 +34,8 @@ class OfficialImAdapterTest {
         adapter = new OfficialImAdapter(gateway, mock(ImChannelService.class), sequencer);
         when(gateway.sendGroupMessage(anyString(), anyString())).thenReturn(true);
         when(gateway.sendGroupMessage(anyString(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(gateway.sendGroupTextWithReceipt(anyString(), anyString(), nullable(String.class), anyInt()))
+                .thenReturn(new ImSendResult(true, "out-1", null));
         when(sequencer.next(anyString(), anyString())).thenReturn(2);
     }
 
@@ -50,7 +52,8 @@ class OfficialImAdapterTest {
         ImSendResult result = adapter.sendGroupSegments("G1", segments);
 
         assertTrue(result.success());
-        verify(gateway).sendGroupMessage("G1", "网页回复", "src-1", 2);
+        assertEquals("out-1", result.messageId());
+        verify(gateway).sendGroupTextWithReceipt("G1", "网页回复", "src-1", 2);
     }
 
     @Test
@@ -61,7 +64,8 @@ class OfficialImAdapterTest {
         ImSendResult result = adapter.sendGroupSegments("G1", segments);
 
         assertTrue(result.success());
-        verify(gateway).sendGroupMessage("G1", "hello");
+        assertEquals("out-1", result.messageId());
+        verify(gateway).sendGroupTextWithReceipt("G1", "hello", null, 1);
     }
 
     @Test
@@ -73,6 +77,7 @@ class OfficialImAdapterTest {
 
         assertFalse(result.success());
         assertTrue(result.errorMessage().contains("video"));
+        verify(gateway, never()).sendGroupTextWithReceipt(anyString(), anyString(), any(), anyInt());
         verify(gateway, never()).sendGroupMessage(anyString(), anyString(), anyString(), anyInt());
     }
 
@@ -141,6 +146,18 @@ class OfficialImAdapterTest {
 
         assertFalse(result.success());
         verify(gateway, never()).sendGroupMedia(anyString(), anyString(), any(), anyInt());
+    }
+
+    @Test
+    void fileReplyKeepsSourceIdAndSequence(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("test.txt");
+        byte[] bytes = "reply".getBytes();
+        Files.write(file, bytes);
+        when(gateway.uploadGroupMedia("G1", 4, "test.txt", bytes)).thenReturn("file");
+        when(gateway.sendGroupMedia("G1", "file", "source", 2)).thenReturn(true);
+        assertTrue(adapter.uploadGroupFileReply("G1", file.toString(), "test.txt", "source").success());
+        verify(gateway).passiveReplyBlockedReason("G1", "source");
+        verify(gateway, never()).activeMessageBlockedReason(anyString());
     }
 
     @Test

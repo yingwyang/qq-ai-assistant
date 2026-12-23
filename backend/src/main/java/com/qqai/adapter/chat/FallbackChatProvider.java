@@ -2,7 +2,7 @@ package com.qqai.adapter.chat;
 
 import com.qqai.capability.HealthStatus;
 import com.qqai.metrics.MetricsRecorder;
-import io.micrometer.core.instrument.Metrics;
+import com.qqai.exception.BizException;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import com.qqai.capability.chat.ChatProvider;
@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>为什么用装饰器而不是改 {@link AstrBotChatAdapter}：后者的职责就是「把业务语义翻译成
  * AstrBot 协议」，把 HTTP 兜底写进去会让边界糊掉；这里只关心「哪个通道能用」。</p>
  *
- * <p>兜底判定刻意保守：只有网络层失败（连接拒绝/超时）或 AstrBot 5xx 才兜底；
+ * <p>兜底判定刻意保守：网络错误、AstrBot 5xx、空回复和提供商错误正文可以兜底；
  * 4xx（模型不存在、key 无效、参数错误）属于请求本身的问题，换通道也不会变对，必须原样抛出。</p>
  */
 @Service
@@ -36,7 +36,7 @@ public class FallbackChatProvider implements ChatProvider {
     private static final Logger log = LoggerFactory.getLogger(FallbackChatProvider.class);
 
     private static final String DEFAULT_ERROR_MARKERS = "LLM 响应错误,All chat models failed,AuthenticationError,"
-            + "Insufficient Balance,Token is invalid,未找到指定的提供商";
+            + "Insufficient Balance,Token is invalid,未找到指定的提供商,RateLimitError,usage limit reached";
     private final ChatProvider primary;
     private final OpenAiCompatChatProvider fallback;
     private final MetricsRecorder metrics;
@@ -48,9 +48,7 @@ public class FallbackChatProvider implements ChatProvider {
      * 401 key 失效则是 {@code AuthenticationError 401 ... Token is invalid}。
      * 这类 200 文本同样是「不可用」，必须能触发兜底，否则兜底只挡得住连不上，挡不住供应商挂掉。
      */
-    @Value("${ai.fallback.error-markers:LLM 响应错误,All chat models failed,AuthenticationError,"
-            + "Insufficient Balance,Token is invalid,未找到指定的提供商}")
-    private String errorMarkers;
+    private final String errorMarkers;
 
     /** 单测用：没有 Spring 容器时给一个本地 registry，不产生副作用 */
     public FallbackChatProvider(@Qualifier("astrBotChatAdapter") ChatProvider primary,
@@ -62,8 +60,7 @@ public class FallbackChatProvider implements ChatProvider {
     public FallbackChatProvider(@Qualifier("astrBotChatAdapter") ChatProvider primary,
                                 OpenAiCompatChatProvider fallback,
                                 MetricsRecorder metrics,
-                                @Value("${ai.fallback.error-markers:LLM 响应错误,All chat models failed,AuthenticationError,"
-                                        + "Insufficient Balance,Token is invalid,未找到指定的提供商}") String errorMarkers) {
+                                @Value("${ai.fallback.error-markers:" + DEFAULT_ERROR_MARKERS + "}") String errorMarkers) {
         this.primary = primary;
         this.fallback = fallback;
         this.metrics = metrics;
@@ -80,6 +77,11 @@ public class FallbackChatProvider implements ChatProvider {
             try {
                 reply = primary.chat(request);
             }
+            catch (BizException e) {
+                if (!"ASTRBOT_EMPTY_REPLY".equals(e.getErrorCode()) || !fallback.isAvailable()) throw e;
+                provider[0] = "fallback";
+                return fallbackOrRethrow(request, e);
+            }
             catch (HttpClientErrorException e) {
                 // 4xx：模型不在配置里 / key 无效 —— 这是用户或配置问题，兜底只会掩盖
                 result = "error";
@@ -95,15 +97,9 @@ public class FallbackChatProvider implements ChatProvider {
                 return fallbackOrRethrow(request, e);
             }
             if (looksLikeUpstreamError(reply.text())) {
-                if (!fallback.isAvailable()) {
-                    // 兜底没配：把 AstrBot 的原始错误文本交回给用户，不要换成「服务不可用」把原因吞掉
-                    log.warn("AstrBot 返回错误文本且未配置兜底通道（purpose={}）：{}", request.purpose(), reply.text());
-                    result = "error";
-                    return reply;
-                }
+                if (!fallback.isAvailable()) throw modelError(reply.text());
                 provider[0] = "fallback";
-                return fallbackOrRethrow(request, new IllegalStateException("AstrBot 返回错误文本: "
-                        + reply.text().substring(0, Math.min(120, reply.text().length()))));
+                return fallbackOrRethrow(request, new IllegalStateException("AstrBot 返回模型错误"));
             }
             return reply;
         }
@@ -117,13 +113,24 @@ public class FallbackChatProvider implements ChatProvider {
         }
     }
 
+    private BizException modelError(String text) {
+        String diagnostic = text.toLowerCase(java.util.Locale.ROOT);
+        boolean limited = diagnostic.contains("429") || diagnostic.contains("ratelimiterror")
+                || diagnostic.contains("usage limit reached") || diagnostic.contains("insufficient balance")
+                || diagnostic.contains("insufficient_quota");
+        return new BizException(limited ? 429 : 502, limited
+                ? "当前模型额度不足或请求受限，请在 AstrBot 设置中切换默认模型"
+                : "当前模型调用失败，请检查 AstrBot 的提供商配置或切换默认模型");
+    }
+
     boolean looksLikeUpstreamError(String text) {
         if (text == null || text.isBlank() || errorMarkers == null || errorMarkers.isBlank()) {
             return false;
         }
+        String body = text.stripLeading();
         for (String marker : errorMarkers.split(",")) {
             String m = marker.trim();
-            if (!m.isEmpty() && text.contains(m)) {
+            if (!m.isEmpty() && body.regionMatches(true, 0, m, 0, m.length())) {
                 return true;
             }
         }
@@ -133,12 +140,14 @@ public class FallbackChatProvider implements ChatProvider {
     private ChatReply fallbackOrRethrow(ChatRequest request, RuntimeException cause) {
         String purpose = request.purpose() == ChatPurpose.ANALYSIS ? "analysis" : "chat";
         if (!fallback.isAvailable()) {
-            log.warn("AstrBot 不可用且未配置兜底通道（purpose={}）：{}", purpose, cause.toString());
+            log.warn("AstrBot 不可用且未配置兜底通道（purpose={}）：{}", purpose, cause.getClass().getSimpleName());
             throw cause;
         }
         long n = fallbackUses.incrementAndGet();
-        log.warn("AstrBot 不可用，改用兜底通道（purpose={}，第 {} 次）：{}", purpose, n, cause.toString());
-        return fallback.chat(request);
+        log.warn("AstrBot 不可用，改用兜底通道（purpose={}，第 {} 次）：{}", purpose, n, cause.getClass().getSimpleName());
+        ChatReply reply = fallback.chat(request);
+        if (looksLikeUpstreamError(reply.text())) throw modelError(reply.text());
+        return reply;
     }
 
     @Override

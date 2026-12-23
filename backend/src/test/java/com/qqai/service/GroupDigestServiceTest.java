@@ -21,6 +21,19 @@ class GroupDigestServiceTest {
 
     private final GroupDigestService service = new GroupDigestService();
 
+    @Test
+    void pushRejectsOldProviderDiagnosticsAndEmptySummaries() {
+        var digest = new GroupDigest();
+        for (String raw : List.of(" ", "LLM 响应错误: All chat models failed: 429",
+                "{\"warnings\":[\"FORMAT_ERROR\"]}", "AuthenticationError: Token is invalid")) {
+            digest.setSummary(raw);
+            var error = assertThrows(com.qqai.exception.BizException.class, () -> service.buildPushText(digest));
+            assertEquals(409, error.getCode());
+        }
+        digest.setSummary("讨论了如何排查 AuthenticationError");
+        assertTrue(service.buildPushText(digest).contains(digest.getSummary()));
+    }
+
     private static Message textMessage(String nickname, String qq, String content) {
         Message m = new Message();
         m.setGroupId("808521399");

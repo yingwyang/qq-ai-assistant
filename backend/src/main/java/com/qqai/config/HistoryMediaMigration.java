@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,7 @@ import java.util.List;
  * 该任务仅处理 content 中仍包含 CQ 码且未指向本地路径的 VOICE 消息。
  */
 @Component
+@ConditionalOnProperty(name = "app.history-media-migration.enabled", havingValue = "true", matchIfMissing = true)
 public class HistoryMediaMigration implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(HistoryMediaMigration.class);

@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 群聊 RAG 检索接口（C1：关键词检索，无向量）。
+ * 群聊 RAG 检索、原文验证与索引管理接口。
  *
  * <p>权限口径与 {@code GET /api/messages/search} 一致：未登录 401；未绑 QQ 403；
  * 无群可见性 403；管理员跳过群可见性校验。</p>
@@ -101,6 +101,29 @@ public class KbController {
                 .map(snippet -> KbController.toView(snippet, neighbors))
                 .toList();
         return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    @GetMapping("/evidence")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> evidence(
+            @RequestParam String groupId, @RequestParam String selfQq, @RequestParam Long messageId) {
+        if (securityHelper.getCurrentUserId() == null) {
+            return ResponseEntity.status(401).body(ApiResponse.error(401, "未登录"));
+        }
+        String account = com.qqai.service.AstrBotConversationService.normalizeScope(selfQq);
+        if (account == null || groupId.isBlank() || messageId <= 0) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, "缺少有效的群、账号或消息编号"));
+        }
+        if (!securityHelper.hasAccountAccess(groupId, account)) {
+            return ResponseEntity.status(403).body(ApiResponse.error(403, "无权访问该账号的群聊记录"));
+        }
+        var snippet = searchService.evidence(groupId, account, messageId);
+        if (snippet.isEmpty()) {
+            return ResponseEntity.status(404).body(ApiResponse.error(404, "原消息已不可用"));
+        }
+        Map<String, Object> view = toView(snippet.get(), false);
+        view.remove("score");
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(ApiResponse.success(view));
     }
 
     /** 能力与索引状态：{@code GET /api/kb/status?groupId=} */

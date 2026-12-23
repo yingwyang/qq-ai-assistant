@@ -23,6 +23,8 @@ import time
 import urllib.parse
 import urllib.request
 
+import eval_scope
+
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MYSQL = r"D:\Program Files\MySQL\MySQL Server 9.5\bin\mysql.exe"
 DEFAULT_MODEL = "opencodego/deepseek-v4.1-flash"
@@ -132,7 +134,7 @@ def checked_chat(prompt, timeout=120, model_ref=DEFAULT_MODEL):
 
 def kb_context(base, token, group_id, question, topk=5):
     # 与网页聊天生成链路一致：Top-K 锚点加同群前后邻域；评测排名仍按锚点 messageId。
-    qs = urllib.parse.urlencode({"q": question, "groupId": group_id, "topK": topk, "neighbors": "true"})
+    qs = urllib.parse.urlencode({"q": question, "groupId": group_id, "selfQq": eval_scope.account(), "topK": topk, "neighbors": "true"})
     req = urllib.request.Request(f"{base}/api/kb/search?{qs}")
     req.add_header("Cookie", f"qqai_token={token}")
     with urllib.request.urlopen(req, timeout=30) as resp:
@@ -154,27 +156,31 @@ def kb_context(base, token, group_id, question, topk=5):
     return "\n".join(f"[{i + 1}] {sender}: {content}" for i, (sender, content) in enumerate(evidence))
 
 
-def gold_text(ids):
+def gold_text(group_id, ids):
     if not ids:
         return ""
     sql = "SELECT id, LEFT(REPLACE(REPLACE(content,'\\t',' '),'\\n',' '),300) FROM messages WHERE id IN (%s)" % ",".join(str(int(x)) for x in ids)
+    sql += " AND " + eval_scope.visible_messages(group_id)
     rows = []
     for line in mysql(sql).splitlines():
         parts = line.split("\t", 1)
         if len(parts) == 2:
             rows.append(f"[{parts[0]}] {parts[1]}")
+    if len(rows) != len(set(map(int, ids))):
+        raise ValueError("参考消息与所选群、接收账号或可见状态不匹配")
     return "\n".join(rows)
 
 
 def full_context(group_id, ids):
     if not ids:
         return ""
-    date = mysql(f"SELECT DATE(send_time) FROM messages WHERE id={int(ids[0])}")
+    visible = eval_scope.visible_messages(group_id)
+    date = mysql(f"SELECT DATE(send_time) FROM messages WHERE id={int(ids[0])} AND {visible}")
     if not date:
         return ""
     sql = ("SELECT user_nickname, REPLACE(REPLACE(content,'\\t',' '),'\\n',' ') FROM messages "
-           f"WHERE group_id='{group_id}' AND DATE(send_time)='{date}' AND deleted=0 AND recalled=0 "
-           "AND archived=0 AND message_type IN ('TEXT','AT','REPLY','APP') "
+           f"WHERE {visible} AND DATE(send_time)='{date}' "
+           "AND message_type IN ('TEXT','AT','REPLY','APP') "
            "AND content NOT LIKE '/images/%' AND content NOT LIKE '/uploads/%' ORDER BY send_time, id")
     lines = mysql(sql).splitlines()
     text = "\n".join(lines)
@@ -216,8 +222,8 @@ def run_one(item, mode, base, token, run=0, answer_model=DEFAULT_MODEL, judge_mo
     q = item["question"]
     gid = item["group_id"]
     gold_ids = item.get("gold_message_ids") or []
-    gold = gold_text(gold_ids)
     try:
+        gold = gold_text(gid, gold_ids)
         if mode == "none":
             ans = ask_with_context(q, "", bounded=False, answer_model=answer_model)
         elif mode == "full":
@@ -383,6 +389,8 @@ def main():
     ap.add_argument("--judge-model", default=DEFAULT_MODEL,
                     help="裁判模型 provider/model；可靠性实验应指定与作答不同的模型")
     args = ap.parse_args()
+    if not args.prepared and not os.environ.get("QQAI_SELF_QQ", "").strip():
+        ap.error("实时评测须设置 QQAI_SELF_QQ（接收账号或 official）")
     if not args.prepared and not args.token:
         print("missing --token or QQAI_TOKEN", file=sys.stderr)
         return 2

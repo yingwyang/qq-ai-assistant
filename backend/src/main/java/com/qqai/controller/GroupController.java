@@ -9,6 +9,7 @@ import com.qqai.entity.Group;
 import com.qqai.entity.Message;
 import com.qqai.entity.GroupDigest;
 import com.qqai.exception.BizException;
+import com.qqai.im.official.OfficialTextRecallService;
 import com.qqai.repository.GroupRepository;
 import com.qqai.service.AuditLogService;
 import com.qqai.service.CreditService;
@@ -85,6 +86,9 @@ public class GroupController {
 
     @Autowired
     private com.qqai.service.ImChannelService imChannelService;
+
+    @Autowired
+    private OfficialTextRecallService officialTextRecall;
 
     /** 网页发送媒体的落盘与消息段编排（replyToId → OneBot message_id 的解析也在这里） */
     @Autowired
@@ -486,7 +490,7 @@ public class GroupController {
      *
      * <p>权限：登录 + 该群对当前用户可见（管理员不受限），即"有群可见性的用户都能发"。</p>
      * <p>风控：每用户 10 次/分钟（超限 429，与 {@code send-media} 共用 {@code group-send:<userId>} 键）。</p>
-     * <p>发送身份是 <b>NapCat 登录的机器人账号</b>，不是网页登录用户；消息会真实发到群里、不可撤回。
+     * <p>使用当前机器人账号真实发送。官方文字消息取得平台回执时，附带发送人专用的短期撤回凭据。
      * 本地不插入消息记录 —— NapCat 会把机器人自己发的消息通过 webhook 回传，由正常链路入库（避免重复）。</p>
      * <p>成功返回 {@code data = {sent, groupId, napcatMessageId, length, segmentTypes}}（{@code segmentTypes} 为新增字段，
      * 其余字段与扩展前一致）；成功与失败都写审计，detail 里带上段类型与 at 个数。</p>
@@ -578,7 +582,11 @@ public class GroupController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("sent", true);
         data.put("groupId", groupId);
-        data.put("napcatMessageId", sendResult.messageId());
+        data.put("napcatMessageId", imChannelService.isOfficial() ? null : sendResult.messageId());
+        if (imChannelService.isOfficial()) {
+            var receipt = officialTextRecall.register(userId, groupId, sendResult.messageId());
+            if (receipt != null) data.put("textRecall", receipt);
+        }
         data.put("length", text.length());
         // 新增字段：本次实际发出的段类型，如 ["reply","at","text"]
         data.put("segmentTypes", segmentTypes);
@@ -587,8 +595,30 @@ public class GroupController {
         String preview = text.length() > 30 ? text.substring(0, 30) + "…" : text;
         auditLogService.log(username, "GROUP_SEND", "group:" + groupId, "SUCCESS",
                 "发送 " + text.length() + " 字：[" + preview + "]" + buildSegmentDetail(segmentTypes, atQqs.size())
-                        + ", napcatMessageId=" + sendResult.messageId());
+                        + ", napcatMessageId=" + data.get("napcatMessageId"));
         return ResponseEntity.ok(ApiResponse.success(data));
+    }
+
+    @PostMapping("/{groupId}/recall-text")
+    public ResponseEntity<ApiResponse<?>> recallText(@PathVariable String groupId,
+                                                     @RequestBody Map<String, String> body) {
+        ResponseEntity<ApiResponse<?>> denied = checkGroupAccess(groupId);
+        if (denied != null) return denied;
+        if (!imChannelService.isOfficial()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, "当前渠道不支持此撤回操作"));
+        }
+        var result = officialTextRecall.recall(securityHelper.getCurrentUserId(), groupId, body.get("receipt"));
+        if (result == OfficialTextRecallService.Result.UNAVAILABLE) {
+            return ResponseEntity.status(HttpStatus.GONE).body(ApiResponse.error(410, "撤回凭据无效、已使用或已过期"));
+        }
+        boolean ok = result == OfficialTextRecallService.Result.RECALLED;
+        auditLogService.log(securityHelper.getCurrentUsername(), "GROUP_RECALL_TEXT", "group:" + groupId,
+                ok ? "SUCCESS" : "FAIL", ok ? "官方已确认撤回网页文字" : "官方未确认撤回");
+        if (!ok) {
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                    .body(ApiResponse.error(502, "未收到 QQ 撤回确认，请在群内核实"));
+        }
+        return ResponseEntity.ok(ApiResponse.success(Map.of("recalled", true)));
     }
 
     /**
@@ -676,6 +706,7 @@ public class GroupController {
         try {
             Map<String, Object> event = new LinkedHashMap<>();
             event.put("type", "message_reaction");
+            event.put("selfQq", m.getSelfQq());
             event.put("groupId", groupId);
             event.put("messageDbId", messageDbId);
             event.put("reactions", summary);

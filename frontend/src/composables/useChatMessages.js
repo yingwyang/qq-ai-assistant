@@ -1,3 +1,4 @@
+import { analysisDisplay } from '../utils/analysisDisplay';
 import { ref, computed, nextTick, watch, onMounted, onUnmounted } from 'vue';
 import { messageApi } from '../services/api';
 import { showToast } from '../components/Toast.vue';
@@ -77,6 +78,7 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
     const tagsOf = raw => (typeof raw === 'string' && raw ? raw.split(',').map(s => s.trim()).filter(Boolean) : []);
     const withLabel = view => ({
       ...view,
+      text: analysisDisplay(view.text),
       sentimentLabel: SENTIMENT_LABELS[view.sentiment] || ''
     });
 
@@ -111,31 +113,41 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
 
   const summarizeOne = async (message) => {
     if (!message || isSummarizing(message.id)) return;
+    const seq = loadSeq;
     const force = !!message.aiSummaryView;
     const mark = (set, id) => { const n = new Set(set); n.add(id); return n; };
     const unmark = (set, id) => { const n = new Set(set); n.delete(id); return n; };
     summarizingIds.value = mark(summarizingIds.value, message.id);
     try {
       const res = await messageApi.summarize(message.id, force);
+      if (seq !== loadSeq) return;
+      const original = messages.value.find(item => item.id === message.id);
+      if (!original) return;
       const view = res?.summary;
       if (!view) {
         showToast('摘要返回为空，请稍后重试', 'warning');
         return;
       }
-      message.aiSummaryShort = view.summary || '';
-      message.aiSentiment = view.sentiment || '';
-      message.aiTags = Array.isArray(view.tags) ? view.tags.join(',') : (message.aiTags || '');
+      original.aiSummary = JSON.stringify(view);
+      original.aiSummaryShort = view.summary || '';
+      original.aiSentiment = view.sentiment || '';
+      original.aiTags = Array.isArray(view.tags) ? view.tags.join(',') : '';
       showToast(res?.cached ? '已使用已有摘要' : '摘要生成完成', 'success');
     } catch (err) {
+      if (seq !== loadSeq) return;
       const msg = err?.message || '摘要生成失败';
       showToast(msg, 'error');
       logger.warn('[summarize] 失败 messageId=', message.id, msg);
     } finally {
-      summarizingIds.value = unmark(summarizingIds.value, message.id);
+      if (seq === loadSeq) summarizingIds.value = unmark(summarizingIds.value, message.id);
     }
   };
 
-  const currentGroupName = ref('');
+  // 改名后旧消息仍带旧群名。标题和发送提示都以当前选中的群为准。
+  const currentGroupName = computed(() => {
+    if (!groupId.value) return '';
+    return props.group?.groupName?.trim() || messages.value.at(-1)?.groupName || `群聊 ${groupId.value}`;
+  });
   const messagesContainer = ref(null);
   const currentPage = ref(0);
   const totalMessages = ref(0);
@@ -157,10 +169,10 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
     return map;
   });
 
-  const loadGroupMembers = async (gid) => {
+  const loadGroupMembers = async (gid, account, seq) => {
     try {
-      const members = await messageApi.getGroupMembers(gid);
-      if (String(gid) !== String(groupId.value || '')) return;
+      const members = await messageApi.getGroupMembers(gid, account);
+      if (seq !== loadSeq || gid !== groupId.value || account !== selfQq.value) return;
       const map = new Map();
       (members || []).forEach(m => {
         if (m.qq) {
@@ -216,7 +228,7 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
     isLoadingMore.value = false;
     // 群或接收账号切换时先清空旧可见消息与日报；慢响应只认当前作用域。
     messages.value = [];
-    currentGroupName.value = '';
+    summarizingIds.value = new Set();
     resetDigest();
     try {
       const g = resolveGroup();
@@ -225,7 +237,7 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
         return;
       }
       const gid = g.groupId;
-      const sq = g.ownerQq;
+      const sq = selfQq.value;
 
       if (showLoading) isLoading.value = true;
       currentPage.value = 0;
@@ -250,15 +262,11 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
       lastSeenRecvMs.value = readState?.lastSeenRecvMs ?? null;
       refreshUnseenCount();
 
-      loadGroupMembers(gid);
+      loadGroupMembers(gid, sq, seq);
       loadDigest(gid);
       totalMessages.value = response.total || list.length;
       hasMore.value = response.hasMore === true
         || (response.total != null && list.length < response.total);
-      currentGroupName.value = list.length > 0
-        ? (list[0].groupName || `群聊 ${gid}`)
-        : `群聊 ${gid}`;
-
       wsSubscribe(gid);
       wsConnect();
 
@@ -374,27 +382,25 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
   };
 
   const handleWebSocketMessage = (data) => {
+    if (!groupId.value || String(data?.groupId) !== String(groupId.value)) return;
+    const account = data.message?.selfQq ?? data.selfQq;
+    if (selfQq.value && String(account) !== String(selfQq.value)) return;
     if (data?.type === 'message_poke') {
-      if (data.groupId === groupId.value) {
-        const from = qqNicknameMap.value?.[data.fromQq] || data.fromQq || '有人';
-        const to = qqNicknameMap.value?.[data.targetQq] || data.targetQq || '某人';
-        showToast(`${from} 拍了拍 ${to}`, 'info');
-      }
+      const from = qqNicknameMap.value.get(String(data.fromQq)) || data.fromQq || '有人';
+      const to = qqNicknameMap.value.get(String(data.targetQq)) || data.targetQq || '某人';
+      showToast(`${from} 拍了拍 ${to}`, 'info');
       return;
     }
     if (data?.type === 'message_reaction') {
-      if (data.groupId === groupId.value) {
-        const target = messages.value.find(m => m.id === data.messageDbId);
-        if (target) target.reactions = data.reactions || [];
-      }
+      const target = messages.value.find(m => m.id === data.messageDbId);
+      if (target) target.reactions = data.reactions || [];
       return;
     }
     if (data?.type === 'message_recalled') {
-      if (data.groupId === groupId.value) markMessageRecalled(data.messageId);
+      markMessageRecalled(data.messageId);
       return;
     }
-    if (!data?.message || data.groupId !== groupId.value) return;
-    if (selfQq.value && data.message?.selfQq !== selfQq.value) return;
+    if (!data.message) return;
     const wasAtBottom = !initializing && isAtBottom();
     if (data.type === 'new_message') {
       mergeMessage(data.message);
@@ -653,20 +659,21 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
     }
   };
 
-  watch(() => props.group, (newGroup, oldGroup) => {
-    const oldGid = oldGroup?.groupId;
-    const newGid = newGroup?.groupId;
+  watch([groupId, selfQq], ([newGid], [oldGid]) => {
     if (oldGid) wsUnsubscribe(oldGid);
+    groupMemberMap.value = new Map();
     if (newGid) {
-      groupMemberMap.value = new Map();
+      if (!wsConnected.value) startFallbackPoll();
       loadMessages();
     } else {
+      loadSeq++;
+      isLoading.value = false;
+      summarizingIds.value = new Set();
       stopFallbackPoll();
       messages.value = [];
-      currentGroupName.value = '';
       resetDigest();
     }
-  }, { immediate: true, deep: true });
+  }, { immediate: true });
 
   const USER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
   const bindUserScrollTracking = () => {
@@ -677,11 +684,11 @@ export function useChatMessages({ props, emit, groupId, selfQq, loadDigest, rese
 
   onMounted(() => {
     bindUserScrollTracking();
-    if (props.group?.groupId) loadMessages();
-    startFallbackPoll();
   });
 
   onUnmounted(() => {
+    loadSeq++;
+    resetDigest();
     const box = messagesContainer.value;
     if (box) {
       USER_SCROLL_EVENTS.forEach(ev => box.removeEventListener(ev, markUserScrollInput));

@@ -25,18 +25,21 @@ class MessageControllerPagedOffsetTest {
 
     private MessageController controller;
     private MessageService messageService;
+    private SecurityHelper securityHelper;
+    private OfficialBindingService officialBindingService;
 
     @BeforeEach
     void setUp() throws Exception {
         controller = new MessageController();
-        SecurityHelper securityHelper = mock(SecurityHelper.class);
-        OfficialBindingService officialBindingService = mock(OfficialBindingService.class);
+        securityHelper = mock(SecurityHelper.class);
+        officialBindingService = mock(OfficialBindingService.class);
         messageService = mock(MessageService.class);
         MessageReactionService reactionService = mock(MessageReactionService.class);
 
         when(securityHelper.getCurrentUserId()).thenReturn(2L);
         when(securityHelper.getCurrentUserQqBindings()).thenReturn(List.of("2488130337"));
-        when(securityHelper.hasOwnerQqAccess(anyString(), anyList())).thenReturn(true);
+        when(securityHelper.activeGroupOwners(anyString(), eq(List.of("2488130337"))))
+                .thenReturn(List.of("2488130337"));
         when(officialBindingService.hasAccess(anyLong(), anyString())).thenReturn(false);
         when(messageService.getMessagesByGroupIdPagedAndUserQqList(anyString(), anyList(), any()))
                 .thenReturn(List.of());
@@ -72,6 +75,25 @@ class MessageControllerPagedOffsetTest {
 
         assertEquals(400, resp.getStatusCode().value());
         verify(messageService, never()).getMessagesByGroupIdPagedAndUserQqList(anyString(), anyList(), any());
+    }
+
+    @Test
+    void explicitAccountNeverFallsBackToOtherBindings() {
+        when(securityHelper.getCurrentUserQqBindings()).thenReturn(List.of("1", "2"));
+        when(securityHelper.activeGroupOwners("g", List.of("1"))).thenReturn(List.of("1"));
+        for (String account : List.of("2", "3", "official")) {
+            assertEquals(403, controller.getMessagesByGroupId("g", account, 20).getStatusCode().value());
+            assertEquals(403, controller.getMessagesByGroupIdPaged("g", 0, 20, account, false).getStatusCode().value());
+            assertEquals(403, controller.getMessagesBefore("g", 1, 1, 20, account).getStatusCode().value());
+            assertEquals(403, controller.getMessagesSince("g", 1L, account).getStatusCode().value());
+            assertEquals(403, controller.getGroupMembers("g", account).getStatusCode().value());
+        }
+        verifyNoInteractions(messageService);
+        when(officialBindingService.hasAccess(2L, "g")).thenReturn(true);
+        controller.getGroupMembers("g", "1");
+        controller.getGroupMembers("g", "official");
+        verify(messageService).getGroupMemberNicknames("g", List.of("1"));
+        verify(messageService).getGroupMemberNicknames("g", List.of("official"));
     }
 
     private Pageable capturePageable() {

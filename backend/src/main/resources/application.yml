@@ -14,6 +14,10 @@ credits:
     reap-interval-ms: ${CREDITS_RESERVATION_REAP_INTERVAL_MS:30000}
     reap-initial-delay-ms: ${CREDITS_RESERVATION_REAP_INITIAL_DELAY_MS:30000}
 official:
+  direct:
+    # 审核通过的 Markdown 模板（参数 content）及指令键盘。缺少任一项时发送纯文字菜单。
+    template-id: ${OFFICIAL_DIRECT_TEMPLATE_ID:}
+    keyboard-id: ${OFFICIAL_DIRECT_KEYBOARD_ID:}
   messaging:
     # 群聊被动回复有效期（分钟）；官方文档当前为源消息接收后 60 分钟
     passive-window-minutes: ${OFFICIAL_PASSIVE_WINDOW_MINUTES:60}

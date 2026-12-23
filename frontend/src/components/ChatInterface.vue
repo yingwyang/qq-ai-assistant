@@ -61,6 +61,10 @@
         >
           <Icon name="send" :size="13" /> 合并转发
         </button>
+        <button v-else-if="group?.official" class="toolbar-btn" :disabled="!selectedMessages.length"
+                title="整理为可编辑的文字，确认后发到本群" @click="shareSelected">
+          <Icon name="send" :size="13" /> 合并分享
+        </button>
         <button
           @click="deleteSelected"
           :disabled="selectedMessages.length === 0"
@@ -140,8 +144,8 @@
           <button
             v-if="isAdmin"
             class="digest-btn"
-            :disabled="digestPushing"
-            title="把这一期速览发送到该 QQ 群（手动触发）"
+            :disabled="digestPushing || groupDigest.invalid"
+            :title="groupDigest.invalid ? '请先重新生成有效速览' : '把这一期速览发送到该 QQ 群（手动触发）'"
             @click="openPushConfirm"
           >
             <span v-if="digestPushing" class="msg-action-spinner"></span>
@@ -460,6 +464,19 @@
 
     <!-- 消息输入栏：以机器人账号身份发到该群（Enter 发送 / Shift+Enter 换行） -->
     <div v-if="groupId" class="chat-composer">
+      <div v-if="group?.official" class="official-actions">
+        <button v-if="!replyTarget" type="button" :disabled="!latestOfficialMessage" @click="startReply(latestOfficialMessage)"
+                title="选中群成员的消息后，可被动回复文字、图片或文件">回复最近消息</button>
+        <span v-else>正在回复群消息，可附图片或文件</span>
+        <router-link to="/user-center?tab=official-bot">私聊收件箱 · AI 起草</router-link>
+        <small v-if="!recentText">{{ officialReceiptHint || '网页发送群文字后，收到回执可在此撤回 60 秒' }}</small>
+      </div>
+      <div v-if="recentText" class="composer-receipt" role="status">
+        <span>刚刚发送 · {{ recentText.preview }}</span>
+        <button type="button" :disabled="recallingText" @click="recallRecentText">
+          {{ recallingText ? '撤回中…' : '撤回这条消息' }}
+        </button>
+      </div>
       <!-- 回复 / @ 目标提示条 -->
       <div v-if="replyTarget || atTargets.length" class="composer-chips">
         <span v-if="replyTarget" class="composer-chip chip-reply">
@@ -500,7 +517,7 @@
         <button class="composer-icon-btn" :class="{ active: showAtPicker }" title="提及群成员" @click="toggleAtPicker">
           <Icon name="person" :size="15" />
         </button>
-                <button v-if="canSendFile" class="composer-icon-btn" :disabled="attachUploading" :title="`发送图片或文件（≤${maxUploadMb}MB）`" @click="triggerAttach">
+        <button v-if="canSendFile" class="composer-icon-btn" :disabled="sendBusy" :title="`发送图片或文件（≤${maxUploadMb}MB）`" @click="triggerAttach">
           <span v-if="attachUploading" class="msg-action-spinner"></span>
           <Icon v-else name="image" :size="15" />
         </button>
@@ -512,14 +529,14 @@
           rows="1"
           :placeholder="composerPlaceholder"
           title="以机器人身份发送到群聊（Enter 发送，Shift+Enter 换行）"
-          :disabled="composerSending || attachUploading"
+          :disabled="sendBusy"
           @keydown.enter.exact.prevent="sendComposerText"
           @input="autoGrowComposer"
         ></textarea>
         <button
           v-if="group?.official"
           class="composer-icon-btn"
-          :disabled="ttsSending || !composerText.trim()"
+          :disabled="sendBusy || !composerText.trim()"
           title="把输入文本合成语音发到官方群"
           @click="sendOfficialTts"
         >
@@ -528,8 +545,8 @@
         </button>
         <button
           class="composer-send"
-          :disabled="composerSending || attachUploading || !composerText.trim()"
-          title="发送到该 QQ 群（发送身份为机器人账号，不可撤回）"
+          :disabled="sendBusy || (!composerText.trim() && !atTargets.length)"
+          title="以机器人账号发送到该 QQ 群"
           @click="sendComposerText"
         >
           <span v-if="composerSending" class="msg-action-spinner"></span>
@@ -590,6 +607,8 @@ const digest = useChatDigest(groupId, selfQq);
     });
     const composer = useChatComposer({
       groupId,
+      selfQq,
+      official: computed(() => !!props.group?.official),
       currentGroupName: messages.currentGroupName,
       scrollToBottom: messages.scrollToBottom
     });
@@ -603,6 +622,7 @@ const digest = useChatDigest(groupId, selfQq);
       messages: messages.messages,
       qqNicknameMap: messages.qqNicknameMap,
       capabilities: composer.capabilities,
+      prepareShare: composer.prepareShare,
       emit
     });
 
@@ -614,6 +634,9 @@ const digest = useChatDigest(groupId, selfQq);
       ...messages,
       ...digest,
       ...composer,
+      latestOfficialMessage: computed(() => [...messages.messages.value].reverse().find(m =>
+        m.id && String(m.groupId) === String(groupId.value) && !m.selfMessage && !m.isSelfMessage
+        && !m.deleted && !m.recalled && m.userQq !== 'official')),
       ...search,
       ...selection,
       formatTime: formatMessageTime
@@ -789,6 +812,33 @@ const digest = useChatDigest(groupId, selfQq);
   background: var(--card-bg, #fff);
 }
 .composer-row { display: flex; align-items: flex-end; gap: 8px; }
+.official-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  font-size: 12px; color: var(--text-muted); margin-bottom: 5px;
+}
+.official-actions a, .official-actions button {
+  background: transparent; border: 0; padding: 0; color: var(--accent-ink); font: inherit; cursor: pointer;
+}
+.official-actions button:disabled { color: var(--text-muted); cursor: default; }
+.official-actions small { font-size: inherit; }
+.composer-receipt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.composer-receipt span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.composer-receipt button {
+  flex-shrink: 0;
+  background: transparent;
+  border: 0;
+  padding: 4px;
+  color: var(--accent-color, #3762ab);
+  cursor: pointer;
+}
+.composer-receipt button:hover { text-decoration: underline; }
+.composer-receipt button:disabled { opacity: 0.65; cursor: progress; }
 .composer-row.is-drop-target {
   outline: 2px dashed #6366f1;
   outline-offset: 2px;

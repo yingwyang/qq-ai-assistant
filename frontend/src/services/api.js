@@ -49,6 +49,7 @@ async function parseResponse(response, skipUnauthorizedHandling = false) {
     }
     const msg = parsed?.error || parsed?.message || '登录已过期，请重新登录';
     const err = new Error(msg);
+    err.status = 401;
     if (parsed?.errorCode) err.errorCode = parsed.errorCode;
     if (parsed?.details) err.details = parsed.details;
     throw err;
@@ -58,15 +59,17 @@ async function parseResponse(response, skipUnauthorizedHandling = false) {
   if (response.status === 403) {
     const msg = parsed?.error || parsed?.message || '权限不足，无法执行此操作';
     const err = new Error(msg);
+    err.status = 403;
     if (parsed?.errorCode) err.errorCode = parsed.errorCode;
     if (parsed?.details) err.details = parsed.details;
     throw err;
   }
 
   // 其他错误状态码
-  if (!response.ok) {
-    const msg = parsed?.error || parsed?.message || `HTTP error! status: ${response.status}`;
+  if (!response.ok || (typeof parsed?.code === 'number' && (parsed.status === 'error' || parsed.code >= 400))) {
+    const msg = parsed?.error || parsed?.message || `请求失败（${parsed?.code || response.status}）`;
     const err = new Error(msg);
+    err.status = response.ok ? parsed.code : response.status;
     if (parsed?.errorCode) err.errorCode = parsed.errorCode;
     if (parsed?.details) err.details = parsed.details;
     throw err;
@@ -229,8 +232,13 @@ export const messageApi = {
     return request(`/messages/group/${groupId}/since?${params.toString()}`);
   },
 
-  getGroupMembers: (groupId) =>
-    request(`/messages/group/${groupId}/members`),
+  getEvidence: (groupId, selfQq, messageId) =>
+    request('/kb/evidence?' + new URLSearchParams({ groupId, selfQq, messageId })),
+
+  getGroupMembers: (groupId, selfQq) => {
+    const query = selfQq ? '?selfQq=' + encodeURIComponent(selfQq) : '';
+    return request(`/messages/group/${encodeURIComponent(groupId)}/members${query}`);
+  },
 
   processAllMessages: () => request('/messages/process', { method: 'POST' }),
 
@@ -423,6 +431,13 @@ export const messageApi = {
     });
   },
 
+  recallGroupText: (groupId, receipt) =>
+    request(`/groups/${encodeURIComponent(groupId)}/recall-text`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ receipt })
+    }),
+
   /**
    * 向该群发送图片或文件（multipart）。
    * 图片 ≤4MB 走 base64 图片段，更大的图片与其它文件走 NapCat upload_group_file；上限 20MB。
@@ -532,6 +547,7 @@ export const astrBotApi = {
     formData.append('message', params.message || '');
     if (params.conversationId) formData.append('conversationId', params.conversationId);
     if (params.groupId) formData.append('groupId', params.groupId);
+    if (params.useKb) formData.append('useKb', 'true');
     if (params.selfQq) formData.append('selfQq', params.selfQq);
     if (params.userQq) formData.append('userQq', params.userQq);
     if (params.userNickname) formData.append('userNickname', params.userNickname);
@@ -597,6 +613,23 @@ export const astrBotApi = {
   }),
 };
 
+const directPath = '/user/official-bot/direct';
+export const officialInboxApi = {
+  list: page => request(directPath + '?page=' + page),
+  history: (id, before) => request(directPath + '/' + id + (before ? '?before=' + before : '')),
+  autoReply: (id, enabled) => request(directPath + '/' + id + '/auto-reply?enabled=' + enabled, { method: 'PUT' }),
+  draft: id => request(directPath + '/' + id + '/draft', { method: 'POST' }),
+  send: (id, payload) => request(directPath + '/' + id + '/messages', {
+    method: 'POST', body: JSON.stringify(payload)
+  }),
+  media: (id, file, active) => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('active', String(active));
+    return uploadRequest(directPath + '/' + id + '/media', form);
+  },
+};
+
 export const userApi = {
   // 官方机器人：每个用户自己的 AppID/Secret/添加二维码
   getOfficialBot: () => request('/user/official-bot'),
@@ -609,6 +642,9 @@ export const userApi = {
   getOfficialBindings: () => request('/user/official-bindings'),
 
   getSettings: (userId) => request(`/user/settings?userId=${userId}`),
+  fetchProviderModels: provider => request('/user/provider-models/fetch', {
+    method: 'POST', body: JSON.stringify({ provider }),
+  }),
   saveSettings: (params) => request('/user/settings', {
     method: 'POST',
     body: JSON.stringify(params),

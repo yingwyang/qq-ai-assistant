@@ -54,6 +54,18 @@ class AstrBotChatAdapterTest {
         given(userSettingsService.findByUserId(anyString())).willReturn(Optional.empty());
     }
 
+    @Test
+    void emptyOrInvalidEventsAreNeverBillableReplies() {
+        for (String raw : List.of("", "data: [DONE]", "data: {\"type\":\"plain\",\"data\":null}",
+                "data: {\"type\":\"plain\",\"data\":\"  \"}", "{\"status\":\"error\"}")) {
+            BizException error = assertThrows(BizException.class, () -> adapter.parseReply(raw));
+            assertEquals(502, error.getCode());
+            assertEquals("ASTRBOT_EMPTY_REPLY", error.getErrorCode());
+        }
+        assertEquals("OK", adapter.parseReply("data:{\"type\":\"plain\",\"data\":\"O\"}\n"
+                + "data: {\"type\":\"plain\",\"data\":\"K\"}\ndata: [DONE]").text());
+    }
+
     private ChatRequest request(List<String> images, String model, String cfgName, ChatPurpose purpose) {
         return new ChatRequest(1L, "conv_abc", "hi", images, model, cfgName, null, "10001", null, purpose);
     }

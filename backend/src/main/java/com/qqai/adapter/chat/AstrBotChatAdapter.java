@@ -110,23 +110,25 @@ public class AstrBotChatAdapter implements ChatProvider {
         ResponseEntity<String> response = restTemplate.postForEntity(
                 astrBotApiUrl + "/api/v1/chat", entity, String.class);
 
+        ChatReply reply = parseReply(response.getBody());
         maybeSetAnalysisTitle(request, sessionId);
+        return reply;
+    }
 
+    ChatReply parseReply(String responseBody) {
         StringBuilder replyText = new StringBuilder();
         Integer promptTokens = null;
         Integer completionTokens = null;
         Integer totalTokens = null;
-        String responseBody = response.getBody();
         if (responseBody != null) {
-            log.debug("AstrBot 原始响应: {}", responseBody.substring(0, Math.min(500, responseBody.length())));
             for (String line : responseBody.split("\n")) {
                 line = line.trim();
-                if (!line.startsWith("data: ")) continue;
+                if (!line.startsWith("data:")) continue;
                 try {
-                    JsonNode json = objectMapper.readTree(line.substring(6));
+                    JsonNode json = objectMapper.readTree(line.substring(5).stripLeading());
                     String type = json.has("type") ? json.get("type").asText() : null;
                     if ("plain".equals(type)) {
-                        String data = json.has("data") ? json.get("data").asText() : null;
+                        String data = json.path("data").textValue();
                         if (data != null && !isToolResult(data)) {
                             replyText.append(data);
                         }
@@ -144,10 +146,8 @@ public class AstrBotChatAdapter implements ChatProvider {
         }
 
         String finalReply = AstrBotService.sanitizeReply(replyText.toString().trim());
-        if (finalReply.isEmpty()) {
-            finalReply = request.purpose() == ChatPurpose.ANALYSIS
-                    ? "抱歉，无法分析消息。"
-                    : "抱歉，我没有理解您的问题。";
+        if (finalReply == null || finalReply.isBlank()) {
+            throw new BizException(502, "ASTRBOT_EMPTY_REPLY", "模型未返回有效内容，请稍后重试");
         }
         return new ChatReply(finalReply, promptTokens, completionTokens, totalTokens);
     }

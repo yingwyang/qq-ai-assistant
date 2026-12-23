@@ -74,6 +74,41 @@ class KbSearchServiceVectorModeTest {
         assertEquals(3L, result.get(0).messageId());
     }
 
+    @Test
+    void keywordFallbackExcludesUnavailableAndUnrelatedMessages() {
+        Fixture f = new Fixture(KbProperties.VectorMode.QDRANT);
+        Message recalled = message(1, "查询");
+        recalled.setRecalled(true);
+        Message archived = message(2, "查询");
+        archived.setArchived(true);
+        Message deleted = message(3, "查询");
+        deleted.setDeleted(true);
+        Message other = message(4, "查询");
+        other.setGroupId("other");
+        when(f.messageService.searchMessages(anyString(), anyString(), any(), anyString(), anyInt()))
+                .thenReturn(List.of(recalled, archived, deleted, other, message(5, "查询")));
+        assertEquals(List.of(5L), f.service.search("g", "qq", "查询", 5).stream().map(KbSnippet::messageId).toList());
+    }
+
+    @Test
+    void hybridUsesEachMessageOnceAndIgnoresStaleOrLowScoringHits() {
+        Fixture f = new Fixture(KbProperties.VectorMode.QDRANT);
+        f.properties.getRetrieval().setMinScore(0.8);
+        when(f.qdrant.available()).thenReturn(true);
+        when(f.qdrant.search(anyString(), anyString(), any(float[].class), anyInt(), anyDouble()))
+                .thenReturn(List.of(new KbVectorHit(1, "第一条", .97), new KbVectorHit(2, "", .95),
+                        new KbVectorHit(2, "重复", .90), new KbVectorHit(3, "其他群", .86)));
+        Message foreign = message(3, "其他群");
+        foreign.setGroupId("other");
+        Message noise = message(4, "无关");
+        when(f.messageService.searchMessages(anyString(), anyString(), any(), anyString(), anyInt()))
+                .thenReturn(List.of(noise));
+        when(f.messageRepository.findAllById(anyList())).thenReturn(List.of(
+                message(1, "查询"), message(2, "原消息"), foreign, noise));
+        assertEquals(List.of("第一条", "原消息"),
+                f.service.search("g", "qq", "查询", 5).stream().map(KbSnippet::content).toList());
+    }
+
     private static Message message(long id, String content) {
         Message m = new Message();
         m.setId(id);

@@ -25,6 +25,7 @@ class OfficialMessageIngestServiceTest {
     private GroupService groupService;
     private ImChannelService channelService;
     private OfficialMessageIngestService service;
+    private final com.qqai.service.MediaDownloadService downloads = mock(com.qqai.service.MediaDownloadService.class);
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -41,9 +42,23 @@ class OfficialMessageIngestServiceTest {
         when(messageService.saveMessage(any(Message.class))).thenAnswer(inv -> inv.getArgument(0));
         service = new OfficialMessageIngestService(messageProvider, groupProvider, channelService,
                 org.mockito.Mockito.mock(OfficialReplyService.class),
-                org.mockito.Mockito.mock(com.qqai.service.MediaDownloadService.class),
+                downloads,
                 org.mockito.Mockito.mock(com.qqai.service.OfficialBindingService.class),
                 new OfficialBotIdentity());
+    }
+
+    @Test
+    void firstAndOnlyBroadcastHasLocalImage() throws Exception {
+        when(downloads.downloadDirectUrlToLocal(anyString(), eq("G1"), eq("image"), anyString()))
+                .thenReturn("/images/image/G1/photo.jpg");
+        var event = new ObjectMapper().readTree("""
+                {"id":"src","group_openid":"G1","author":{"member_openid":"peer"},"content":"配图",
+                 "attachments":[{"content_type":"image/jpeg","url":"https://example.org/photo"}]}
+                """);
+        service.ingest(event);
+        var saved = ArgumentCaptor.forClass(Message.class);
+        verify(messageService).saveMessage(saved.capture());
+        assertEquals("配图\n/images/image/G1/photo.jpg", saved.getValue().getContent());
     }
 
     @Test

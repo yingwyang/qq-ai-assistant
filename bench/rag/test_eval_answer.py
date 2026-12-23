@@ -66,9 +66,11 @@ class EvalAnswerTest(unittest.TestCase):
         response = mock.MagicMock()
         response.__enter__.return_value.read.return_value = __import__("json").dumps(payload).encode()
         urlopen.return_value = response
-        text = eval_answer.kb_context("http://fixture", "token", "g", "q")
+        with mock.patch.dict("os.environ", QQAI_SELF_QQ="10001"):
+            text = eval_answer.kb_context("http://fixture", "token", "g", "q")
         request_url = urlopen.call_args.args[0].full_url
         self.assertIn("neighbors=true", request_url)
+        self.assertIn("selfQq=10001", request_url)
         self.assertEqual("[1] 甲: 锚点1\n[2] 丙: 完整锚点3\n[3] 乙: 邻域2\n[4] 丁: 邻域4", text)
 
 

@@ -237,6 +237,25 @@ class AstrBotReservationOrderTest {
     }
 
     @Test
+    void emptyModelReplyReleasesReservationAndDoesNotWriteAssistantMessage() throws Exception {
+        int before = account().getBalance();
+        given(chatProvider.chat(any(ChatRequest.class)))
+                .willThrow(new com.qqai.exception.BizException(502, "ASTRBOT_EMPTY_REPLY", "空回复"));
+        mockMvc.perform(post("/api/astrbot/send").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("message", "测试空回复"))))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.errorCode").value("ASTRBOT_EMPTY_REPLY"));
+        assertEquals(before, account().getBalance());
+        assertEquals(0, account().getFrozenBalance());
+        assertEquals(0, txCount(CreditTransactionType.AI_CHAT));
+        var holds = creditReservationRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
+        assertEquals(1, holds.size());
+        assertEquals(CreditReservationStatus.RELEASED, holds.get(0).getStatus());
+        assertTrue(astrBotMessageRepository.findAll().stream()
+                .noneMatch(message -> message.getRole() == AstrBotMessage.MessageRole.ASSISTANT));
+    }
+
+    @Test
     @DisplayName("模型失败：释放预授权、零扣款零冻结，不保存模型生成内容的助手回复")
     void modelExceptionReleasesHoldWithoutChargeOrAssistantReply() throws Exception {
         int initialBalance = account().getBalance();

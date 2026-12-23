@@ -117,27 +117,28 @@ public class KbSearchService {
         Map<Long, Candidate> keyword = keywordCandidates(groupId, account, terms);
         List<KbVectorHit> vectorHits = vectorCandidates(groupId, account, query);
 
-        if (vectorHits.isEmpty()) {
-            return rankKeyword(keyword, query, finalK, maxChars);
-        }
-
-        // 关键词与向量各取排名，RRF 融合
+        // 两条路径共用关键词门槛，不能因为向量服务可用就把低分噪声加入证据。
         List<Candidate> kwSorted = new ArrayList<>(keyword.values());
-        for (Candidate c : kwSorted) c.finish(normalize(query), LocalDateTime.now());
+        String normalizedQuery = normalize(query);
+        LocalDateTime now = LocalDateTime.now();
+        for (Candidate c : kwSorted) c.finish(normalizedQuery, now);
+        kwSorted.removeIf(c -> c.score < properties.getRetrieval().getMinScore());
         kwSorted.sort(Comparator.comparingDouble(Candidate::score).reversed());
+        if (vectorHits.isEmpty()) return rankKeyword(kwSorted, finalK, maxChars);
 
-        Map<Long, Double> rrf = new HashMap<>();
+        // 每条消息在每一路最多计一次排名。相同分数按召回顺序稳定排序。
+        Map<Long, Double> rrf = new LinkedHashMap<>();
         int kwLimit = Math.max(1, properties.getRetrieval().getHybridKeywordK());
         int kwCount = Math.min(kwSorted.size(), kwLimit);
         for (int i = 0; i < kwCount; i++) {
             rrf.merge(kwSorted.get(i).message.getId(), 1.0 / (RRF_K + i + 1), Double::sum);
         }
-        for (int i = 0; i < vectorHits.size(); i++) {
-            rrf.merge(vectorHits.get(i).messageId(), 1.0 / (RRF_K + i + 1), Double::sum);
-        }
-
         Map<Long, KbVectorHit> vectorById = new LinkedHashMap<>();
         for (KbVectorHit hit : vectorHits) vectorById.putIfAbsent(hit.messageId(), hit);
+        int rank = 0;
+        for (Long id : vectorById.keySet()) {
+            rrf.merge(id, 1.0 / (RRF_K + ++rank), Double::sum);
+        }
 
         List<Long> ids = new ArrayList<>(rrf.keySet());
         ids.sort(Comparator.comparingDouble((Long id) -> rrf.get(id)).reversed());
@@ -147,12 +148,11 @@ public class KbSearchService {
         List<KbSnippet> result = new ArrayList<>();
         for (Long id : ids) {
             Message message = messages.get(id);
-            if (message == null || message.isDeleted() || message.isRecalled() || message.isArchived()) continue;
-            if (account != null && !account.equals(normalizeSelfQq(message.getSelfQq()))) continue;
+            if (!eligible(message, groupId, account)) continue;
             KbVectorHit hit = vectorById.get(id);
-            Candidate candidate = keyword.get(id);
-            String text = hit != null ? hit.chunkText()
-                    : clean(message.getContent());
+            String text = clean(hit == null ? null : hit.chunkText());
+            if (text.isBlank()) text = clean(message.getContent());
+            if (text.isBlank()) continue;
             result.add(new KbSnippet(id, message.getSendTime(), sender(message),
                     truncate(text, maxChars), rrf.get(id)));
             if (result.size() >= finalK) break;
@@ -160,16 +160,32 @@ public class KbSearchService {
         return result;
     }
 
+    /** 点击引用时按当前状态重新核对原文，避免把历史检索片段当成仍可见的原文。 */
+    public java.util.Optional<KbSnippet> evidence(String groupId, String selfQq, Long messageId) {
+        String account = normalizeSelfQq(selfQq);
+        if (!properties.isEnabled() || account == null || groupId == null || groupId.isBlank() || messageId == null) {
+            return java.util.Optional.empty();
+        }
+        return messageService.getMessageById(messageId)
+                .filter(m -> eligible(m, groupId, account))
+                .filter(m -> m.getContent() != null && !m.getContent().isBlank())
+                .map(m -> new KbSnippet(m.getId(), m.getSendTime(), sender(m), m.getContent(), 0));
+    }
+
+    private static boolean eligible(Message message, String groupId, String selfQq) {
+        return message != null && message.getId() != null && groupId.equals(message.getGroupId())
+                && selfQq.equals(normalizeSelfQq(message.getSelfQq()))
+                && !message.isDeleted() && !message.isRecalled() && !message.isArchived();
+    }
+
     private Map<Long, Candidate> keywordCandidates(String groupId, String selfQq, List<String> terms) {
         Map<Long, Candidate> merged = new LinkedHashMap<>();
         for (String term : terms) {
             try {
                 int recall = Math.max(1, properties.getRetrieval().getRecallPerTerm());
-                List<Message> hits = selfQq == null
-                        ? messageService.searchMessages(groupId, null, term, recall)
-                        : messageService.searchMessages(groupId, selfQq, null, term, recall);
+                List<Message> hits = messageService.searchMessages(groupId, selfQq, null, term, recall);
                 for (Message message : hits) {
-                    if (selfQq != null && !selfQq.equals(normalizeSelfQq(message.getSelfQq()))) continue;
+                    if (!eligible(message, groupId, selfQq)) continue;
                     Candidate candidate = merged.computeIfAbsent(message.getId(), id -> new Candidate(message));
                     candidate.addTermHit(term, message);
                 }
@@ -180,22 +196,13 @@ public class KbSearchService {
         return merged;
     }
 
-    private List<KbSnippet> rankKeyword(Map<Long, Candidate> merged, String query, int finalK, int maxChars) {
-        if (merged.isEmpty()) {
-            return List.of();
-        }
-        String normalizedQuery = normalize(query);
-        LocalDateTime now = LocalDateTime.now();
-        double minScore = properties.getRetrieval().getMinScore();
-        List<Candidate> ranked = new ArrayList<>(merged.values());
-        for (Candidate candidate : ranked) candidate.finish(normalizedQuery, now);
-        ranked.sort(Comparator.comparingDouble(Candidate::score).reversed());
-
+    private List<KbSnippet> rankKeyword(List<Candidate> ranked, int finalK, int maxChars) {
         List<KbSnippet> result = new ArrayList<>();
         for (Candidate candidate : ranked) {
-            if (candidate.score < minScore) continue;
+            String text = clean(candidate.message.getContent());
+            if (text.isBlank()) continue;
             result.add(new KbSnippet(candidate.message.getId(), candidate.message.getSendTime(),
-                    sender(candidate.message), truncate(clean(candidate.message.getContent()), maxChars),
+                    sender(candidate.message), truncate(text, maxChars),
                     candidate.score));
             if (result.size() >= finalK) break;
         }

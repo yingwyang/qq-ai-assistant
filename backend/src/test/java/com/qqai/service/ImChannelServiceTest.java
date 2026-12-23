@@ -89,6 +89,20 @@ class ImChannelServiceTest {
     }
 
     @Test
+    void blankTokensPreserveOverridesUntilSwitchBackToNapcat() {
+        var service = serviceWith("snowluma", Map.of("im.onebot.api-url", "http://localhost:3000"));
+        service.save(Map.of("provider", "snowluma", "onebotToken", "", "onebotWebhookToken", "  "));
+        service.save(Map.of("provider", "napcat", "onebotApiUrl", "http://localhost:3000"));
+        ArgumentCaptor<Map<String, String>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(configService, org.mockito.Mockito.times(2)).updateConfig(captor.capture());
+        var updates = captor.getAllValues();
+        assertFalse(updates.get(0).containsKey("im.onebot.token"));
+        assertFalse(updates.get(0).containsKey("im.onebot.webhook-token"));
+        assertEquals("", updates.get(1).get("im.onebot.token"));
+        assertEquals("", updates.get(1).get("im.onebot.api-url"));
+    }
+
+    @Test
     @DisplayName("SnowLuma 保存必须带 OneBot 地址，并写入覆盖项")
     void snowLumaSaveRequiresUrl() {
         ImChannelService service = serviceWith("napcat", Map.of());

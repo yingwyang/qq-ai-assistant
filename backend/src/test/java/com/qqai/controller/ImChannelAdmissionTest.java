@@ -23,6 +23,23 @@ class ImChannelAdmissionTest {
     private SecurityHelper securityHelper;
     private ImGateway imGateway;
     private ImChannelController controller;
+    private final OfficialBotGateway gateway = mock(OfficialBotGateway.class);
+    private final NapCatService napCat = mock(NapCatService.class);
+
+    @Test
+    void channelTestRequiresLiveBotAndSkipsOldChannelDuringSwitch() {
+        when(channelService.configuredProvider()).thenReturn(ImChannelService.Provider.OFFICIAL);
+        assertEquals(false, controller.test().getBody().getData().get("online"));
+        when(gateway.connectedToActiveBot()).thenReturn(true);
+        assertEquals(true, controller.test().getBody().getData().get("online"));
+        when(channelService.configuredProvider()).thenReturn(ImChannelService.Provider.NAPCAT);
+        when(channelService.restartRequired()).thenReturn(true);
+        assertEquals(false, controller.test().getBody().getData().get("online"));
+        verifyNoInteractions(napCat);
+        when(channelService.restartRequired()).thenReturn(false);
+        when(napCat.probeOneBot()).thenReturn(Map.of("reachable", true, "loggedIn", false));
+        assertEquals(false, controller.test().getBody().getData().get("online"));
+    }
 
     @BeforeEach
     void setUp() throws Exception {
@@ -30,8 +47,7 @@ class ImChannelAdmissionTest {
         securityHelper = mock(SecurityHelper.class);
         imGateway = mock(ImGateway.class);
         controller = new ImChannelController(channelService, imGateway,
-                mock(OfficialBotGateway.class), securityHelper, mock(AuditLogService.class),
-                mock(NapCatService.class));
+                gateway, securityHelper, mock(AuditLogService.class), napCat);
         when(securityHelper.isAdmin()).thenReturn(true);
         when(channelService.currentProvider()).thenReturn(ImChannelService.Provider.SNOWLUMA);
         when(imGateway.loginInfo()).thenReturn(null);

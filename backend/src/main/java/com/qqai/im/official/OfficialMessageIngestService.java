@@ -157,7 +157,6 @@ public class OfficialMessageIngestService {
 
         try {
             GroupService groupService = groupServiceProvider.getObject();
-            messageService.saveMessage(message);
             if (!mediaUrls.isEmpty()) {
                 // 逐个下载；失败项保留官方远端 URL，不能因为部分失败就把其余附件从内容里抹掉
                 java.util.List<String> resolved = new java.util.ArrayList<>(mediaUrls.size());
@@ -181,9 +180,10 @@ public class OfficialMessageIngestService {
                 if (anyLocal) {
                     String mediaBlock = String.join("\n", resolved);
                     message.setContent(text.isBlank() ? mediaBlock : text + "\n" + mediaBlock);
-                    messageService.saveMessage(message);
                 }
             }
+            // 同一 ID 的第二次“新消息”会被实时列表去重，首次广播即应携带最终媒体地址。
+            messageService.saveMessage(message);
             groupService.saveOfficialGroupInfo(channelService.officialAppId().isBlank() ? "official" : channelService.officialAppId(),
                     groupId, groupName);
             bindingService.ensureActiveOwnerBinding(groupId);

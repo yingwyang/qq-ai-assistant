@@ -87,6 +87,11 @@ public class RoutingImGateway implements ImGateway {
     }
 
     @Override
+    public ImUploadResult uploadGroupFileReply(String groupId, String filePath, String fileName, String replyMessageId) {
+        return delegate().uploadGroupFileReply(groupId, filePath, fileName, replyMessageId);
+    }
+
+    @Override
     public ArrayNode getGroupMemberList(String groupId, boolean noCache) throws Exception {
         return delegate().getGroupMemberList(groupId, noCache);
     }

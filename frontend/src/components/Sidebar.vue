@@ -219,7 +219,7 @@
         删除音频/语音消息
       </div>
       <div class="context-menu-item" @click="deleteMessagesByType('TEXT')">
-        <span class="context-menu-icon"><Icon name="text" :size="14" /></span>
+        <span class="context-menu-icon"><Icon name="file-text" :size="14" /></span>
         删除文本消息
       </div>
       <div class="context-menu-item" @click="deleteMessagesByType('FORWARD')">

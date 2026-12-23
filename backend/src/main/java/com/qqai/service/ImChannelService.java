@@ -250,10 +250,18 @@ public class ImChannelService {
         }
         Map<String, String> updates = new LinkedHashMap<>();
         updates.put("im.provider", target.key());
-        if (body.containsKey("onebotApiUrl")) updates.put("im.onebot.api-url", nvl(body.get("onebotApiUrl")));
-        if (body.containsKey("onebotToken")) updates.put("im.onebot.token", nvl(body.get("onebotToken")));
-        if (body.containsKey("onebotWebhookToken")) updates.put("im.onebot.webhook-token", nvl(body.get("onebotWebhookToken")));
-        if (body.containsKey("onebotWebuiUrl")) updates.put("im.onebot.webui-url", nvl(body.get("onebotWebuiUrl")));
+        if (target == Provider.NAPCAT && configuredProvider() != Provider.NAPCAT) {
+            // 切回 NapCat 时恢复 napcat.* 的默认值，不能继续沿用 SnowLuma 的覆盖项。
+            updates.put("im.onebot.api-url", "");
+            updates.put("im.onebot.token", "");
+            updates.put("im.onebot.webhook-token", "");
+            updates.put("im.onebot.webui-url", "");
+        } else if (target == Provider.SNOWLUMA) {
+            if (body.containsKey("onebotApiUrl")) updates.put("im.onebot.api-url", nvl(body.get("onebotApiUrl")));
+            if (!nvl(body.get("onebotToken")).isBlank()) updates.put("im.onebot.token", body.get("onebotToken"));
+            if (!nvl(body.get("onebotWebhookToken")).isBlank()) updates.put("im.onebot.webhook-token", body.get("onebotWebhookToken"));
+            if (body.containsKey("onebotWebuiUrl")) updates.put("im.onebot.webui-url", nvl(body.get("onebotWebuiUrl")));
+        }
         if (body.containsKey("snowlumaVncUrl")) updates.put("im.snowluma.vnc-url", nvl(body.get("snowlumaVncUrl")));
         if (body.containsKey("snowlumaWebuiUrl")) updates.put("im.snowluma.webui-url", nvl(body.get("snowlumaWebuiUrl")));
         if (body.containsKey("officialAppId")) updates.put("im.official.app-id", nvl(body.get("officialAppId")));
@@ -280,7 +288,7 @@ public class ImChannelService {
             // SnowLuma：OneBot 同路径，私聊/群文件/撤回/合并转发/表情回应/戳一戳沿用 NapCatService
             case SNOWLUMA -> new Capabilities(false, true, false, true, false, true, true, true,
                     true, true, true, true, true, true, 20, "qq");
-            // 官方：群图片/文件走 files 上传 + msg_type=7（单文件 ≤5MB）；无撤回事件、无私聊、无合并转发发送、无表情回应/戳一戳
+            // 官方：OpenID 私聊使用独立收件箱，群聊合并分享生成文字草稿。
             case OFFICIAL -> new Capabilities(false, false, true, false, false, true, true, true,
                     false, false, true, false, false, false, 5, "openid");
         };
@@ -297,11 +305,11 @@ public class ImChannelService {
             boolean groupMemberList,
             /** 能接收撤回事件并同步删除本地消息（尚未实现，全渠道 false） */
             boolean recall,
-            /** 能主动发私聊消息（OneBot 渠道已接线） */
+            /** 通过 QQ 号发送 OneBot 私聊消息 */
             boolean privateMessage,
             /** 能发群图片/文件（OneBot upload_group_file；官方 files + msg_type=7，单文件上限按渠道） */
             boolean fileSend,
-            /** 能发合并转发（尚未接线，全渠道 false） */
+            /** 能发原生合并转发 */
             boolean forwardSend,
             /** 能给消息贴/取消表情（OneBot set_msg_emoji_like） */
             boolean reaction,
@@ -322,6 +330,7 @@ public class ImChannelService {
             m.put("groupMemberList", groupMemberList);
             m.put("recall", recall);
             m.put("privateMessage", privateMessage);
+            m.put("officialDirect", "openid".equals(identityType));
             m.put("fileSend", fileSend);
             m.put("forwardSend", forwardSend);
             m.put("reaction", reaction);

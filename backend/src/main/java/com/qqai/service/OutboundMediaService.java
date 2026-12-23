@@ -372,7 +372,9 @@ public class OutboundMediaService {
         }
 
         com.qqai.capability.im.ImUploadResult upload =
-                imGateway.uploadGroupFile(groupId, file.getAbsolutePath(), fileName);
+                replyMessageId == null || replyMessageId.isBlank()
+                        ? imGateway.uploadGroupFile(groupId, file.getAbsolutePath(), fileName)
+                        : imGateway.uploadGroupFileReply(groupId, file.getAbsolutePath(), fileName, replyMessageId);
         if (upload == null || !upload.success()) {
             throw new BizException(503, upload != null && upload.errorMessage() != null && !upload.errorMessage().isBlank()
                     ? upload.errorMessage() : "消息发送失败");

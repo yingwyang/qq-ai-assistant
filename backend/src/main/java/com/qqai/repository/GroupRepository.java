@@ -70,6 +70,10 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
      */
     long countByGroupIdAndOwnerQqInAndActiveTrue(String groupId, List<String> ownerQqList);
 
+    @Query("SELECT DISTINCT g.ownerQq FROM Group g WHERE g.groupId = :groupId AND g.active = true AND g.ownerQq IN :owners")
+    List<String> findActiveOwners(@Param("groupId") String groupId, @Param("owners") List<String> owners);
+
+
     /**
      * 统计当前用户绑定的任一 QQ 名下的群聊总数
      */

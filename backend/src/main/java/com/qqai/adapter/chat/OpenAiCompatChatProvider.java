@@ -57,14 +57,18 @@ public class OpenAiCompatChatProvider implements ChatProvider {
     @Value("${ai.fallback.system-prompt:}")
     private String systemPrompt;
 
-    @Value("${ai.fallback.timeout-ms:60000}")
-    private int timeoutMs;
-
     public OpenAiCompatChatProvider(ObjectMapper objectMapper) {
+        this(objectMapper, 60000);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public OpenAiCompatChatProvider(ObjectMapper objectMapper,
+                                    @Value("${ai.fallback.timeout-ms:60000}") int timeoutMs) {
         this.objectMapper = objectMapper;
+        int timeout = timeoutMs > 0 ? timeoutMs : 60000;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(5000);
-        factory.setReadTimeout(180000);
+        factory.setConnectTimeout(Math.min(5000, timeout));
+        factory.setReadTimeout(timeout);
         this.restTemplate = new RestTemplate(factory);
         this.restTemplate.getMessageConverters().add(new MappingJackson2HttpMessageConverter(objectMapper));
     }
@@ -110,10 +114,21 @@ public class OpenAiCompatChatProvider implements ChatProvider {
         try {
             raw = restTemplate.postForObject(endpoint(), new HttpEntity<>(body, headers), String.class);
         }
-        catch (Exception e) {
-            log.warn("兜底模型调用失败 model={} baseUrl={} 耗时 {}ms: {}",
-                    model, baseUrl, System.currentTimeMillis() - started, e.toString());
-            throw new BizException(503, "AI_FALLBACK_FAILED", "兜底模型调用失败：" + e.getClass().getSimpleName());
+        catch (org.springframework.web.client.HttpStatusCodeException e) {
+            int status = e.getStatusCode().value();
+            log.warn("兜底模型调用失败 model={} status={}", model, status);
+            if (status == 429 || status == 402) {
+                throw new BizException(429, "AI_FALLBACK_LIMIT", "备用模型额度不足或请求受限，请稍后重试");
+            }
+            throw new BizException(503, "AI_FALLBACK_FAILED", "备用模型调用失败，请检查提供商配置");
+        }
+        catch (org.springframework.web.client.RestClientException e) {
+            log.warn("兜底模型调用失败 model={} 耗时 {}ms 类型={}",
+                    model, System.currentTimeMillis() - started, e.getClass().getSimpleName());
+            if (e.getMostSpecificCause() instanceof java.net.SocketTimeoutException) {
+                throw new BizException(504, "AI_FALLBACK_TIMEOUT", "备用模型响应超时，请稍后重试");
+            }
+            throw new BizException(503, "AI_FALLBACK_FAILED", "备用模型暂不可用，请稍后重试");
         }
 
         ChatReply reply = parse(raw);

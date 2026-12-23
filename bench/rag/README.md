@@ -15,10 +15,11 @@
 
 标注建议：先标 30 条冒烟（每类 5–6 条），跑出 Recall@5 后再扩到 100–120 条。
 
-运行：
+实时检索、延迟测量、邻域评测、制作快照和直接作答都需要指定接收账号。同一份评测使用同一账号，官方群填 `official`。基于已冻结快照的离线统计无需登录。仅在允许向模型提供原文时运行作答和评分，检索测试无需外部生成模型。
 
 ```powershell
-$env:QQAI_TOKEN = "<ADMIN_JWT>"
+$env:QQAI_TOKEN = "<有权查看目标群的登录令牌>"
+$env:QQAI_SELF_QQ = "<接收账号>"
 python bench/rag/eval.py --file bench/rag/questions.jsonl --out bench/rag/results/baseline.csv
 ```
 

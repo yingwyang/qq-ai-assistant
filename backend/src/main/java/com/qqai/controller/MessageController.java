@@ -222,6 +222,21 @@ public class MessageController {
         return ResponseEntity.ok(ApiResponse.success(saved));
     }
 
+    /** 显式选择账号时只返回该账号，旧版调用省略账号时仅合并该用户在此群的有效绑定。 */
+    private List<String> readableAccounts(Long userId, String groupId, String selfQq) {
+        String selected = selfQq == null ? "" : selfQq.trim();
+        if (selected.isEmpty() || "official".equals(selected)) {
+            if (officialBindingService.hasAccess(userId, groupId)) return List.of("official");
+            if (!selected.isEmpty()) return List.of();
+        }
+        List<String> bound = securityHelper.getCurrentUserQqBindings();
+        if (!selected.isEmpty()) {
+            if (!bound.contains(selected)) return List.of();
+            bound = List.of(selected);
+        }
+        return securityHelper.activeGroupOwners(groupId, bound);
+    }
+
     /**
      * 取群消息（有界）。
      *
@@ -242,28 +257,14 @@ public class MessageController {
         }
 
         // 获取用户绑定的所有QQ账号；官方群走独立 openid 绑定
-        List<String> userQqList = securityHelper.getCurrentUserQqBindings();
-        boolean officialAccess = officialBindingService.hasAccess(userId, groupId);
-        if (userQqList.isEmpty() && !officialAccess) {
+        List<String> accounts = readableAccounts(userId, groupId, selfQq);
+        if (accounts.isEmpty()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(ApiResponse.error(403, "请先绑定QQ账号"));
-        }
-
-        boolean hasAccess = officialAccess || securityHelper.hasOwnerQqAccess(groupId, userQqList);
-        if (!hasAccess) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(ApiResponse.error(403, "无权访问该群聊"));
+                    .body(ApiResponse.error(403, "无权访问该账号的群聊"));
         }
 
         int fetch = limit != null ? limit : com.qqai.service.MessageService.DEFAULT_GROUP_MESSAGE_FETCH;
-        List<Message> messages;
-        if (officialAccess) {
-            messages = messageService.getRecentMessages(groupId, "official", fetch);
-        } else if (selfQq != null && !selfQq.isBlank() && userQqList.contains(selfQq)) {
-            messages = messageService.getRecentMessages(groupId, selfQq, fetch);
-        } else {
-            messages = messageService.getRecentMessages(groupId, userQqList, fetch);
-        }
+        List<Message> messages = messageService.getRecentMessages(groupId, accounts, fetch);
         enrichReactions(messages);
         return ResponseEntity.ok(ApiResponse.success(messages));
     }
@@ -292,17 +293,10 @@ public class MessageController {
         }
 
         // 获取用户绑定的所有QQ账号；官方群走独立 openid 绑定
-        List<String> userQqList = securityHelper.getCurrentUserQqBindings();
-        boolean officialAccess = officialBindingService.hasAccess(userId, groupId);
-        if (userQqList.isEmpty() && !officialAccess) {
+        List<String> accounts = readableAccounts(userId, groupId, selfQq);
+        if (accounts.isEmpty()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(ApiResponse.error(403, "请先绑定QQ账号"));
-        }
-
-        boolean hasAccess = officialAccess || securityHelper.hasOwnerQqAccess(groupId, userQqList);
-        if (!hasAccess) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(ApiResponse.error(403, "无权访问该群聊"));
+                    .body(ApiResponse.error(403, "无权访问该账号的群聊"));
         }
 
         int fetch = Math.min(Math.max(size, 1), 200);
@@ -316,15 +310,13 @@ public class MessageController {
                 withTotal ? fetch : fetch + 1);
         List<Message> messages;
         Long total = null;
-        if (officialAccess) {
-            messages = messageService.getMessagesByGroupIdPagedAndUser(groupId, "official", pageable);
-            if (withTotal) total = messageService.countMessagesByGroupIdAndUser(groupId, "official");
-        } else if (selfQq != null && !selfQq.isBlank() && userQqList.contains(selfQq)) {
-            messages = messageService.getMessagesByGroupIdPagedAndUser(groupId, selfQq, pageable);
-            if (withTotal) total = messageService.countMessagesByGroupIdAndUser(groupId, selfQq);
+        if (selfQq != null && !selfQq.isBlank() || accounts.equals(List.of("official"))) {
+            String account = accounts.get(0);
+            messages = messageService.getMessagesByGroupIdPagedAndUser(groupId, account, pageable);
+            if (withTotal) total = messageService.countMessagesByGroupIdAndUser(groupId, account);
         } else {
-            messages = messageService.getMessagesByGroupIdPagedAndUserQqList(groupId, userQqList, pageable);
-            if (withTotal) total = messageService.countMessagesByGroupIdAndUserQqList(groupId, userQqList);
+            messages = messageService.getMessagesByGroupIdPagedAndUserQqList(groupId, accounts, pageable);
+            if (withTotal) total = messageService.countMessagesByGroupIdAndUserQqList(groupId, accounts);
         }
 
         boolean hasMore = false;
@@ -359,20 +351,14 @@ public class MessageController {
         if (userId == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.error(401, "未登录"));
         }
-        List<String> userQqList = securityHelper.getCurrentUserQqBindings();
-        boolean officialAccess = officialBindingService.hasAccess(userId, groupId);
-        if (userQqList.isEmpty() && !officialAccess) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "请先绑定QQ账号"));
-        }
-        if (!officialAccess && !securityHelper.hasOwnerQqAccess(groupId, userQqList)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(403, "无权访问该群聊"));
+        List<String> accounts = readableAccounts(userId, groupId, selfQq);
+        if (accounts.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error(403, "无权访问该账号的群聊"));
         }
 
         int fetch = Math.min(Math.max(size, 1), 200);
-        List<String> selfQqs = officialAccess ? List.of("official")
-                : (selfQq != null && !selfQq.isBlank() && userQqList.contains(selfQq))
-                    ? List.of(selfQq) : userQqList;
-        List<Message> fetched = messageService.getMessagesBefore(groupId, selfQqs, beforeRecvMs, beforeId, fetch);
+        List<Message> fetched = messageService.getMessagesBefore(groupId, accounts, beforeRecvMs, beforeId, fetch);
         boolean hasMore = fetched.size() > fetch;
         List<Message> page = hasMore ? fetched.subList(0, fetch) : fetched;
         enrichReactions(page);
@@ -395,27 +381,13 @@ public class MessageController {
                     .body(ApiResponse.error(401, "未登录"));
         }
 
-        List<String> userQqList = securityHelper.getCurrentUserQqBindings();
-        boolean officialAccess = officialBindingService.hasAccess(userId, groupId);
-        if (userQqList.isEmpty() && !officialAccess) {
+        List<String> accounts = readableAccounts(userId, groupId, selfQq);
+        if (accounts.isEmpty()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(ApiResponse.error(403, "请先绑定QQ账号"));
+                    .body(ApiResponse.error(403, "无权访问该账号的群聊"));
         }
 
-        boolean hasAccess = officialAccess || securityHelper.hasOwnerQqAccess(groupId, userQqList);
-        if (!hasAccess) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(ApiResponse.error(403, "无权访问该群聊"));
-        }
-
-        List<Message> messages;
-        if (officialAccess) {
-            messages = messageService.getMessagesSinceId(groupId, "official", afterId);
-        } else if (selfQq != null && !selfQq.isBlank() && userQqList.contains(selfQq)) {
-            messages = messageService.getMessagesSinceId(groupId, selfQq, afterId);
-        } else {
-            messages = messageService.getMessagesSinceId(groupId, userQqList, afterId);
-        }
+        List<Message> messages = messageService.getMessagesSinceId(groupId, accounts, afterId);
         enrichReactions(messages);
         return ResponseEntity.ok(ApiResponse.success(messages));
     }
@@ -424,30 +396,27 @@ public class MessageController {
      * 获取群聊成员 QQ 号与昵称映射（用于 @消息解析）
      */
     @GetMapping("/group/{groupId}/members")
-    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getGroupMembers(@PathVariable String groupId) {
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getGroupMembers(
+            @PathVariable String groupId, @RequestParam(required = false) String selfQq) {
         Long userId = securityHelper.getCurrentUserId();
         if (userId == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.error(401, "未登录"));
         }
 
-        // 管理员不受群可见性限制：否则未绑定 QQ 的管理员在群聊页点「@」会拿到 403，
-        // 而同一页面的发送接口是允许管理员发的，体验上自相矛盾。
-        if (!securityHelper.isAdmin()) {
-            List<String> userQqList = securityHelper.getCurrentUserQqBindings();
-            if (userQqList.isEmpty()) {
+        List<String> accounts;
+        if (securityHelper.isAdmin()) {
+            // 兼容未传接收账号的管理员旧客户端。
+            accounts = selfQq == null || selfQq.isBlank() ? null : List.of(selfQq.trim());
+        } else {
+            accounts = readableAccounts(userId, groupId, selfQq);
+            if (accounts.isEmpty()) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                        .body(ApiResponse.error(403, "请先绑定QQ账号"));
-            }
-
-            boolean hasAccess = securityHelper.hasGroupAccess(groupId, userQqList);
-            if (!hasAccess) {
-                return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                        .body(ApiResponse.error(403, "无权访问该群聊"));
+                        .body(ApiResponse.error(403, "无权访问该账号的群聊"));
             }
         }
 
-        List<Map<String, Object>> members = messageService.getGroupMemberNicknames(groupId);
+        List<Map<String, Object>> members = messageService.getGroupMemberNicknames(groupId, accounts);
         return ResponseEntity.ok(ApiResponse.success(members));
     }
 

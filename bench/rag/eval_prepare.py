@@ -14,6 +14,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import eval_scope
+
 import eval_answer
 
 SCHEMA = "qqai.rag.prepared.v1"
@@ -55,7 +57,7 @@ def format_contexts(hits):
 
 
 def search(base, token, group_id, question, topk):
-    qs = urllib.parse.urlencode({"q": question, "groupId": group_id, "topK": topk, "neighbors": "true"})
+    qs = urllib.parse.urlencode({"q": question, "groupId": group_id, "selfQq": eval_scope.account(), "topK": topk, "neighbors": "true"})
     req = urllib.request.Request(f"{base}/api/kb/search?{qs}")
     req.add_header("Cookie", f"qqai_token={token}")
     with urllib.request.urlopen(req, timeout=30) as resp:
@@ -74,7 +76,7 @@ def prepare(items, search_fn, gold_fn, full_fn, topk=5):
         row = {
             "schema": SCHEMA, "id": item["id"], "type": item.get("type") or "",
             "group_id": gid, "question": question, "gold_message_ids": [int(x) for x in gold_ids],
-            "gold_text": gold_fn(gold_ids),
+            "gold_text": gold_fn(gid, gold_ids),
             "contexts": {"full": full or "（当天没有可用群记录）", "rag_plain": contexts["rag_plain"], "rag": contexts["rag"]},
             "evidence": {"anchor_ids": contexts["anchor_ids"], "expanded_ids": contexts["expanded_ids"],
                          "anchor_count": len(contexts["anchor_ids"]), "expanded_count": len(contexts["expanded_ids"])},
@@ -100,6 +102,8 @@ def main():
     ap.add_argument("--answer-model", default=eval_answer.DEFAULT_MODEL)
     ap.add_argument("--judge-model", default=eval_answer.DEFAULT_JUDGE)
     args = ap.parse_args()
+    if not os.environ.get("QQAI_SELF_QQ", "").strip():
+        ap.error("实时评测须设置 QQAI_SELF_QQ（接收账号或 official）")
     if not args.token:
         print("missing --token or QQAI_TOKEN", file=sys.stderr)
         return 2
@@ -108,6 +112,10 @@ def main():
     if len(items) != 100 or len({str(x["id"]) for x in items}) != len(items):
         print("需要100道不重复的题", file=sys.stderr)
         return 2
+    groups = {str(item["group_id"]) for item in items}
+    if len(groups) != 1:
+        ap.error("每份快照只评测一个群和一个接收账号")
+    visible = eval_scope.visible_messages(groups.pop())
     out_dir = os.path.abspath(args.out_dir)
     os.makedirs(out_dir, exist_ok=True)
     contexts_path = os.path.join(out_dir, "contexts.jsonl")
@@ -128,7 +136,7 @@ def main():
     git_commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=eval_answer.REPO, capture_output=True, text=True).stdout.strip()
     manifest = {
         "schema": SCHEMA, "createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "gitCommit": git_commit, "questions": len(rows), "topK": args.topk,
+        "gitCommit": git_commit, "selfQq": eval_scope.account(), "questions": len(rows), "topK": args.topk,
         "answerModel": args.answer_model, "judgeModel": args.judge_model,
         "questionIds": [r["id"] for r in rows],
         "questionsSha256": file_sha256(args.file),
@@ -139,8 +147,8 @@ def main():
         "ragEmpty": sum(1 for r in rows if not r["contexts"]["rag"].strip()),
         "neighborsAddedTotal": sum(r["evidence"]["expanded_count"] - r["evidence"]["anchor_count"] for r in rows),
         "db": {
-            "messagesInEvalGroup": scalar("SELECT COUNT(*) FROM messages WHERE group_id='1121567934' AND deleted=0 AND recalled=0 AND archived=0"),
-            "embeddingRowsInEvalGroup": scalar("SELECT COUNT(*) FROM message_embedding e JOIN messages m ON m.id=e.message_id WHERE m.group_id='1121567934'"),
+            "messagesInEvalGroup": scalar(f"SELECT COUNT(*) FROM messages WHERE {visible}"),
+            "embeddingRowsInEvalGroup": scalar(f"SELECT COUNT(*) FROM message_embedding WHERE message_id IN (SELECT id FROM messages WHERE {visible})"),
             "embeddingRowsAllGroups": scalar("SELECT COUNT(*) FROM message_embedding"),
         },
     }

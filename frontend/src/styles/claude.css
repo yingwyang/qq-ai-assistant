@@ -2209,15 +2209,6 @@ html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-
   color: var(--ink-2);
   border-radius: var(--radius-pill);
 }
-html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .switch-track {
-  background-color: var(--border-3);
-}
-html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .switch-track:before {
-  background-color: var(--surface-1);
-}
-html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .switch-input:checked + .switch-track {
-  background-color: var(--accent);
-}
 html[data-skin="claude"] :is(.theme-light, .theme-dark) .settings-dialog .model-action-btn {
   background: transparent;
   color: var(--ink-2);

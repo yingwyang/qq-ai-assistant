@@ -13,8 +13,10 @@ import sys
 import urllib.parse
 import urllib.request
 
+import eval_scope
+
 def search(base, token, group_id, question, topk):
-    qs = urllib.parse.urlencode({"q": question, "groupId": group_id, "topK": topk})
+    qs = urllib.parse.urlencode({"q": question, "groupId": group_id, "selfQq": eval_scope.account(), "topK": topk})
     req = urllib.request.Request(f"{base}/api/kb/search?{qs}")
     req.add_header("Cookie", f"qqai_token={token}")
     with urllib.request.urlopen(req, timeout=30) as resp:
@@ -29,6 +31,8 @@ def main():
     ap.add_argument("--topk", type=int, default=5)
     ap.add_argument("--out", default="bench/rag/results/latest.csv")
     args = ap.parse_args()
+    if not os.environ.get("QQAI_SELF_QQ", "").strip():
+        ap.error("实时评测须设置 QQAI_SELF_QQ（接收账号或 official）")
     if not args.token:
         print("missing --token or QQAI_TOKEN", file=sys.stderr)
         return 2

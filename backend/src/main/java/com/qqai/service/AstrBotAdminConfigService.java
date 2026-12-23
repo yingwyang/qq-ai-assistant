@@ -294,7 +294,7 @@ public class AstrBotAdminConfigService {
         }
         assertPublicHttpUrl(apiBase);
 
-        boolean maskedKey = apiKey != null && (apiKey.contains("****") || apiKey.contains("…"));
+        boolean maskedKey = apiKey == null || apiKey.isBlank() || apiKey.contains("****") || apiKey.contains("…");
         JsonNode sources = listProviderSources();
         boolean sourceExists = false;
         for (JsonNode node : sources) {

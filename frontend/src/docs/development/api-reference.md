@@ -187,7 +187,8 @@ updated: 2026-12-21
 
 | 方法与路径 | 权限 | 请求与返回 |
 | --- | --- | --- |
-| `GET /api/kb/search?q=&groupId=&topK=5&neighbors=false` | 登录 + 群可见性 | `q` 与 `groupId` 必填；`topK` 传 0 使用配置 `finalK`（默认 5）。非管理员要求至少一个绑定 QQ，并要求该群对绑定可见。默认返回原 Top-K 锚点数组，每项含 `messageId`、`sendTime`、`sender`、`content`、`score`；分数是关键词路径得分或混合路径 RRF 值。显式 `neighbors=true` 时锚点行数与排名不变，每项额外带 `neighbors` 数组（`messageId`/`sendTime`/`sender`/`content`/`offset`，offset 为相对锚点的前后位置，严格受单条与总字符预算约束）；邻域仅补充语境，不是新的排序命中。 |
+| `GET /api/kb/search?q=&groupId=&selfQq=&topK=5&neighbors=false` | 登录且有该账号的群访问权限 | `q`、`groupId`、`selfQq` 必填，官方群用 `official`。默认返回 5 个锚点，每项含 `messageId`、`sendTime`、`sender`、`content`、`score`。开启 `neighbors` 会附加同群同账号的邻域，不改变锚点排名。 |
+| `GET /api/kb/evidence?groupId=&selfQq=&messageId=` | 同上 | 用引用的消息主键读取当前可见原文，返回 `messageId`、`sendTime`、`sender`、`content`。无权限返回 403，消息已不可用、群或账号不匹配返回 404。成功响应禁止缓存。 |
 | `GET /api/kb/status?groupId=` | 登录 | 返回 `enabled`、`model`、`dim`、`chunks`，带 `groupId` 时还返回该群 `eligible`、`indexed`、`pending`、`chunks`；控制器另外固定附带 `mode:"hybrid"`、`vector:true`、`finalK`。`vector:true` 是期望能力描述，不是实时健康探针，需结合组件 `embedding` 的运行态与前端“关键词兜底”提示解读。 |
 | `POST /api/kb/reindex?groupId=&start=&end=&limit=1000` | ADMIN | `groupId` 必填；`start`、`end` 为 ISO 本地时间，例如 `2026-12-01T00:00:00`；`limit` 收敛到 1 至 5000。按时间范围选有效消息并投递 `kb.index.queue`，只返回 `queued` 条数，不等待向量全部生成。知识库关闭时返回 0。 |
 | `GET /api/kb/vector-health` | ADMIN | 返回向量总数、失效分类（源消息缺失/已删除/已撤回/已归档）、模型或维度不一致数、Top 10 群/账号/模型容量和最近巡检结果。默认缓存 60 秒，不修改数据。 |
@@ -201,8 +202,9 @@ updated: 2026-12-21
 
 `/api/astrbot` 下是网页 AI 对话与辅助分析接口。常规聊天需要登录，带 `groupId` 还会检查该群访问权限，管理员豁免。
 
-- `POST /api/astrbot/send`：JSON 字段包括 `message`、`conversationId`、`groupId`、`userQq`、`userNickname`、`model`（默认 `default`）、`imageUrls`、`config_name`、`config_id`、`useKb`。`message` 为空且没有图片时返回 400，只有图片时补默认提示。`useKb` 为真、知识库开启且提供 `groupId` 时检索群历史，把带编号证据块拼入本轮模型输入；检索到片段时成功对象增加 `citations` 数组。没有片段或失败时按无引用回答。响应直接是结果对象，不走普通 `ApiResponse`。
-- `POST /api/astrbot/send-with-image`：multipart，字段 `file`、`message` 可选、`conversationId`、`groupId`、`userQq`、`userNickname`、`model`。图片作为附件上传，返回结构由该接口的控制器分支决定。
+- `POST /api/astrbot/send` 接受 JSON 字段 `message`、`conversationId`、`groupId`、`selfQq`、`userQq`、`userNickname`、`model`、`imageUrls`、`config_name`、`config_id`、`useKb`。群会话须带接收账号，官方群用 `official`。消息和图片都为空时返回 400。
+- `useKb=true` 时先检索同群同账号的记录。命中时返回本轮证据 `citations`。知识库关闭、无命中、检索异常时分别返回 `kbStatus` 值 `disabled`、`empty`、`unavailable`，同时返回 `status=ok`、提示文字 `data`、空引用和 `cost=0`。这些分支不创建会话、不调用生成模型、不冻结积分。
+- `POST /api/astrbot/send-with-image` 使用 multipart，字段包括 `file`、`message`、`conversationId`、`groupId`、`selfQq`、`userQq`、`userNickname`、`model`、`useKb`。群历史选项与文字提问相同。
 - `POST /api/astrbot/analyze`、`POST /api/astrbot/analyze-selected`：按群消息或选中消息做六维分析；开启 `kb.analysis-history` 时附带本群历史背景，检索失败不阻断分析。`/callback` 供 AstrBot 回调，不走上述网页聊天的 Cookie 约定。
 - `GET /api/astrbot/status`、`/models`、`/personas`、`/conversations**`、`POST /persona`、`POST /set-model`、`POST /personas/sync`、`POST /conversations`、`PUT /conversations/{id}/title`、`POST /conversations/{id}/archive`、`DELETE /conversations/{id}`：查询模型、人格、会话与切换操作。管理员模型来源与配置同步在 `/api/admin/astrbot/config/**`。
 

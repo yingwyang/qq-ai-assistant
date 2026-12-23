@@ -99,6 +99,13 @@ export function extractImageUrl(msg) {
 
   const declaredImage = type === 'IMAGE' || cqImage;
   if (declaredImage) {
+    // QQ 官方图片可带前置文字及多条附件，整段 content 不能直接用作 src。
+    if (type === 'IMAGE' && content.includes('\n')) {
+      const paths = content.split(/\r?\n/).map(s => s.trim());
+      const image = paths.find(s => /^\/(?:images|uploads)\/\S+$/i.test(s))
+        || paths.find(s => /^https?:\/\/\S+$/i.test(s));
+      if (image) return toMediaUrl(image.replace(/&amp;/g, '&'));
+    }
     if (/^\/(?:images|uploads)\//i.test(content)) return toMediaUrl(content);
     if (/^https?:\/\//i.test(content)) return toMediaUrl(content.replace(/&amp;/g, '&'));
   }

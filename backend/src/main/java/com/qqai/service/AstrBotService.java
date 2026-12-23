@@ -370,6 +370,35 @@ public class AstrBotService {
         return doChat(message, apiKey, tag, withVision, personaConfigName);
     }
 
+    static String validateAnalysisReply(String text) {
+        if (text == null) return null;
+        String value = text.stripLeading().toLowerCase(java.util.Locale.ROOT);
+        if (value.startsWith("llm 响应错误") || value.startsWith("all chat models failed")
+                || value.startsWith("authenticationerror") || value.startsWith("未找到指定的提供商")
+                || value.startsWith("ratelimiterror") || value.startsWith("usage limit reached") || value.startsWith("insufficient balance")
+                || value.startsWith("token is invalid")) {
+            boolean limited = value.contains("usage limit reached") || value.contains("ratelimiterror")
+                    || value.contains("insufficient balance") || value.contains("insufficient_quota")
+                    || value.contains("429");
+            throw new com.qqai.exception.BizException(limited ? 429 : 502, limited
+                    ? "模型额度不足或请求受限，请切换模型或稍后重试"
+                    : "模型调用失败，请检查提供商配置");
+        }
+        if (value.startsWith("{") && value.contains("warnings")) {
+            try {
+                JsonNode node = new ObjectMapper().readTree(text);
+                if (node.has("warnings") && node.path("summary").asText("").isBlank()) {
+                    throw new com.qqai.exception.BizException(502, "模型未返回有效摘要，请重新生成");
+                }
+            } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+                if (value.matches("(?s)^\\{\\s*\"warnings\"\\s*:.*")) {
+                    throw new com.qqai.exception.BizException(502, "模型未返回有效摘要，请重新生成");
+                }
+            }
+        }
+        return text;
+    }
+
     private String doChat(Object message, String apiKey, String tag, boolean withVision,
                           String personaConfigName) throws Exception {
         if (message == null) {
@@ -474,7 +503,7 @@ public class AstrBotService {
                         rawBody.length() > 300 ? rawBody.substring(0, 300) : rawBody);
                 return null;
             }
-            return sanitizeReply(reply);
+            return validateAnalysisReply(sanitizeReply(reply));
         } finally {
             // 一次性会话用完即删（否则每调一次摘要/分析都会在 AstrBot 的对话列表里留一条）
             if (oneShotSession != null) {

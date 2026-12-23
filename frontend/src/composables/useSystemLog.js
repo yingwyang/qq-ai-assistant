@@ -171,6 +171,7 @@ export function useSystemLog({ showSystemMsg } = {}) {
     { value: 'MESSAGE_DELETE_BY_TYPES', label: '按类型删除消息' },
     { value: 'GROUP_DELETE_CONVERSATION', label: '删除群会话' },
     { value: 'GROUP_SEND', label: '发送群消息' },
+    { value: 'GROUP_RECALL_TEXT', label: '撤回官方群文字' },
     { value: 'GROUP_SEND_MEDIA', label: '发送群媒体' },
     { value: 'FILE_PURGE', label: '文件清理' },
     { value: 'FILE_DELETE', label: '文件删除' },

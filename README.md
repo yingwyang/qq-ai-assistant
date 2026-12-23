@@ -1,6 +1,12 @@
 # QQ AI Assistant
 
+**1.0 终版目标**　群成员可以在授权的 QQ 群里提问，点击引用核对原文。没有检索结果时明确提示，模型失败时可核对积分和请求记录。以 Web 版交付。
+
+[终版范围与发布条件](doc/FINAL-SCOPE.md) · [2026-12-23 验收记录](doc/ACCEPTANCE-2026-12-23.md) · [独立评测基线](doc/RAG-独立评测报告.md)
+
 QQ AI Assistant 是一款基于 NapCat / SnowLuma / QQ 官方机器人 + AstrBot 的 QQ 群智能管理平台，集成了消息实时收发、AI 对话、智能摘要、TTS 语音合成、积分订阅体系和管理后台等功能。
+
+## 历史进度
 
 > **2026-12-16 状态快照**：后端全量测试 **695 项**（694 通过 + 1 项可选真实 Redis 集成测试默认跳过，0 失败/错误）；外观设置支持浅色 / 深色 / 跟随系统，以及 **暖砂（Claude 风，默认）/ 经典蓝** 两套界面风格（默认跟随设备、跨标签页同步；暖砂覆盖登录、主工作台、AstrBot、用户中心、积分订阅、管理后台与使用文档，令牌守卫校验 AA 对比度）；Redis 共享状态已覆盖限流计数、JWT 登出黑名单、官方 `msg_seq` 与 WebSocket 广播 Pub/Sub（故障自动回退内存/RabbitMQ）；新增邀请码后台管理与 `/login` 注册门禁端到端验证；新增邮箱验证码找回密码（`/reset-password` + SMTP，Flyway V4）；计划任务统一无窗口启动（修复每 10 分钟闪 cmd 窗口）；媒体下载修复测试监听器抢占共享 RabbitMQ 导致永久“下载中”（测试隔离 + 4 并发×prefetch 2 + 超时补偿自愈，已清理 883 条遗留）；RAG 100 题答案复测 RAG 4.39 / 全量 3.13 / 无检索 1.49（良好率 85.0% / 51.0% / 6.0%，300 条结果 0 错误）；组件控制统一托管 5 个组件（NapCat、SnowLuma、AstrBot、GPT-SoVITS、RAG Embedding sidecar），支持独立启停/重启、自动启动开关与知识库卡片按 sidecar 实际运行态提示混合召回或关键词兜底；管理后台 17 页暗色主题体检通过。看门狗自愈、Prometheus 指标与 traceId 链路追踪保持。三渠道（NapCat / SnowLuma / 官方机器人）能力按渠道位降级——本轮补齐 **官方群出站图片/文件**（`files` 上传 + `msg_type=7`，单文件 ≤5MB，超限/频控/被动窗口可读提示；NapCat/SnowLuma 仍为 20MB）和 **官方被动回复 60 分钟窗口、主动消息本地频控（Bot 30/分、单群 20/分、单群 1000/日，配置可调；失败不会盲发）**；官方 TTS 在合成/上传前预检窗口与主动配额，超大文件优先提示渠道 5MB 上限；`ChatInterface.vue` 已拆为 5 个职责 composables（消息/日报/搜索/输入附件/选择分析）并加拆分守卫。渠道差异与证据见 [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md)；官方真实群联调仍需线上凭据与 IP 白名单，本轮以单测、HTTP mock 与只读浏览器夹具验收。
 > **当前状态（2026-12-17）**：内容与文档批次 C0–C4 完成。26 篇站内文档逐篇复核并更新，覆盖 17 个管理页面、5 个组件、3 个渠道、邀请码注册门禁、邮箱找回密码、人工确认收款、失败计费口径、本地 RAG 与官方渠道边界；`doc/README.md` 归档为历史总览，`doc/user-manual.md` 对齐现行流程。`check-docs-drift.mjs` 纳入 `npm run guard` 并检查旧口径、frontmatter 与 85 个站内链接；`DocView` 修复长表格和长行内代码在窄屏的横向溢出。前端 `guard`、`build`、`budget` 通过（入口 56.54KB / 60KB）；Edge Playwright 实测 `/docs` 26 篇全部打开、85 个链接可解析、搜索与深色切换正常、390px 无页面横向溢出。同日完成 V5 计费预授权：后端全量 `mvn test` 实际运行 136 个测试类、707 项（706 通过 + 1 跳过，0 失败/错误），其中新增 11 项预授权并发/账本测试和 5 项三接口真实控制器顺序测试。
@@ -270,7 +276,7 @@ docker-compose up -d
 | [doc/README.md](doc/README.md) | **早期技术总览（2026-12-17 归档）**：仅保留历史追溯，不再作为当前事实；现行入口是根 README、CODE_WIKI、IM-CHANNEL 与站内 `/docs` |
 | [doc/THESIS-GUIDE.md](doc/THESIS-GUIDE.md) | **答辩与技术细节阅读指南**（架构图/六条关键流程/两周阅读计划/常见问答/关键类索引） |
 | [doc/LIMITATIONS.md](doc/LIMITATIONS.md) | **严重缺点与风险清单**（安全/数据/可靠性/官方能力/工程质量，含证据与演进建议） |
-| [doc/IM-CHANNEL.md](doc/IM-CHANNEL.md) | IM 渠道接入（NapCat / SnowLuma / QQ 官方机器人能力与限制、15 项能力位） |
+| [doc/IM-CHANNEL.md](doc/IM-CHANNEL.md) | IM 渠道接入、能力位、官方私聊和互动卡片配置 |
 | [doc/CHANNEL-PARITY.md](doc/CHANNEL-PARITY.md) | **三渠道能力对照与实测记录**（含撤回/私聊/文件/转发/表情/戳一戳的真机结论） |
 | [doc/OFFICIAL-ADAPTER-PLAN.md](doc/OFFICIAL-ADAPTER-PLAN.md) | 官方机器人适配批次与验收记录 |
 | [doc/DIAGRAMS.md](doc/DIAGRAMS.md) | **架构与数据流图**（系统上下文/DFD/时序/状态机/ER，Mermaid） |
@@ -398,7 +404,7 @@ docker-compose up -d
 
 - **本轮已闭环**：官方群网页发图片/文件（单文件 ≤5MB；图片支持被动回复，文本另发一条，文件为主动上传后发 `msg_type=7`；超限提前 400、业务失败透出可读原因）；官方被动回复窗口与主动消息频控本地建模（源消息接收时间记录、重启回查入库 `serverRecvMs`/`sendTime`、60 分钟窗口、Bot/单群每分钟与单群每日配额，发送前拦截并提示）；TTS 在合成、复制与上传前先做归属/窗口/配额预检；`ChatInterface.vue` script 已从约 1800 行拆成 5 个 composable，模板与暖砂样式不变，新增 `check-chat-composables.mjs` 防回退。
 - **仍需真实环境联调**：官方出站图片/文件与窗口/频控已通过单测、mock 官方 HttpClient、出站服务测试与只读浏览器夹具；真实官方群的发送/错误码映射尚需线上 AppID/Secret、IP 白名单与真实群成员触发（本机未使用真实群写入）。
-- **官方渠道仍未实现**：撤回同步、私聊、合并转发发送、表情回应、戳一戳（前端按能力位隐藏）。主动消息本地频控为保守提前判定，最终仍以官方返回为准；多实例部署的主动配额尚未共享（进程内按实例计数）。
+- **官方渠道**支持个人中心的 OpenID 私聊收件箱、附件、AI 草稿、按联系人自动回复和指令菜单。官方群可合并分享文字，收到回执后可尝试撤回刚发送的群文字。其他成员撤回同步、原生合并转发发送、表情回应和戳一戳仍未接入。实际送达以平台回执为准。
 - **AI 摘要**：阶段 0–3、标签点击搜索、后台摘要设置、群日报定时生成与手动推送均已实装（见 [ai-summary-design.md](frontend/src/docs/development/ai-summary-design.md)）。
 - **已闭环（原遗留清单，逐项核对）**：① 媒体过期占位符已与「已删除」区分展示；② 绑定 QQ 弹窗文案已改为「机器人向该 QQ 发私信验证码」；③ 双持折扣按接口下发 `all_tier_discount` 展示（不再写死 8 折）；④ `CORS_ALLOWED_ORIGINS` 已由 `application.yml` 环境变量占位接管；⑤ 摘要由 `aiSummaryView` 结构化渲染，不再把 JSON 原样贴进气泡。
 - **NapCat 登录态**：`/api/system/napcat/login-status` 已改走 OneBot `/get_login_info`（权威 `loggedIn/qq/nickname`），不再恒为 false；登录页端口状态灯仅表示进程存活，不代表 QQ 已登录。

@@ -20,6 +20,20 @@ const claude = read('src/styles/claude.css');
 const main = read('src/main.js');
 const useTheme = read('src/composables/useTheme.js');
 
+// Icon.vue 按 name 选择 SVG 路径。拼写错误会渲染出一个空的 svg。
+const icons = new Set([...read('src/components/Icon.vue').matchAll(/\bname\s*===\s*['"]([^'"]+)['"]/g)].map(m => m[1]));
+let iconUses = 0;
+for (const file of fs.readdirSync(path.join(root, 'src'), { recursive:true })) {
+  if (!file.endsWith('.vue')) continue;
+  const vue = read(path.join('src', file)).replace(/<!--[\s\S]*?-->/g, '');
+  for (const [, name] of vue.matchAll(/<Icon\b[^>]*?\sname=['"]([^'"]+)['"]/g)) {
+    iconUses++;
+    if (!icons.has(name)) fail.push(file + ' 引用了未定义图标 ' + name);
+  }
+}
+if (!iconUses || !icons.size) fail.push('未能读取 Icon 引用或定义');
+else ok.push('静态图标引用已核对，共 ' + iconUses + ' 处');
+
 for (const [name, text] of [['base.css', base], ['claude.css', claude]]) {
   const hex = text.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
   if (hex.length) fail.push(`${name} 出现 ${hex.length} 处裸 hex（颜色应来自 tokens.css 令牌）`);

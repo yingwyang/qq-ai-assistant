@@ -19,11 +19,11 @@
 | 文件发送 | ✅ 网页附件（≤20MB） | ✅ **2026-11-25 实测**（`send-media` → `upload_group_file` / `upload_private_file`） | ✅ 本轮接线（≤5MB，主动上传） | 官方 `files` 上传（`file_type=4`）→ `msg_type=7`；网页附件按钮由 `capabilities.fileSend/maxUploadMb` 控制；官方仅群聊 |
 | 引用消息 | ✅ | ✅ | ✅ | 官方 `msg_elements` 递归 |
 | 合并转发接收 | ✅ | ✅ **2026-11-24 实测**（FORWARD + forwardContent 两个节点） | ✅ | OneBot `get_forward_msg`；官方扁平摘要回退 |
-| 合并转发发送 | ✅ **2026-11-25 实测** | ✅ **2026-11-25 实测** | ❌ | 多选 → 合并转发；最多 20 条，媒体转占位文本 |
+| 合并转发发送 | ✅ **2026-11-25 实测** | ✅ **2026-11-25 实测** | 文字合并分享 | 原生转发仅限 OneBot。官方群先生成可编辑草稿，最多 20 条 |
 | 撤回同步 | ✅ **2026-11-24 实测** | ✅ **2026-11-24 实测** | ❌ | `notice.group_recall` → `messages.recalled` + WS `message_recalled` |
 | 表情回应 | ✅ **2026-11-25 实测** | ✅ **2026-11-25 实测** | ❌ | `set_msg_emoji_like` 出站；入站 `group_msg_emoji_like` 只存聚合计数 |
 | 戳一戳 | ✅ **2026-11-25 实测** | ✅ **2026-11-25 实测**（回退 `group_poke`） | ❌ | 出站 `send_group_poke`，unknown action 时回退；入站 notify/poke 走 WS 提示 |
-| 私聊消息 | ✅ 文本+图片/语音 **2026-11-25** | ✅ 同左 | ❌ | 会话 id `private_<对方QQ>`；媒体走同一套下载/转码 |
+| 私聊消息 | ✅ 文本+图片/语音 **2026-11-25** | ✅ 同左 | 本地模拟通过 | OneBot 使用 `private_<对方QQ>`。官方使用个人中心的 OpenID 收件箱，支持文字、附件和 AI 回复 |
 | 群成员列表 | ✅ 本地库 + OneBot | ✅ 同左 | ✅ openid 绑定 | |
 | 群信息 / 头像 | ✅ | ✅ | ✅ | 头像用 qlogo |
 | 历史消息回捞 | ❌ | ❌ | ❌ | 未暴露入口 |

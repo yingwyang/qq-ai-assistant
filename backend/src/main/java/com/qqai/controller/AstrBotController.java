@@ -1032,6 +1032,7 @@ public class AstrBotController {
     @PostMapping(value = "/send-with-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> sendMessageWithImage(
             @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "useKb", defaultValue = "false") boolean useKb,
             @RequestParam(value = "message", required = false) String message,
             @RequestParam(value = "conversationId", required = false) String conversationId,
             @RequestParam(value = "groupId", required = false) String groupId,
@@ -1069,6 +1070,7 @@ public class AstrBotController {
 
             Map<String, Object> request = new HashMap<>();
             request.put("message", message == null ? "" : message);
+            request.put("useKb", useKb);
             request.put("imageUrls", List.of("/uploads/chat-tmp/" + temp.getName()));
             // 带图请求默认走「视觉配置文件」（其主模型为视觉模型），可用 astrbot.vision-config-name 覆盖
             if (visionConfigName != null && !visionConfigName.isBlank()) {
@@ -1114,9 +1116,7 @@ public class AstrBotController {
 
             // 把「实际使用的模型 / 是否发生过兜底」附回响应，前端可据此提示用户
             Object bodyObj = resp.getBody();
-            if (bodyObj instanceof Map<?, ?> rawMap) {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> body = (Map<String, Object>) rawMap;
+            if (resp.getStatusCode().is2xxSuccessful() && bodyObj instanceof ObjectNode body) {
                 body.put("modelUsed", modelUsed);
                 body.put("modelSwitched", switched);
                 if (switched) body.put("modelRequested", requestedModel);
@@ -1131,6 +1131,11 @@ public class AstrBotController {
                 log.debug("临时图片删除失败: {}", temp.getAbsolutePath());
             }
         }
+    }
+
+    private static ResponseEntity<?> noEvidence(String reason, String detail) {
+        return ResponseEntity.ok(Map.of("status", "ok", "kbStatus", reason, "data",
+                detail + "本次未调用模型，未扣积分。", "citations", List.of(), "cost", 0));
     }
 
     @PostMapping("/send")
@@ -1196,35 +1201,38 @@ public class AstrBotController {
                         "status", "error", "message", "无权在该群聊使用 AI 对话"));
             }
 
-            AstrBotConversation conversation = conversationService.getOrCreateConversation(
-                    conversationId, userId, groupId, selfQq, userQq, userNickname, model);
-            currentConversationId = conversation.getConversationId();
-
-            // 2. 读最近 10 条历史消息：只用于「上下文条数」计费与日志。
-            // AstrBot 不消费请求体里的 context，模型实际看到的是它自己的会话历史（由 session_id 决定）。
-            List<Map<String, String>> context = conversationService.buildConversationContext(currentConversationId, 10);
-            log.debug("sendMessage 上下文条数={}（仅计费用）", context.size());
-
-            // 3.2 RAG：勾选「引用群历史」时检索群内片段，拼成证据块
-            boolean useKb = Boolean.TRUE.equals(request.get("useKb"))
-                    || "true".equalsIgnoreCase(String.valueOf(request.get("useKb")));
+            // 显式请求引用时，先取得本轮证据。无证据时不建空会话、不冻结积分、不调用模型。
+            boolean useKb = Boolean.parseBoolean(String.valueOf(request.get("useKb")));
             java.util.List<com.qqai.kb.KbSnippet> kbSnippets = java.util.List.of();
             String modelInput = message;
-            if (useKb && kbProperties.isEnabled() && groupId != null && !groupId.isBlank()) {
+            if (useKb) {
+                if (!groupScopeRequired) {
+                    return ResponseEntity.badRequest().body(Map.of("status", "error", "message", "引用群历史需要选择群聊"));
+                }
+                if (!kbProperties.isEnabled()) {
+                    return noEvidence("disabled", "知识库未启用，无法引用群历史。");
+                }
                 try {
                     // 先保留 Top-K 锚点排名，再将锚点与前后邻域扁平化为与 citations 一一对应的证据。
                     kbSnippets = com.qqai.kb.KbSearchService.evidenceForPrompt(
                             kbSearchService.searchWithNeighbors(groupId, selfQq, message, 0));
-                    if (!kbSnippets.isEmpty()) {
-                        modelInput = kbContextBuilder.build(
-                                message, kbSnippets, kbProperties.getRetrieval().getMaxChars());
+                    if (kbSnippets.isEmpty()) {
+                        return noEvidence("empty", "未检索到可引用的群记录，请换用更具体的关键词。");
                     }
+                    modelInput = kbContextBuilder.build(
+                            message, kbSnippets, kbProperties.getRetrieval().getMaxChars());
                 } catch (Exception kbEx) {
-                    // 检索失败降级为无检索回答，不影响主链路
-                    log.warn("群历史检索失败，降级为无检索: {}", kbEx.getMessage());
-                    kbSnippets = java.util.List.of();
+                    log.warn("群历史检索失败，终止本轮问答: {}", kbEx.getClass().getSimpleName());
+                    return noEvidence("unavailable", "群历史检索暂时不可用，请稍后重试。");
                 }
             }
+
+            AstrBotConversation conversation = conversationService.getOrCreateConversation(
+                    conversationId, userId, groupId, selfQq, userQq, userNickname, model);
+            currentConversationId = conversation.getConversationId();
+            // 最近 10 条只用于计费与日志。模型实际看到的历史由 AstrBot 的 session_id 决定。
+            List<Map<String, String>> context = conversationService.buildConversationContext(currentConversationId, 10);
+            log.debug("sendMessage 上下文条数={}（仅计费用）", context.size());
 
             // 3.5 先展示预估本次费用（基于当前已有的上下文消息数，传入 context.size()）。
             // 真实费用在拿到回复后按实际 token 结算；调用前另由 reserveForChat 冻结可用余额。
@@ -1905,12 +1913,11 @@ public class AstrBotController {
         }
 
         try {
-            UserSettings settings = getCurrentUserSettings();
-            if (settings == null) {
-                return ResponseEntity.status(404).body(Map.of("status", "error", "message", "用户设置不存在"));
-            }
-
-            settings.setLlmModel(model);
+            Long owner = securityHelper.getCurrentUserId();
+            if (owner == null) return ResponseEntity.status(401).body(Map.of("status", "error", "message", "请先登录"));
+            UserSettings settings = userSettingsService.findByUserId(owner.toString()).orElseGet(UserSettings::new);
+            settings.setUserId(owner.toString());
+            settings.setLlmModel(model.trim());
             userSettingsService.save(settings);
 
             return ResponseEntity.ok(Map.of("status", "ok", "model", model));

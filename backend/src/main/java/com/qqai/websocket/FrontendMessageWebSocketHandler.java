@@ -45,7 +45,8 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
      * 全局订阅会话的「可推送群」缓存：避免每条消息都对每个会话查一次 DB，
      * 同时避免在广播热路径上抛异常。subscribe_all / 登录态变化时重建。
      */
-    private final Map<String, Set<String>> globalAuthorizedGroups = new ConcurrentHashMap<>();
+    private record GroupScope(String groupId, String account) {}
+    private final Map<String, Set<GroupScope>> authorizedScopes = new ConcurrentHashMap<>();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -72,12 +73,14 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
 
         if ("subscribe_all".equals(action)) {
             globalSubscriptions.add(session.getId());
-            globalAuthorizedGroups.put(session.getId(), resolveAuthorizedGroups(session));
+            authorizedScopes.put(session.getId(), resolveAuthorizedGroups(session));
             session.sendMessage(new TextMessage("{\"type\":\"subscribed_all\"}"));
         } else if ("subscribe".equals(action)) {
             String groupId = json.has("groupId") ? json.get("groupId").asText() : null;
             if (groupId != null && !groupId.isEmpty()) {
-                if (!canSubscribe(session, groupId)) {
+                Set<GroupScope> allowed = resolveAuthorizedGroups(session);
+                authorizedScopes.put(session.getId(), allowed);
+                if (allowed.stream().noneMatch(scope -> groupId.equals(scope.groupId()))) {
                     log.warn("【安全】拒绝订阅:userId={} 无权访问群 {}", currentUserId(session), groupId);
                     session.sendMessage(new TextMessage(
                             "{\"type\":\"subscribe_denied\",\"groupId\":\"" + groupId + "\"}"));
@@ -85,9 +88,6 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
                 }
                 groupSubscriptions.computeIfAbsent(session.getId(), id -> new CopyOnWriteArraySet<>()).add(groupId);
                 groupSessions.computeIfAbsent(groupId, id -> ConcurrentHashMap.newKeySet()).add(session.getId());
-                // 新授权的群同步进全局缓存，避免 global 会话漏推
-                globalAuthorizedGroups.computeIfAbsent(session.getId(), id -> ConcurrentHashMap.newKeySet())
-                        .add(groupId);
                 session.sendMessage(new TextMessage("{\"type\":\"subscribed\",\"groupId\":\"" + groupId + "\"}"));
             }
         } else if ("unsubscribe".equals(action)) {
@@ -104,58 +104,32 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    /**
-     * 订阅权限校验:会话必须已完成 JWT 握手,且当前用户绑定的 QQ 拥有该群。
-     */
-    private boolean canSubscribe(WebSocketSession session, String groupId) {
-        Long userId = currentUserId(session);
-        if (userId == null) {
-            return false;
-        }
-        try {
-            // 官方群走独立 openid 绑定，不属于 QQ 号 owner_qq ACL
-            if (officialBindingService.hasAccess(userId, groupId)) {
-                return true;
-            }
-            List<UserQqBinding> bindings = userQqBindingRepository.findByUserIdAndActiveTrue(userId);
-            if (bindings == null || bindings.isEmpty()) {
-                return false;
-            }
-            List<String> qqList = bindings.stream()
-                    .filter(b -> b != null && b.getQqNumber() != null && !b.getQqNumber().isBlank())
-                    .map(UserQqBinding::getQqNumber)
-                    .toList();
-            if (qqList.isEmpty()) {
-                return false;
-            }
-            return groupRepository.countByGroupIdAndOwnerQqInAndActiveTrue(groupId, qqList) > 0;
-        } catch (Exception e) {
-            log.warn("订阅权限校验失败 groupId={}: {}", groupId, e.getMessage());
-            return false;
-        }
-    }
-
     private Long currentUserId(WebSocketSession session) {
         Object userId = session.getAttributes().get(JwtHandshakeInterceptor.ATTR_USER_ID);
         return userId instanceof Long l ? l : null;
     }
 
     public void broadcastToGroup(String groupId, String payload) {
-        // 群订阅者 ∪ 有权限的全局订阅者；不再遍历全部在线会话
         Set<String> targets = new java.util.HashSet<>(groupSessions.getOrDefault(groupId, Set.of()));
-        for (String sessionId : globalSubscriptions) {
-            WebSocketSession session = sessions.get(sessionId);
-            if (session == null || !session.isOpen()) continue;
-            Set<String> cached = globalAuthorizedGroups.get(sessionId);
-            if (cached == null) {
-                cached = resolveAuthorizedGroups(session);
-                globalAuthorizedGroups.put(sessionId, cached);
-            }
-            if (cached.contains(groupId)) targets.add(sessionId);
+        if (targets.isEmpty() && globalSubscriptions.isEmpty()) return;
+        final JsonNode event;
+        try {
+            event = objectMapper.readTree(payload);
+        } catch (IOException e) {
+            log.warn("忽略无法解析的群事件");
+            return;
+        }
+        if (event == null) return;
+        String account = event.path("message").path("selfQq").asText(event.path("selfQq").asText(""));
+        if (account.isBlank() && !"ping".equals(event.path("type").asText())) return;
+        GroupScope scope = new GroupScope(groupId, account);
+        for (String id : globalSubscriptions) {
+            if (authorizedScopes.getOrDefault(id, Set.of()).contains(scope)) targets.add(id);
         }
         for (String sessionId : targets) {
             WebSocketSession session = sessions.get(sessionId);
             if (session == null || !session.isOpen()) continue;
+            if (!account.isBlank() && !authorizedScopes.getOrDefault(sessionId, Set.of()).contains(scope)) continue;
             try {
                 session.sendMessage(new TextMessage(payload));
             } catch (IOException e) {
@@ -166,10 +140,10 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
 
     /**
      * 计算会话可接收的群集合：QQ 绑定群 + 官方 openid 绑定群。
-     * 只在 subscribe_all / 缓存未命中时调用，避免广播热路径逐条查库。
+     * 只在订阅时调用，避免广播热路径逐条查库。
      */
-    private Set<String> resolveAuthorizedGroups(WebSocketSession session) {
-        Set<String> result = ConcurrentHashMap.newKeySet();
+    private Set<GroupScope> resolveAuthorizedGroups(WebSocketSession session) {
+        Set<GroupScope> result = new java.util.HashSet<>();
         Long userId = currentUserId(session);
         if (userId == null) {
             return result;
@@ -186,10 +160,10 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
                 if (groups != null) {
                     groups.stream()
                             .filter(g -> g != null && g.getGroupId() != null)
-                            .forEach(g -> result.add(g.getGroupId()));
+                            .forEach(g -> result.add(new GroupScope(g.getGroupId(), g.getOwnerQq())));
                 }
             }
-            result.addAll(officialBindingService.groupIds(userId));
+            officialBindingService.groupIds(userId).forEach(id -> result.add(new GroupScope(id, "official")));
         } catch (Exception e) {
             log.warn("解析订阅授权群失败 userId={}: {}", userId, e.getMessage());
         }
@@ -210,7 +184,7 @@ public class FrontendMessageWebSocketHandler extends TextWebSocketHandler {
             }
         }
         globalSubscriptions.remove(session.getId());
-        globalAuthorizedGroups.remove(session.getId());
+        authorizedScopes.remove(session.getId());
         log.debug("前端 WebSocket 已断开: {}", session.getId());
     }
 

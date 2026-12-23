@@ -165,6 +165,8 @@ public class GroupDigestService {
             String personaConfig = astrBotPersonaService == null
                     ? null : astrBotPersonaService.resolveConfigName(personaUserId, false);
             raw = astrBotService.chat(buildPrompt(groupId, target, input, history), null, MODEL_TAG, personaConfig);
+        } catch (BizException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("群日报调用大模型失败 groupId={}, selfQq={}, date={}: {}", groupId, scope, target, e.getMessage());
             throw new BizException(503, "AI 服务暂不可用：" + e.getMessage());
@@ -262,16 +264,21 @@ public class GroupDigestService {
      * —— 由 AI 生成
      * </pre>
      *
-     * <p>标签为空时整行「标签：」省略；summary 为空时该行留空。</p>
+     * <p>标签为空时整行「标签：」省略。禁止推送历史错误正文和空速览。</p>
      */
     public String buildPushText(GroupDigest digest) {
-        if (digest == null) {
-            return "";
+        if (digest == null || digest.getSummary() == null || digest.getSummary().isBlank()) {
+            throw new BizException(409, "速览内容为空，请重新生成后再推送");
+        }
+        try {
+            AstrBotService.validateAnalysisReply(digest.getSummary());
+        } catch (BizException invalid) {
+            throw new BizException(409, "这期速览生成失败，请重新生成后再推送");
         }
         StringBuilder sb = new StringBuilder();
         sb.append("【今日速览】")
                 .append(digest.getDigestDate() == null ? "" : digest.getDigestDate().toString());
-        sb.append('\n').append(digest.getSummary() == null ? "" : digest.getSummary().trim());
+        sb.append('\n').append(digest.getSummary().trim());
         String tags = formatTagsForPush(digest.getTags());
         if (!tags.isEmpty()) {
             sb.append('\n').append("标签：").append(tags);

@@ -4,6 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.qqai.capability.im.ImSendResult;
+import com.qqai.exception.BizException;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.qqai.service.ImChannelService;
 import com.qqai.service.UserOfficialBotService;
 import jakarta.annotation.PostConstruct;
@@ -27,7 +31,7 @@ import java.util.concurrent.*;
  *
  * <p>只在当前渠道为 official 且 AppID/AppSecret 已配置时启动。
  * 覆盖群文本、群富媒体（图片/语音/文件）的上传与发送、被动回复窗口与主动消息本地频控；
- * 不做频道、单聊、撤回与合并转发。</p>
+ * 可主动撤回已发送的群文字，不处理其他成员的撤回事件。</p>
  */
 @Service
 public class OfficialBotGateway {
@@ -58,6 +62,8 @@ public class OfficialBotGateway {
     private volatile boolean online;
     private volatile String botId = "";
     private volatile String appId = "";
+    private volatile Long ownerId;
+    @Autowired private ObjectProvider<OfficialDirectService> direct;
     private volatile String appSecret = "";
     private volatile String configuredBotName = "QQ 官方机器人";
     private volatile String cachedGatewayUrl = "";
@@ -102,6 +108,7 @@ public class OfficialBotGateway {
             return;
         }
         this.appId = active.getAppId();
+        this.ownerId = active.getUserId();
         // 库里是加密值，必须经 service 解密后再用于换取 access_token
         this.appSecret = userBots.appSecret();
         this.configuredBotName = active.getBotName() == null || active.getBotName().isBlank()
@@ -114,6 +121,7 @@ public class OfficialBotGateway {
     @PreDestroy
     public void stop() {
         running = false;
+        online = false;
         cancelResumeFallback();
         stopHeartbeat();
         WebSocket ws = socket;
@@ -124,6 +132,45 @@ public class OfficialBotGateway {
     }
 
     public boolean isOnline() { return online; }
+
+    /** 只检查已连接的身份，不发测试消息。切换所有者或 AppID 后旧连接不能再处理群事件。 */
+    public boolean connectedToActiveBot() {
+        return online && userBots.active().map(bot -> connected(bot.getUserId(), bot.getAppId())).orElse(false);
+    }
+
+    public void stopIfBotChanged() {
+        if (running && userBots.active().filter(bot -> bot.getUserId().equals(ownerId)
+                && appId.equals(bot.getAppId())).isEmpty()) stop();
+    }
+
+    public boolean connected(Long owner, String app) {
+        return online && owner != null && owner.equals(ownerId) && appId.equals(app);
+    }
+
+    String postDirect(OfficialDialog dialog, boolean upload, ObjectNode body) {
+        if (!connected(dialog.ownerId, dialog.appId)) throw new BizException(409, "机器人离线或配置已切换");
+        if (!dialog.peer.matches("[A-Za-z0-9_-]{1,128}")) throw new BizException(400, "无效联系人");
+        try {
+            URI uri = URI.create(API + "/v2/users/" + dialog.peer + (upload ? "/files" : "/messages"));
+            HttpRequest req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30))
+                    .header("Authorization", "QQBot " + getAccessToken())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build();
+            var resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (resp.statusCode() / 100 == 2) {
+                JsonNode result = mapper.readTree(resp.body());
+                if (result != null && result.path("code").asInt() == 0 && result.path("err_code").asInt() == 0) {
+                    String receipt = result.path(upload ? "file_info" : "id").asText("");
+                    if (!receipt.isBlank()) return receipt;
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            log.warn("官方私聊请求异常 类型={}", e.getClass().getSimpleName());
+        }
+        throw new BizException(502, upload ? "QQ 未确认媒体上传，请检查文件类型和大小" : "QQ 未确认发送，请核对消息状态、权限和额度");
+    }
     public String botId() { return botId; }
 
     /** 优先返回 QQ 平台上的真实昵称（READY 下发），否则回退到用户配置的名字。 */
@@ -143,6 +190,10 @@ public class OfficialBotGateway {
                         .connectTimeout(Duration.ofSeconds(20))
                         .buildAsync(URI.create(gatewayUrl), new Listener(closed))
                         .get(25, TimeUnit.SECONDS);
+                if (!running) {
+                    socket.abort();
+                    break;
+                }
                 log.info("官方机器人 WebSocket 已连接 {}", gatewayUrl);
                 closed.await();
             } catch (InterruptedException e) {
@@ -349,6 +400,7 @@ public class OfficialBotGateway {
     }
 
     private void handlePayload(JsonNode node) {
+        if (!running) return;
         int op = node.path("op").asInt(-1);
         if (op == 10) {
             long interval = node.path("d").path("heartbeat_interval").asLong(45000);
@@ -426,7 +478,13 @@ public class OfficialBotGateway {
             log.info("官方机器人 RESUMED session={} seq={}", shortId(sessionId), lastSeq);
             return;
         }
-        if ("GROUP_AT_MESSAGE_CREATE".equals(type)) {
+        if ("C2C_MESSAGE_CREATE".equals(type)) {
+            try {
+                direct.getObject().receive(ownerId, appId, d);
+            } catch (RuntimeException e) {
+                log.warn("官方私聊入库异常 类型={}", e.getClass().getSimpleName());
+            }
+        } else if ("GROUP_AT_MESSAGE_CREATE".equals(type)) {
             recordInbound(groupFrom(d), d);
             log.info("官方群事件 t={} group={} contentLen={}", type,
                     shortId(d.path("group_openid").asText("")), d.path("content").asText("").length());
@@ -499,11 +557,17 @@ public class OfficialBotGateway {
 
     /** replyMessageId 非空时按官方“被动回复”发送（msg_id + msg_seq）。 */
     public boolean sendGroupMessage(String groupOpenid, String text, String replyMessageId, int msgSeq) {
+        return sendGroupTextWithReceipt(groupOpenid, text, replyMessageId, msgSeq).success();
+    }
+
+    /** 回执 id 是本次发出的消息，不能用被回复的 msg_id 替代。 */
+    public ImSendResult sendGroupTextWithReceipt(String groupOpenid, String text, String replyMessageId, int msgSeq) {
+        ImSendResult failed = new ImSendResult(false, null, "官方机器人发送失败（未连接、频控或消息已过期）");
         if (!online) {
             log.warn("官方机器人未在线，拒绝发送群消息 group={}", groupOpenid);
-            return false;
+            return failed;
         }
-        if (!admitMessage(groupOpenid, replyMessageId)) return false;
+        if (!admitMessage(groupOpenid, replyMessageId)) return failed;
         try {
             ObjectNode body = mapper.createObjectNode();
             body.put("msg_type", 0);
@@ -520,21 +584,44 @@ public class OfficialBotGateway {
                     .build();
             HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             JsonNode json = mapper.readTree(resp.body());
-            if (json.has("err_code") && json.path("err_code").asInt() != 0) {
-                log.warn("官方机器人发群消息失败 group={} code={} message={}", groupOpenid,
-                        json.path("err_code").asInt(), json.path("message").asText());
-                return false;
+            if (json == null || !json.isObject()) return failed;
+            int code = json.path("err_code").asInt();
+            if (code == 0) code = json.path("code").asInt();
+            int status = resp.statusCode();
+            if (code == 40034105) return new ImSendResult(false, null, ACTIVE_SEND_DENIED);
+            if (status / 100 != 2 || code != 0) {
+                log.warn("官方机器人发群消息失败 group={}", shortId(groupOpenid));
+                return failed;
             }
-            if (json.has("code") && json.path("code").asInt() != 0 && !json.has("id")) {
-                log.warn("官方机器人发群消息失败 group={} code={} message={}", groupOpenid,
-                        json.path("code").asInt(), json.path("message").asText());
-                return false;
-            }
-            return true;
+            if (json.isEmpty()) return new ImSendResult(false, null, "官方机器人未收到发送确认，请先到 QQ 群核实，避免重复发送");
+            String sentId = json.path("id").asText(null);
+            return new ImSendResult(true, sentId, null);
         } catch (Exception e) {
             log.warn("官方机器人发群消息异常 group={}: {}", groupOpenid, e.getMessage());
-            return false;
+            return failed;
         }
+    }
+
+    /** 仅由本机发送回执触发。官方确认 204 后才向网页报告撤回成功。 */
+    boolean recallGroupText(String groupOpenid, String sentId) {
+        if (!online) return false;
+        try {
+            URI uri = org.springframework.web.util.UriComponentsBuilder.fromUriString(API)
+                    .pathSegment("v2", "groups", groupOpenid, "messages", sentId)
+                    .build().encode().toUri();
+            HttpRequest req = HttpRequest.newBuilder(uri)
+                    .timeout(Duration.ofSeconds(12))
+                    .header("Authorization", "QQBot " + getAccessToken())
+                    .DELETE().build();
+            HttpResponse<Void> response = http.send(req, HttpResponse.BodyHandlers.discarding());
+            if (response.statusCode() == 204) return true;
+            log.warn("官方群文字撤回未确认 group={} status={}", shortId(groupOpenid), response.statusCode());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            log.warn("官方群文字撤回请求异常 group={} type={}", shortId(groupOpenid), e.getClass().getSimpleName());
+        }
+        return false;
     }
 
     /** 上传群富媒体（语音/文件），返回 file_info；file_data 采用 Base64，限制 5MB。 */
@@ -569,6 +656,8 @@ public class OfficialBotGateway {
         }
     }
 
+    private static final String ACTIVE_SEND_DENIED = "官方机器人主动发言被 QQ 拒绝（40034105）。请先回复群成员的新消息，或由群主开启「机器人主动在群聊内发言」";
+
     /** 发送富媒体；fileInfo 来自 uploadGroupMedia。 */
     public boolean sendGroupMedia(String groupOpenid, String fileInfo, String replyMessageId, int msgSeq) {
         if (!online || fileInfo == null || fileInfo.isBlank()) return false;
@@ -591,11 +680,23 @@ public class OfficialBotGateway {
                     .build();
             HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             JsonNode json = mapper.readTree(resp.body());
-            if (json.has("err_code") && json.path("err_code").asInt() != 0) {
-                log.warn("官方群媒体发送失败 code={} message={}", json.path("err_code").asInt(), json.path("message").asText());
+            if (json == null || !json.isObject()) return false;
+            int code = json.path("err_code").asInt();
+            if (code == 0) code = json.path("code").asInt();
+            int status = resp.statusCode();
+            if (status / 100 != 2 || code != 0) {
+                log.warn("官方群媒体发送失败 HTTP={} code={}", status, code);
+                if (code == 40034105) {
+                    throw new BizException(403, ACTIVE_SEND_DENIED);
+                }
                 return false;
             }
+            if (json.path("id").asText("").isBlank()) {
+                throw new BizException(502, "官方机器人未收到附件发送回执，请先到 QQ 群核实，避免重复发送");
+            }
             return true;
+        } catch (BizException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("官方群媒体发送异常: {}", e.getMessage());
             return false;

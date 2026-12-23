@@ -523,11 +523,12 @@ public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpec
     @Query("SELECT DISTINCT m.userQq, m.userNickname FROM Message m WHERE m.groupId = :groupId AND m.userQq IS NOT NULL AND m.userNickname IS NOT NULL AND m.userNickname <> '' AND m.deleted = false")
     List<Object[]> findDistinctSendersByGroupId(@Param("groupId") String groupId);
 
-    /**
-     * 查询群聊中包含 @CQ 码的消息内容（用于发现被 @ 但未发过消息的成员）
-     */
-    @Query("SELECT DISTINCT m.content FROM Message m WHERE m.groupId = :groupId AND m.content LIKE '%[CQ:at%' AND m.deleted = false")
-    List<String> findAtContentsByGroupId(@Param("groupId") String groupId);
+    @Query("SELECT DISTINCT m.userQq, m.userNickname FROM Message m WHERE m.groupId = :groupId "
+            + "AND m.selfQq IN :accounts AND m.userQq IS NOT NULL AND m.userNickname IS NOT NULL "
+            + "AND m.userNickname <> '' AND m.deleted = false AND m.recalled = false")
+    List<Object[]> findDistinctSendersByGroupAndAccounts(@Param("groupId") String groupId,
+                                                          @Param("accounts") List<String> accounts);
+
 
     /**
      * 批量统计多个群聊的最后消息时间和未读数（替代 per-group 的 N+1 循环）。

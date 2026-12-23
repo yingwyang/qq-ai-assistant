@@ -65,6 +65,9 @@ file:
     allowed-types: image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip
 
 app:
+  # 测试库无需迁移历史语音，跳过启动时的 5 秒等待和后台扫描。
+  history-media-migration:
+    enabled: false
   redis:
     enabled: false
   mail:
@@ -98,6 +101,7 @@ management:
 
 component:
   # 测试环境不启动真实组件，状态文件隔离到 target，避免污染 backend/data
+  boot-start-delay-ms: 0
   state-file: ./target/test-components-state.json
   components: []
 

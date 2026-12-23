@@ -95,17 +95,7 @@ public class UserSettingsController {
             if (settings.isPresent()) {
                 UserSettings s = settings.get();
                 List<String> modelList = parseModels(s.getLlmModels());
-                List<Map<String, Object>> providerList = parseProviders(s.getProviders());
-                // 如果 providers 为空但旧字段有值，构造旧数据迁移
-                if (providerList.isEmpty()
-                        && ((s.getLlmApiKey() != null && !s.getLlmApiKey().isEmpty())
-                            || (s.getLlmBaseUrl() != null && !s.getLlmBaseUrl().isEmpty()))) {
-                    Map<String, Object> legacy = new java.util.HashMap<>();
-                    legacy.put("name", "default");
-                    legacy.put("apiKey", s.getLlmApiKey() != null ? s.getLlmApiKey() : "");
-                    legacy.put("baseUrl", s.getLlmBaseUrl() != null ? s.getLlmBaseUrl() : "");
-                    providerList.add(legacy);
-                }
+                List<Map<String, Object>> providerList = UserSettingsService.providerEntries(s);
                 java.util.HashMap<String, Object> data = new java.util.HashMap<>();
                 data.put("botName", s.getBotName() != null ? s.getBotName() : "AstrBot 助手");
                 data.put("astrbotApiKey", maskApiKey(s.getAstrbotApiKey()));
@@ -160,7 +150,7 @@ public class UserSettingsController {
     public ResponseEntity<?> fetchProviderModels(@RequestBody Map<String, Object> request) {
         ObjectNode result = objectMapper.createObjectNode();
         try {
-            String resolvedUserId = resolveUserId((String) request.get("userId"));
+            String resolvedUserId = resolveUserId(null);
             String providerName = (String) request.get("provider");
             Optional<UserSettings> opt = userSettingsService.findByUserId(resolvedUserId);
             if (opt.isEmpty()) {
@@ -170,7 +160,7 @@ public class UserSettingsController {
             }
             UserSettings settings = opt.get();
             Map<String, Object> provider = null;
-            for (Map<String, Object> p : parseProviders(settings.getProviders())) {
+            for (Map<String, Object> p : UserSettingsService.providerEntries(settings)) {
                 if (providerName != null && providerName.equals(String.valueOf(p.get("name")))) {
                     provider = p;
                     break;
@@ -183,16 +173,16 @@ public class UserSettingsController {
             }
             String apiKey = provider.get("apiKey") == null ? "" : String.valueOf(provider.get("apiKey"));
             String baseUrl = provider.get("baseUrl") == null ? "" : String.valueOf(provider.get("baseUrl"));
-            if (apiKey.isBlank() || baseUrl.isBlank()) {
+            if (apiKey.isBlank() || apiKey.contains("****") || apiKey.contains("…") || baseUrl.isBlank()) {
                 result.put("status", "error");
-                result.put("message", "该提供商的 API Key 或 Base URL 为空");
+                result.put("message", "本地提供商配置不完整。可直接选用 AstrBot 已启用的模型，或填写并保存提供商密钥和地址再拉取");
                 return ResponseEntity.ok(result);
             }
             String url = baseUrl.endsWith("/") ? baseUrl + "models" : baseUrl + "/models";
             assertOutboundUrlAllowed(url);
 
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
-            headers.setBearerAuth(apiKey);
+            headers.setBearerAuth(apiKey.trim());
             org.springframework.http.ResponseEntity<String> resp = restTemplate.exchange(
                     url, org.springframework.http.HttpMethod.GET,
                     new org.springframework.http.HttpEntity<>(headers), String.class);
@@ -221,9 +211,16 @@ public class UserSettingsController {
             result.put("persisted", true);
             return ResponseEntity.ok(result);
         } catch (Exception e) {
-            log.warn("从提供商拉取模型失败: {}", e.getMessage());
+            int code = e instanceof org.springframework.web.client.RestClientResponseException response
+                    ? response.getStatusCode().value() : 0;
+            log.warn("拉取提供商模型失败 HTTP={} 类型={}", code, e.getClass().getSimpleName());
             result.put("status", "error");
-            result.put("message", "拉取失败：" + e.getMessage());
+            result.put("message", switch (code) {
+                case 401, 403 -> "提供商拒绝授权（" + code + "），请核对该提供商的 API Key、地址及模型列表权限。仍可使用 AstrBot 已配置的模型";
+                case 404 -> "未找到模型列表接口（404），请检查 Base URL 或使用 AstrBot 已配置的模型";
+                case 429 -> "提供商请求受限（429），请检查剩余额度或稍后重试";
+                default -> "拉取失败，请检查提供商地址、网络和接口兼容性" + (code > 0 ? "（HTTP " + code + "）" : "");
+            });
             return ResponseEntity.ok(result);
         }
     }
@@ -252,7 +249,7 @@ public class UserSettingsController {
     public ResponseEntity<?> saveSettings(@RequestBody Map<String, Object> request) {
         try {
             // 核心修复：userId 只信任 JWT 中的 AuthPrincipal，不再使用 request 中的 userId
-            String resolvedUserId = resolveUserId((String) request.get("userId"));
+            String resolvedUserId = resolveUserId(null);
 
             String botName = (String) request.get("botName");
             String astrbotApiKey = (String) request.get("astrbotApiKey");
@@ -274,7 +271,7 @@ public class UserSettingsController {
                 try {
                     providersJson = objectMapper.writeValueAsString(providersObj);
                 } catch (Exception e) {
-                    providersJson = "[]";
+                    throw new IllegalArgumentException("无法解析提供商配置");
                 }
             }
 
@@ -285,7 +282,7 @@ public class UserSettingsController {
             result.put("status", "ok");
             result.put("message", "设置保存成功");
             List<String> modelList = parseModels(settings.getLlmModels());
-            List<Map<String, Object>> providerList = parseProviders(settings.getProviders());
+            List<Map<String, Object>> providerList = UserSettingsService.providerEntries(settings);
             java.util.HashMap<String, Object> data = new java.util.HashMap<>();
             data.put("botName", settings.getBotName() != null ? settings.getBotName() : "AstrBot 助手");
             data.put("astrbotApiKey", maskApiKey(settings.getAstrbotApiKey()));
@@ -398,7 +395,7 @@ public class UserSettingsController {
             if (settings.isEmpty()) {
                 return null;
             }
-            for (Map<String, Object> p : parseProviders(settings.get().getProviders())) {
+            for (Map<String, Object> p : UserSettingsService.providerEntries(settings.get())) {
                 String name = firstNonBlank(p.get("name"), p.get("id"));
                 if (name != null && name.equalsIgnoreCase(providerName)) {
                     Object key = p.get("apiKey");
@@ -417,17 +414,6 @@ public class UserSettingsController {
         }
         try {
             return objectMapper.readValue(modelsJson, new TypeReference<List<String>>() {});
-        } catch (Exception e) {
-            return new ArrayList<>();
-        }
-    }
-
-    private List<Map<String, Object>> parseProviders(String providersJson) {
-        if (providersJson == null || providersJson.isEmpty()) {
-            return new ArrayList<>();
-        }
-        try {
-            return objectMapper.readValue(providersJson, new TypeReference<List<Map<String, Object>>>() {});
         } catch (Exception e) {
             return new ArrayList<>();
         }

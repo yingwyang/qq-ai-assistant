@@ -20,6 +20,25 @@ import static org.mockito.Mockito.when;
 
 class KbControllerNeighborhoodTest {
 
+    @Test
+    void evidenceChecksPermissionBeforeLookupAndReturnsOnlyOriginalTextAndAttribution() {
+        KbSearchService search = mock(KbSearchService.class);
+        SecurityHelper security = mock(SecurityHelper.class);
+        KbController controller = new KbController(search, mock(KbIndexService.class),
+                mock(KbVectorHealthService.class), new KbProperties(), security);
+        when(security.getCurrentUserId()).thenReturn(2L);
+        assertEquals(400, controller.evidence("g1", "", 10L).getStatusCode().value());
+        assertEquals(403, controller.evidence("g1", "10001", 10L).getStatusCode().value());
+        verify(search, never()).evidence("g1", "10001", 10L);
+        when(security.hasAccountAccess("g1", "10001")).thenReturn(true);
+        assertEquals(404, controller.evidence("g1", "10001", 10L).getStatusCode().value());
+        when(search.evidence("g1", "10001", 10L)).thenReturn(java.util.Optional.of(
+                new KbSnippet(10L, LocalDateTime.now(), "甲", "原文", 0)));
+        var response = controller.evidence("g1", "10001", 10L);
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(java.util.Set.of("messageId", "sendTime", "sender", "content"), response.getBody().getData().keySet());
+    }
+
     @SuppressWarnings("unchecked")
     @Test
     void neighborsParamAddsNestedContextWithoutChangingTopLevelAnchors() {

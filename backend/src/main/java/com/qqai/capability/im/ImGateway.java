@@ -39,6 +39,10 @@ public interface ImGateway {
 
     ImUploadResult uploadGroupFile(String groupId, String filePath, String fileName);
 
+    default ImUploadResult uploadGroupFileReply(String groupId, String filePath, String fileName, String replyMessageId) {
+        return uploadGroupFile(groupId, filePath, fileName);
+    }
+
     /** 私聊发文件（OneBot upload_private_file）；官方渠道返回失败。 */
     ImUploadResult uploadPrivateFile(String qq, String filePath, String fileName);
 

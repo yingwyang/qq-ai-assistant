@@ -80,7 +80,7 @@ public class RootWebhookController {
      * 处理 notice 事件。目前只接 `group_recall`（撤回）。
      * 官方机器人没有撤回事件，走不到这里；NapCat / SnowLuma 共用 OneBot 形状。
      */
-    private void handleNotice(ObjectNode json) {
+    private void handleNotice(ObjectNode json, String selfIdHeader) {
         String noticeType = json.path("notice_type").asText("");
         if ("notify".equals(noticeType) && "poke".equals(json.path("sub_type").asText(""))) {
             String groupId = json.path("group_id").asText("");
@@ -88,6 +88,7 @@ public class RootWebhookController {
                 try {
                     java.util.Map<String, Object> event = new java.util.LinkedHashMap<>();
                     event.put("type", "message_poke");
+                    event.put("selfQq", json.path("self_id").asText(resolveSelfQq(null, selfIdHeader)));
                     event.put("groupId", groupId);
                     event.put("fromQq", json.path("user_id").asText(""));
                     event.put("targetQq", json.path("target_id").asText(""));
@@ -112,9 +113,12 @@ public class RootWebhookController {
             return;
         }
         messageService.markRecalled(groupId, messageId).ifPresent(m -> {
-            String payload = "{\"type\":\"message_recalled\",\"groupId\":\"" + groupId
-                    + "\",\"messageId\":\"" + messageId.replace("\"", "") + "\"}";
-            frontendWebSocketHandler.broadcastToGroup(groupId, payload);
+            ObjectNode event = objectMapper.createObjectNode();
+            event.put("type", "message_recalled");
+            event.put("groupId", groupId);
+            event.put("selfQq", m.getSelfQq());
+            event.put("messageId", messageId);
+            frontendWebSocketHandler.broadcastToGroup(groupId, event.toString());
         });
     }
 
@@ -198,7 +202,7 @@ public class RootWebhookController {
 
             // 撤回等通知事件
             if ("notice".equals(postType)) {
-                handleNotice(json);
+                handleNotice(json, selfId);
                 return okResponse();
             }
 
@@ -458,6 +462,7 @@ public class RootWebhookController {
         try {
             java.util.Map<String, Object> event = new java.util.LinkedHashMap<>();
             event.put("type", "message_reaction");
+            event.put("selfQq", m.getSelfQq());
             event.put("groupId", groupId);
             event.put("messageDbId", m.getId());
             event.put("reactions", reactionService.summary(m.getId()));

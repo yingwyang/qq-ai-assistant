@@ -13,6 +13,17 @@ import static org.junit.jupiter.api.Assertions.*;
  * 「中性 …（内容未知，未提供可辨内容）」这种无效摘要。</p>
  */
 class AstrBotServiceVisionTest {
+    @Test
+    void rejectsProviderDiagnosticsBeforeSavingAnalysis() {
+        var error = org.junit.jupiter.api.Assertions.assertThrows(com.qqai.exception.BizException.class,
+                () -> AstrBotService.validateAnalysisReply("LLM 响应错误: All chat models failed: usage limit reached"));
+        org.junit.jupiter.api.Assertions.assertEquals(429, error.getCode());
+        org.junit.jupiter.api.Assertions.assertThrows(com.qqai.exception.BizException.class,
+                () -> AstrBotService.validateAnalysisReply("{\"warnings\":[\"FORMAT_ERROR\"]}"));
+        String ok = "{\"summary\":\"讨论了 AuthenticationError 的处理\"}";
+        org.junit.jupiter.api.Assertions.assertEquals(ok, AstrBotService.validateAnalysisReply(ok));
+    }
+
 
     @Test
     @DisplayName("带图提示词说明图片数量并要求直接描述画面")

@@ -214,7 +214,7 @@
             <template v-if="settingsTab === 'provider'">
             <div class="sidebar-header">
               <span class="sidebar-title">提供商</span>
-              <button class="btn-add-provider" @click="showAddProvider = !showAddProvider" title="新增提供商">
+              <button class="btn-add-provider" :disabled="providerBusy || !!settingsLoadError" @click="showAddProvider = !showAddProvider" title="新增提供商">
                 <Icon name="add" :size="14" />
               </button>
             </div>
@@ -235,13 +235,14 @@
                 :key="index" 
                 class="provider-item"
                 :class="{ active: currentProviderIndex === index }"
-                @click="currentProviderIndex = index"
+                @click="chooseProvider(index)"
               >
                 <div class="provider-icon">
-                  <Icon name="bot" :size="14" />
+                  <Icon name="robot" :size="14" />
                 </div>
                 <div class="provider-info">
                   <span class="provider-name">{{ provider.name }}</span>
+                  <small class="provider-count">{{ providerOptions(provider).length }} 个已启用模型</small>
                   <span class="provider-url">{{ provider.baseUrl || '未配置' }}</span>
                 </div>
                 <button class="provider-delete" @click.stop="removeProvider(index)" title="删除">
@@ -305,7 +306,7 @@
               <div class="provider-header">
                 <div class="provider-title-row">
                   <div class="provider-icon-large">
-                    <Icon name="bot" :size="20" />
+                    <Icon name="robot" :size="20" />
                   </div>
                   <div>
                     <h3 class="provider-display-name">人格与 AstrBot 状态</h3>
@@ -387,37 +388,54 @@
               </div>
             </div>
 
+            <div v-else-if="settingsLoadError" class="provider-config" role="alert">
+              <p>{{ settingsLoadError }}</p>
+              <button class="btn-save-config" :disabled="providerBusy" @click="loadSettings">重新读取设置</button>
+            </div>
             <div v-else-if="currentProvider" class="provider-config">
               <!-- 提供商头部 -->
               <div class="provider-header">
                 <div class="provider-title-row">
                   <div class="provider-icon-large">
-                    <Icon name="bot" :size="20" />
+                    <Icon name="robot" :size="20" />
                   </div>
                   <div>
                     <h3 class="provider-display-name">{{ currentProvider.name }}</h3>
                     <span class="provider-url-text">{{ currentProvider.baseUrl }}</span>
                   </div>
                 </div>
-                <button class="btn-save-config" @click="saveSettings">
-                  <Icon name="check" :size="14" /> 保存配置
-                </button>
+                <button v-if="isDeepSeek" class="btn-save-config" :disabled="providerBusy || !currentProvider.apiKey.trim()"
+                        @click="enableDeepSeek">保存并启用 DeepSeek Flash</button>
               </div>
 
               <!-- 配置表单 -->
               <div class="config-form">
+                <section class="model-switch">
+                  <label class="form-label" for="default-model">默认回复模型</label>
+                  <small>网页和本人官方机器人的新回复使用此模型。切换已有模型无需重新填写 API Key。</small>
+                  <div class="model-switch-row">
+                    <select id="default-model" v-model="pendingModel" class="form-input" :title="pendingModel" :disabled="providerBusy || modelLoading">
+                      <option value="" disabled>选择 AstrBot 已启用的模型</option>
+                      <option v-for="m in preferredOptions" :key="m.id" :value="m.id">{{ m.id }}</option>
+                    </select>
+                    <button class="btn-save-config" :disabled="!pendingModel || providerBusy || modelLoading"
+                            @click="setAsCurrentModel(pendingModel)">应用模型</button>
+                  </div>
+                  <small>已保存的默认模型 · {{ llmModel || '跟随 AstrBot 默认配置' }}</small>
+                  <small v-if="!providerOptions(currentProvider).length">此提供商暂无已启用模型，可从其他提供商中选择。</small>
+                </section>
                 <div class="form-section">
                   <div class="form-item">
                     <label class="form-label">ID</label>
                     <span class="form-hint">提供商唯一 ID</span>
-                    <input v-model="currentProvider.name" type="text" class="form-input" placeholder="输入提供商 ID">
+                    <input :disabled="providerBusy" v-model="currentProvider.name" type="text" class="form-input" placeholder="输入提供商 ID">
                   </div>
 
                   <div class="form-item">
                     <label class="form-label">API Key</label>
-                    <span class="form-hint">API 密钥</span>
+                    <span class="form-hint">{{ currentProvider.apiKey ? '更换密钥后请先保存配置' : '账号未保存密钥。使用 AstrBot 已有模型无需填写' }}</span>
                     <div class="password-field">
-                      <input v-model="currentProvider.apiKey" :type="currentProvider.showApiKey ? 'text' : 'password'" class="form-input" placeholder="输入 API Key">
+                      <input :disabled="providerBusy" v-model="currentProvider.apiKey" :type="currentProvider.showApiKey ? 'text' : 'password'" class="form-input" placeholder="输入 API Key">
                       <button class="toggle-key-btn" @click="currentProvider.showApiKey = !currentProvider.showApiKey">
                         {{ currentProvider.showApiKey ? '隐藏' : '显示' }}
                       </button>
@@ -427,15 +445,15 @@
                   <div class="form-item">
                     <label class="form-label">API Base URL</label>
                     <span class="form-hint">自定义 API 端点 URL</span>
-                    <select v-model="editPresetKey" class="form-input provider-preset-inline">
+                    <select :disabled="providerBusy" v-model="editPresetKey" class="form-input provider-preset-inline">
                       <option value="">常见供应商（选填，自动填地址）…</option>
                       <option v-for="p in PROVIDER_PRESETS" :key="p.key" :value="p.key">{{ p.label }} · {{ p.baseUrl }}</option>
                     </select>
-                    <input v-model="currentProvider.baseUrl" type="text" class="form-input" placeholder="输入 API 地址，例如 https://api.openai.com/v1">
+                    <input :disabled="providerBusy" v-model="currentProvider.baseUrl" type="text" class="form-input" placeholder="输入 API 地址，例如 https://api.openai.com/v1">
                     <p v-if="baseUrlHint" class="provider-url-hint" :class="{ danger: baseUrlHint.startsWith('注意') }">{{ baseUrlHint }}</p>
                   </div>
                   <p class="model-source-note">
-                    点「保存配置」会把这个提供商同步进 AstrBot（provider_sources），并把已拉取的模型登记为可选模型；
+                    点「保存配置」会保存账号设置。当前提供商有密钥时，还会同步到 AstrBot，并登记已拉取的模型。
                     之后点「从 AstrBot 刷新」即可在模型列表里选到它们。
                   </p>
 
@@ -447,14 +465,14 @@
                     <h4 class="section-title">已配置的模型</h4>
                     <div class="section-actions">
                       <input v-model="modelSearch" type="text" class="search-input" placeholder="搜索模型或ID">
-                      <button class="btn-get-models" :disabled="modelLoading" @click="refreshAvailableModels">
+                      <button class="btn-get-models" :disabled="modelLoading || providerBusy" @click="refreshAvailableModels">
                         <Icon name="refresh" :size="14" /> {{ modelLoading ? '读取中...' : '从 AstrBot 刷新' }}
                       </button>
-                      <button class="btn-get-models" @click="fetchModels">
+                      <button class="btn-get-models" :disabled="providerBusy" @click="fetchModels">
                         <Icon name="download" :size="14" /> 从提供商拉取
                       </button>
                       <button class="btn-custom-model" @click="showCustomModel = !showCustomModel">
-                        <Icon name="plus" :size="14" /> 自定义模型
+                        <Icon name="add" :size="14" /> 自定义模型
                       </button>
                     </div>
                   </div>
@@ -505,7 +523,7 @@
                         <button
                           class="model-action-btn"
                           :title="model.current ? '已在使用' : '设为当前模型'"
-                          :disabled="model.current"
+                          :disabled="providerBusy || (model.current && llmModel === model.id)"
                           @click="setAsCurrentModel(model.id)"
                         >
                           <Icon name="check-circle" :size="12" />
@@ -530,8 +548,9 @@
           </div>
         </div>
         <div class="settings-dialog-footer">
-          <button class="btn-cancel" @click="closeSettings">取消</button>
-          <button class="btn-confirm" style="background: #3498db;" @click="saveSettings">保存设置</button>
+          <div v-if="settingsTab === 'provider' && providerNotice" role="status" class="provider-notice">{{ providerNotice }}</div>
+          <button class="btn-cancel" @click="closeSettings" :disabled="providerBusy">取消</button>
+          <button v-if="settingsTab === 'provider'" class="btn-confirm" @click="saveSettings()" :disabled="providerBusy || !!settingsLoadError">{{ providerBusy ? '处理中…' : '保存配置' }}</button>
         </div>
       </div>
     </div>
@@ -578,16 +597,8 @@
               :section-mode="!message.isSelf && !message.isSystem"
               :scroll-container="messagesContainer"
             />
-            <div v-if="message.citations && message.citations.length" class="kb-citations">
-              <span class="kb-citations-label">引用：</span>
-              <button
-                v-for="(c, i) in message.citations"
-                :key="c.messageId"
-                class="kb-citation"
-                :title="c.content"
-                @click="jumpToCitation(c)"
-              >[{{ i + 1 }}] {{ c.sender }}</button>
-            </div>
+            <KbCitations v-if="message.citations?.length" :citations="message.citations"
+                         :group-id="groupId" :self-qq="selfQq" />
             <!-- AI 回复操作按钮 -->
             <div v-if="!message.isSelf && !message.isSystem" class="message-actions">
               <button
@@ -707,12 +718,12 @@
     <div class="chat-input-area">
       <div class="model-selector-bar">
         <div class="model-selector">
-          <Icon name="bot" :size="14" />
+          <Icon name="robot" :size="14" />
           <ModelPicker
             :model-value="currentModel"
             :groups="modelGroups"
             :loading="modelLoading"
-            :disabled="isLoading"
+            :disabled="isLoading || providerBusy"
             :missing="modelSelectionMissing"
             :missing-label="currentModelLabel"
             @update:model-value="onModelPicked"
@@ -790,13 +801,14 @@ import { showToast } from './Toast.vue';
 import PersonaManager from './PersonaManager.vue';
 import ForwardToGroupDialog from './ForwardToGroupDialog.vue';
 import ModelPicker from './ModelPicker.vue';
+import KbCitations from './KbCitations.vue';
 import { formatMessageTime } from '../utils/formatTime';
 import { toSpeechText } from '../utils/ttsText';
 import { markdownToPlain } from '../utils/markdownText';
 import logger from '../utils/logger';
 export default {
   name: 'AstrBotChat',
-  components: { Icon, RichTextRenderer, PersonaManager, ForwardToGroupDialog, ModelPicker },
+  components: { Icon, RichTextRenderer, PersonaManager, ForwardToGroupDialog, ModelPicker, KbCitations },
   props: {
     groupId: { type: String, default: null },
     groupName: { type: String, default: null },
@@ -813,25 +825,6 @@ export default {
     const isLoading = ref(false);
     // RAG：是否让本轮回答引用群历史（默认关，避免每次都多一次检索）
     const useKb = ref(false);
-    // RAG 引用点击：滚动到群聊里的原消息并短暂描边；不在当前加载范围则提示
-    const jumpToCitation = (citation) => {
-      if (!citation || !citation.messageId) return;
-      const el = document.getElementById('msg-' + citation.messageId);
-      if (!el) {
-        showToast('该消息不在当前加载范围内，可在群聊中上滑加载更早消息后重试', 'info');
-        return;
-      }
-      const prevOutline = el.style.outline;
-      const prevOffset = el.style.outlineOffset;
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.style.transition = 'outline 0.2s';
-      el.style.outline = '2px solid #6366f1';
-      el.style.outlineOffset = '2px';
-      setTimeout(() => {
-        el.style.outline = prevOutline;
-        el.style.outlineOffset = prevOffset;
-      }, 2500);
-    };
     const isOnline = ref(true);
     const botAvatarInput = ref(null);
 
@@ -1189,13 +1182,48 @@ export default {
     const selectedTtsCharacter = ref(localStorage.getItem('tts_character') || '');
     
     // 提供商配置
-    const providers = ref([{
+    const initialProviders = () => [{
       name: 'siliconflow',
       apiKey: '',
       baseUrl: 'https://api.siliconflow.cn/v1',
       showApiKey: false
-    }]);
+    }];
+    const providers = ref(initialProviders());
     const currentProviderIndex = ref(0);
+    const pendingModel = ref('');
+    const providerBusy = ref(false);
+    const settingsLoadError = ref('');
+    let settingsEpoch = 0;
+    let modelRequest = 0;
+    const sessionModelKey = id => `astrbot_current_model_${props.userId}_${id}`;
+    const rememberSessionModel = (model, id = currentConversationId.value) => {
+      if (id && props.userId) localStorage.setItem(sessionModelKey(id), model);
+    };
+    let providerSnapshot = [];
+    const rememberProviders = () => {
+      providerSnapshot = providers.value.map(p => ({ ...p, showApiKey: false }));
+    };
+    rememberProviders();
+    const providerNotice = ref('');
+    // 与后端 AstrBotAdminConfigService.normalizeSourceId 一致。
+    const sourceIdFor = name => (name || '').trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    const providerOptions = provider => {
+      const id = sourceIdFor(provider?.name);
+      return availableModels.value.filter(m => id && (m.id.toLowerCase().startsWith(id + '/') || m.provider?.toLowerCase() === id));
+    };
+    const preferredOptions = computed(() => {
+      const first = providerOptions(currentProvider.value);
+      return [...first, ...availableModels.value.filter(m => !first.includes(m))];
+    });
+    const chooseProvider = index => {
+      if (providerBusy.value) return;
+      currentProviderIndex.value = Math.max(0, Math.min(index, providers.value.length - 1));
+      const options = providerOptions(currentProvider.value);
+      pendingModel.value = options.find(m => m.id === llmModel.value)?.id || options[0]?.id || '';
+      modelProviderFilter.value = options.length ? modelProviderKey(options[0]) : 'all';
+      modelSearch.value = '';
+      providerNotice.value = '';
+    };
     const showAddProvider = ref(false);
     const newProviderName = ref('');
     
@@ -1338,15 +1366,22 @@ export default {
     });
 
     const addProvider = () => {
+      if (providerBusy.value) return;
       const name = newProviderName.value.trim();
       if (!name) return;
+      const duplicate = providers.value.findIndex(p => sourceIdFor(p.name) === sourceIdFor(name));
+      if (duplicate >= 0) {
+        chooseProvider(duplicate);
+        showToast('该提供商已存在，已切换到对应配置', 'warning');
+        return;
+      }
       providers.value.push({
         name,
         apiKey: '',
         baseUrl: newProviderBaseUrl.value || '',
         showApiKey: false
       });
-      currentProviderIndex.value = providers.value.length - 1;
+      chooseProvider(providers.value.length - 1);
       newProviderName.value = '';
       newProviderBaseUrl.value = '';
       newProviderPreset.value = '';
@@ -1355,14 +1390,15 @@ export default {
 
     // 删除提供商
     const removeProvider = (index) => {
+      if (providerBusy.value) return;
       if (providers.value.length <= 1) {
         showToast('至少保留一个提供商', 'error');
         return;
       }
+      const active = currentProvider.value;
+      delete providerModels.value[providers.value[index].name];
       providers.value.splice(index, 1);
-      if (currentProviderIndex.value >= providers.value.length) {
-        currentProviderIndex.value = providers.value.length - 1;
-      }
+      chooseProvider(active && providers.value.includes(active) ? providers.value.indexOf(active) : index);
     };
 
     // 合并 AstrBot API 和用户设置面板中已配置的模型
@@ -1385,15 +1421,13 @@ export default {
       if (preferred && currentModel.value !== preferred) {
         logger.info('模型回退:', currentModel.value || '(空', '→', preferred);
         currentModel.value = preferred;
-        localStorage.setItem('astrbot_current_model', preferred);
-        if (currentConversationId.value) {
-          localStorage.setItem(`astrbot_current_model_${currentConversationId.value}`, preferred);
-        }
+        rememberSessionModel(preferred);
       }
     };
 
     // 从后端 /api/astrbot/models 获取模型列表（后端优先读 cmd_config.json）
     const loadAvailableModels = async () => {
+      const request = ++modelRequest;
       modelLoading.value = true;
       modelError.value = '';
       try {
@@ -1402,6 +1436,7 @@ export default {
         let astrbotModels = [];
         try {
           const res = await astrBotApi.getModels();
+          if (request !== modelRequest) return;
           if (res && res.status === 'error') {
             const msg = res.message || 'AstrBot 返回错误';
             throw new Error(msg);
@@ -1410,11 +1445,11 @@ export default {
           modelSource.value = res && res.source ? res.source : '';
 
           // 只取 enabled=true 的模型，和 AstrBot WebUI 表现一致
-          const enabledModels = models.filter(m => m.enabled !== false);
+          const enabledModels = models.filter(m => m?.id && m.enabled !== false);
 
           // 转成前端下拉框需要的 { id, label, modalities, maxContextTokens } 格式
           astrbotModels = enabledModels.map(m => {
-            if (!m && !m.id) return null;
+            if (!m || !m.id) return null;
             const label = m.name || m.id;
             return {
               id: m.id,
@@ -1449,10 +1484,7 @@ export default {
               if (suffixMatch) {
                 logger.info('模型 id 归一化:', currentModel.value, '→', suffixMatch.id);
                 currentModel.value = suffixMatch.id;
-                localStorage.setItem('astrbot_current_model', suffixMatch.id);
-                if (currentConversationId.value) {
-                  localStorage.setItem(`astrbot_current_model_${currentConversationId.value}`, suffixMatch.id);
-                }
+                rememberSessionModel(suffixMatch.id);
               } else {
                 applyDefaultModel(astrbotModels);
               }
@@ -1462,6 +1494,7 @@ export default {
             }
           }
         } catch (e) {
+          if (request !== modelRequest) return;
           logger.warn('AstrBot 模型接口请求失败:', e.message);
           const raw = (e.message || '未知错误').toString();
           let tip = raw;
@@ -1478,8 +1511,12 @@ export default {
         }
 
         availableModels.value = astrbotModels;
+        if (!astrbotModels.some(m => m.id === pendingModel.value)) {
+          const options = providerOptions(currentProvider.value);
+          pendingModel.value = options.find(m => m.id === llmModel.value)?.id || options[0]?.id || '';
+        }
       } finally {
-        modelLoading.value = false;
+        if (request === modelRequest) modelLoading.value = false;
       }
     };
 
@@ -1489,35 +1526,33 @@ export default {
     };
 
     // 切换当前模型：同步保存到后端作为默认模型（持久化）
-    const onCurrentModelChange = async () => {
-      const m = currentModel.value;
+    const onCurrentModelChange = async (m = currentModel.value) => {
+      if (!m || providerBusy.value) return;
+      const epoch = settingsEpoch;
+      const conversation = currentConversationId.value;
+      providerBusy.value = true;
       try {
-        // 保存当前选择到 localStorage（带当前会话 ID 作为作用域，避免跨会话污染）
-        const scopeKey = `astrbot_current_model_${currentConversationId.value || 'global'}`;
-        if (m) {
-          localStorage.setItem(scopeKey, m);
-          localStorage.setItem('astrbot_current_model', m);
-        } else {
-          localStorage.removeItem(scopeKey);
-          localStorage.removeItem('astrbot_current_model');
-        }
-
-        // 仅当非空且不是"默认模型"时，同步到后端作为用户默认模型
-        if (m) {
-          await astrBotApi.setModel(m);
-          llmModel.value = m;
-          localStorage.setItem('llm_model', m);
-        }
+        const res = await astrBotApi.setModel(m);
+        if (epoch !== settingsEpoch) return;
+        if (res?.status !== 'ok') throw new Error(res?.message || '默认模型未保存');
+        llmModel.value = pendingModel.value = m;
+        if (conversation === currentConversationId.value) currentModel.value = m;
+        rememberSessionModel(m, conversation);
+        providerNotice.value = '默认模型已保存 · ' + m;
+        showToast(providerNotice.value, 'success');
       } catch (e) {
-        logger.warn('保存模型选择失败:', e);
+        if (epoch !== settingsEpoch) return;
+        providerNotice.value = e.message || '保存模型选择失败';
+        showToast(providerNotice.value, 'error');
+      } finally {
+        if (epoch === settingsEpoch) providerBusy.value = false;
       }
     };
 
-    /** 自定义模型选择器只在实际切换时触发保存（与原原生 select 的 change 语义一致）。 */
-    const onModelPicked = async (modelId) => {
-      if (modelId === currentModel.value) return;
-      currentModel.value = modelId;
-      await onCurrentModelChange();
+    const onModelPicked = async modelId => {
+      if (modelId) return onCurrentModelChange(modelId);
+      currentModel.value = '';
+      if (currentConversationId.value) localStorage.removeItem(sessionModelKey(currentConversationId.value));
     };
 
     // 从提供商拉取模型列表：必须走服务端。
@@ -1525,51 +1560,36 @@ export default {
     // 这就是「刷新后获取不到模型」的根因；真实密钥只在服务端，且拉取结果要持久化。
     const fetchModels = async () => {
       const provider = currentProvider.value;
-      if (!provider || !provider.baseUrl) {
-        showToast('请先选择提供商并填写 Base URL', 'error');
+      if (!provider || providerBusy.value) return;
+      if (!provider.apiKey?.trim() || !provider.baseUrl?.trim()) {
+        providerNotice.value = '此处未保存提供商密钥。可直接应用上方已有模型，或填写密钥并保存配置后再拉取。';
+        showToast(providerNotice.value, 'warning');
         return;
       }
-      showToast('正在从提供商拉取模型...', 'info');
+      if (provider.name !== provider.savedName || provider.baseUrl !== provider.savedUrl || provider.apiKey !== provider.savedMask) {
+        providerNotice.value = '请先点击保存配置，再拉取该提供商的模型。';
+        showToast(providerNotice.value, 'warning');
+        return;
+      }
+      const epoch = settingsEpoch;
+      providerBusy.value = true;
       try {
-        const response = await fetch('/api/user/provider-models/fetch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ userId: props.userId, provider: provider.name })
-        });
-        const result = await response.json();
-        if (result.status === 'ok') {
-          const newModels = result.models || [];
-          llmModels.value = newModels;
-          // 记住「这个提供商自己拉到的」清单：注入 AstrBot 时只发这份
-          providerModels.value = { ...providerModels.value, [provider.name]: newModels };
-          // 同步到聊天界面的下拉框（{id, label} 格式）
-          const toModelObj = (fullId) => {
-            if (!fullId) return null;
-            let label = fullId;
-            if (fullId.includes('/')) {
-              const parts = fullId.split('/');
-              label = parts[parts.length - 1];
-            }
-            return { id: fullId, label };
-          };
-          const fromProvider = newModels.map(toModelObj).filter(Boolean);
-          const seen = new Set(availableModels.value.map(m => m.id));
-          for (const m of fromProvider) {
-            if (!seen.has(m.id)) {
-              availableModels.value.push(m);
-              seen.add(m.id);
-            }
-          }
-          // 清空本地缓存中 llmModels 字段
-          localStorage.removeItem('llm_models');
-          showToast(`成功拉取 ${newModels.length} 个模型（已保存）`, 'success');
-        } else {
-          showToast(result.message || '拉取失败', 'error');
-        }
-      } catch (error) {
-        logger.error('获取模型列表失败:', error);
-        showToast('获取模型列表失败', 'error');
+        const result = await userApi.fetchProviderModels(provider.name);
+        if (epoch !== settingsEpoch) return;
+        if (result?.status !== 'ok') throw new Error(result?.message || '拉取失败');
+        const models = result.models || [];
+        // 上游原始模型 ID 尚未在 AstrBot 登记，不加入聊天选择器。
+        providerModels.value = { ...providerModels.value, [provider.name]: { url: provider.baseUrl, models } };
+        providerNotice.value = models.length
+          ? '已拉取 ' + models.length + ' 个模型。点击保存配置同步到 AstrBot，然后选择默认模型。'
+          : '提供商没有返回模型，请核对地址及列表权限。';
+        showToast(providerNotice.value, models.length ? 'success' : 'warning');
+      } catch (e) {
+        if (epoch !== settingsEpoch) return;
+        providerNotice.value = e.message || '拉取失败';
+        showToast(providerNotice.value, 'error');
+      } finally {
+        if (epoch === settingsEpoch) providerBusy.value = false;
       }
     };
 
@@ -1587,104 +1607,135 @@ export default {
      * 设为当前模型：同时更新「本次会话的选择」与「默认模型」，
      * 否则点了按钮聊天选择器不会跟着变（面板显示的和实际用的会不一致）。
      */
-    const setAsCurrentModel = (modelId) => {
-      if (!modelId) return;
-      llmModel.value = modelId;
-      currentModel.value = modelId;
-      localStorage.setItem('astrbot_current_model', modelId);
-      if (currentConversationId.value) {
-        localStorage.setItem(`astrbot_current_model_${currentConversationId.value}`, modelId);
-      }
-      const found = availableModels.value.find(m => m.id === modelId);
-      showToast(`已设为当前模型: ${found ? found.label : modelId}`, 'success');
-    };
+    const setAsCurrentModel = modelId => onCurrentModelChange(modelId);
 
     // 加载设置 - 只从后端获取（掩码值填入输入框，提交时原样返回后端判断是否更新）
     const loadSettings = async () => {
-      // 优先从后端获取最新设置
+      const epoch = settingsEpoch;
+      providerBusy.value = true;
       try {
         const response = await userApi.getSettings(props.userId);
-        if (response) {
-          // 后端返回格式: { status, data: { ... } }
-          // parseResponse 对非标格式返回整个对象，所以需要取 .data
-          const data = response.data || response;
-          botName.value = data.botName || botName.value;
-          astrbotApiKey.value = data.astrbotApiKey || astrbotApiKey.value;
-          llmModel.value = data.llmModel || llmModel.value;
-          // 恢复上次从提供商拉取并持久化的模型列表（刷新后仍在）
-          if (Array.isArray(data.llmModels) && data.llmModels.length > 0 && llmModels.value.length === 0) {
-            llmModels.value = data.llmModels;
-          }
-          // 从后端恢复 providers（掩码值）
-          if (data.providers && Array.isArray(data.providers) && data.providers.length > 0) {
-            providers.value = data.providers.map(p => ({
-              name: p.name || 'default',
-              apiKey: p.apiKey || '',
-              baseUrl: p.baseUrl || '',
-              showApiKey: false
-            }));
-          }
-        }
+        if (epoch !== settingsEpoch) return;
+        if (!response || response.status === 'error') throw new Error(response?.message || '读取设置失败');
+        const data = response.data || response;
+        if (!Array.isArray(data.providers)) throw new Error('未读到提供商列表，请重试');
+        const retry = !!settingsLoadError.value;
+        settingsLoadError.value = '';
+        botName.value = data.botName || 'AstrBot 助手';
+        astrbotApiKey.value = data.astrbotApiKey || '';
+        llmModel.value = data.llmModel || '';
+        llmModels.value = Array.isArray(data.llmModels) ? data.llmModels : [];
+        providers.value = data.providers.length ? data.providers.map(p => ({
+          name: p.name || 'default',
+          apiKey: p.apiKey || '',
+          savedName: p.name || 'default',
+          savedUrl: p.baseUrl || '',
+          savedMask: p.apiKey || '',
+          baseUrl: p.baseUrl || '',
+          showApiKey: false
+        })) : initialProviders();
+        rememberProviders();
+        if (retry && !currentConversationId.value) applyDefaultModel(availableModels.value);
       } catch (error) {
+        if (epoch !== settingsEpoch) return;
+        settingsLoadError.value = error.message || '读取设置失败';
         logger.error('加载用户设置失败:', error);
+      } finally {
+        if (epoch === settingsEpoch) {
+          providerBusy.value = false;
+          const selected = providers.value.findIndex(p => providerOptions(p).some(m => m.id === llmModel.value));
+          chooseProvider(Math.max(0, selected));
+        }
       }
     };
     
     // 保存设置 - 保存到后端
-    const saveSettings = async () => {
-      const provider = currentProvider.value;
-      // 如果当前模型已选中，同步到 llmModel
-      if (currentModel.value) {
-        llmModel.value = currentModel.value;
+    const isDeepSeek = computed(() => currentProvider.value?.name.trim().toLowerCase() === 'deepseek'
+      && /^https:\/\/api\.deepseek\.com(?:\/v1)?\/?$/i.test(currentProvider.value?.baseUrl.trim()));
+    const enableDeepSeek = async () => {
+      if (!isDeepSeek.value || !currentProvider.value.apiKey.trim()) return;
+      const epoch = settingsEpoch;
+      if (!await saveSettings(['deepseek-flash']) || epoch !== settingsEpoch) return;
+      const id = 'deepseek/deepseek-flash';
+      if (!availableModels.value.some(m => m.id === id)) {
+        providerNotice.value = '已同步配置，暂未发现启用的 DeepSeek Flash。请在 AstrBot 启用模型后刷新。';
+        return;
       }
-      // 保存到后端（当前输入值原样提交，后端按掩码判断是否更新）
+      await setAsCurrentModel(id);
+    };
+    const saveSettings = async (requestedModels = null) => {
+      if (providerBusy.value || settingsLoadError.value) return;
+      const epoch = settingsEpoch;
+      let savedLocally = false;
+      providerBusy.value = true;
       try {
-        await userApi.saveSettings({
-          userId: props.userId,
-          botName: botName.value,
-          astrbotApiKey: astrbotApiKey.value,
-          llmApiKey: provider?.apiKey || '',
-          llmBaseUrl: provider?.baseUrl || '',
-          llmModel: llmModel.value,
-          llmModels: llmModels.value, // 拉取到的列表要随设置一起持久化（否则刷新就丢）
-          providers: providers.value.map(p => ({
-            name: p.name,
-            apiKey: p.apiKey,
-            baseUrl: p.baseUrl
-          }))
-        });
-        showToast('设置已保存', 'success');
-      } catch (error) {
-        logger.error('保存用户设置到后端失败:', error);
-        showToast('设置保存失败', 'error');
-      }
-
-      // 再把「当前提供商」真正注入 AstrBot：此前只写 user_settings，AstrBot 的模型列表里永远没有它，
-      // 选了也用不上（AstrBot 找不到 provider 来源）。失败不影响本地设置，只提示原因。
-      if (provider && provider.baseUrl) {
-        try {
-          const res = await userApi.injectProvider({
-            provider: { id: provider.name, baseUrl: provider.baseUrl, apiKey: provider.apiKey },
-            // 只注入「当前提供商自己拉到的」模型；没拉过就是空数组，避免把别的提供商的模型灌进来
-            models: Array.isArray(providerModels.value[provider.name]) ? providerModels.value[provider.name] : []
-          });
-          const data = res?.data || res;
-          if (data && (data.id || data.sourceAction)) {
-            const added = Array.isArray(data.modelsAdded) ? data.modelsAdded.length : 0;
-            const skipped = Array.isArray(data.modelsSkipped) ? data.modelsSkipped.length : 0;
-            showToast(`已注入 AstrBot：${data.id}（${data.sourceAction}），新增模型 ${added} 个`
-              + (skipped ? `，已存在 ${skipped} 个` : ''), 'success');
-            await loadAvailableModels();
-          } else {
-            showToast('注入 AstrBot 失败：' + (res?.message || '未知原因'), 'error');
+        const names = new Set();
+        const entries = providers.value.map(p => {
+          const name = p.name.trim();
+          const baseUrl = p.baseUrl.trim();
+          const apiKey = p.apiKey.trim();
+          const sourceId = sourceIdFor(name);
+          if (!sourceId || names.has(sourceId)) throw new Error('请填写可区分的提供商 ID，建议使用英文或数字');
+          names.add(sourceId);
+          if (apiKey && !baseUrl) throw new Error('请填写 ' + name + ' 的 API 地址');
+          if (p.savedMask && (apiKey === p.savedMask || !apiKey) && (name !== p.savedName || baseUrl !== p.savedUrl)) {
+            throw new Error('更换提供商 ID 或地址后，请重新填写对应的 API Key');
           }
-        } catch (injectError) {
-          logger.warn('注入提供商到 AstrBot 失败:', injectError);
-          showToast('注入 AstrBot 失败：' + (injectError.message || injectError), 'error');
+          return { name, apiKey: apiKey || p.savedMask || '', baseUrl };
+        });
+        const entry = entries[currentProviderIndex.value];
+        const res = await userApi.saveSettings({ botName: botName.value, providers: entries });
+        if (epoch !== settingsEpoch) return;
+        if (res?.status !== 'ok' || !res.data) throw new Error(res?.message || '账号设置保存失败');
+        const savedEntries = res.data.providers;
+        if (!Array.isArray(savedEntries) || savedEntries.length !== entries.length ||
+            entries.some((p, i) => p.name !== savedEntries[i]?.name || p.baseUrl !== savedEntries[i]?.baseUrl)) {
+          throw new Error('返回的提供商配置与提交内容不一致，请重新读取设置后核实');
         }
+        savedLocally = true;
+        for (const [i, p] of providers.value.entries()) {
+          const saved = savedEntries[i];
+          if (entries[i].apiKey && entries[i].apiKey !== p.savedMask) {
+            p.needsSync = true;
+            delete providerModels.value[p.savedName];
+          }
+          Object.assign(p, { savedMask: saved.apiKey || '', savedName: saved.name, savedUrl: saved.baseUrl,
+            name: saved.name, apiKey: saved.apiKey || '', baseUrl: saved.baseUrl, showApiKey: false });
+        }
+        rememberProviders();
+        const pending = entry && providerModels.value[entry.name];
+        const models = requestedModels || (pending?.url === entry?.baseUrl ? pending?.models || [] : []);
+        let notice = '账号设置已保存。未填写密钥，AstrBot 原有配置保持不变。';
+        if (entry?.baseUrl && entry.apiKey) {
+          providerNotice.value = '账号设置已保存，正在同步到 AstrBot…';
+          currentProvider.value.needsSync = true;
+          if (requestedModels) providerModels.value[entry.name] = { url: entry.baseUrl, models };
+          rememberProviders();
+          const sync = await userApi.injectProvider({
+            provider: { id: entry.name, baseUrl: entry.baseUrl }, models
+          });
+          if (epoch !== settingsEpoch) return;
+          if (sync?.status !== 'ok' || !sync?.data?.id) throw new Error(sync?.message || '请检查连接');
+          currentProvider.value.needsSync = false;
+          rememberProviders();
+          delete providerModels.value[entry.name];
+          notice = '账号设置已保存，已同步到 AstrBot，新增 ' + (sync.data.modelsAdded?.length || 0) + ' 个模型';
+          await loadAvailableModels();
+          if (epoch !== settingsEpoch) return;
+          if (modelError.value) notice += '。模型列表未更新，请从 AstrBot 刷新';
+        }
+        const pendingNames = providers.value.filter(p => p.needsSync || providerModels.value[p.name]?.models?.length).map(p => p.name);
+        if (pendingNames.length) notice += '。请切换到 ' + pendingNames.join('、') + ' 并点击「保存配置」完成同步';
+        providerNotice.value = notice;
+        showToast(notice, pendingNames.length ? 'warning' : 'success');
+        return true;
+      } catch (error) {
+        if (epoch !== settingsEpoch) return;
+        providerNotice.value = (savedLocally ? '账号设置已保存，AstrBot 同步失败。点击「保存配置」可重试。' : '') + (error.message || '保存失败');
+        showToast(providerNotice.value, 'error');
+      } finally {
+        if (epoch === settingsEpoch) providerBusy.value = false;
       }
-
-      showSettings.value = false;
     };
 
     /**
@@ -1699,7 +1750,7 @@ export default {
         return;
       }
       availableModels.value.push({ id: name, label: name, fullName: name, provider: '自定义', enabled: true });
-      setAsCurrentModel(name);
+      currentModel.value = name;
       newModelName.value = '';
       showCustomModel.value = false;
       showToast(`已添加并切换为 ${name}（仅本次会话可用，未写入 AstrBot 配置）`, 'success');
@@ -1721,14 +1772,19 @@ export default {
     
     // 关闭设置
     const closeSettings = () => {
-      // 恢复原来的值
-      loadSettings();
+      if (providerBusy.value) return;
+      providers.value = providerSnapshot.map(p => ({ ...p }));
+      providerModels.value = {};
+      showAddProvider.value = false;
+      chooseProvider(currentProviderIndex.value);
       showSettings.value = false;
     };
 
     // 打开设置时按当前标签页刷新数据（人格页要拉 AstrBot 状态与人格列表）
     const openSettings = async () => {
       showSettings.value = true;
+      const index = providers.value.findIndex(p => providerOptions(p).some(m => m.id === llmModel.value));
+      chooseProvider(index < 0 ? currentProviderIndex.value : index);
       if (settingsTab.value === 'persona') {
         await loadPersonaConfig();
         await refreshAstrBotStatus();
@@ -1778,6 +1834,12 @@ export default {
       }
     };
 
+    // AstrBot 旧接口允许 HTTP 200 携带业务错误，只有成功的内容才能更新当前对话。
+    const conversationData = response => {
+      if (!response || response.status === 'error') throw new Error(response?.message || '未收到对话数据');
+      return response.data !== undefined ? response.data : response;
+    };
+
     // 加载对话列表
     const loadConversations = async () => {
       const seq = ++conversationsRequestSeq;
@@ -1792,9 +1854,10 @@ export default {
         }
         const response = await astrBotApi.getConversations(query);
         // 兼容多种响应结构：直接数组、{ data: [...] }、{ status: 'ok', data: [...] }
-        const list = response?.data !== undefined ? response.data : (response || []);
+        const list = conversationData(response);
+        if (!Array.isArray(list)) throw new Error('对话列表格式异常');
         if (seq !== conversationsRequestSeq || !isConversationScopeCurrent(scope)) return;
-        conversations.value = Array.isArray(list) ? list : [];
+        conversations.value = list;
       } catch (error) {
         if (seq !== conversationsRequestSeq || !isConversationScopeCurrent(scope)) return;
         logger.error('加载对话列表失败:', error);
@@ -1831,31 +1894,31 @@ export default {
 
         const convData = await astrBotApi.getConversation(conversationId, props.groupId ? props.selfQq : undefined);
         if (!active()) return false;
-        const conv = convData && convData.status === 'ok' ? convData.data : convData;
-        const nextTitle = conv ? (conv.title || '新对话') : currentConversationTitle.value;
+        const conv = conversationData(convData);
+        if (!conv?.conversationId || conv.conversationId !== conversationId) throw new Error('对话与请求不一致');
+        const nextTitle = conv.title || '新对话';
 
         const msgData = await astrBotApi.getConversationMessages(conversationId, 0, 50, props.groupId ? props.selfQq : undefined);
         if (!active()) return false;
-        const msgList = msgData && msgData.status === 'ok'
-          ? msgData.data
-          : (Array.isArray(msgData) ? msgData : []);
-        currentConversationTitle.value = nextTitle;
-        messages.value = msgList.map(msg => ({
+        const msgList = conversationData(msgData);
+        if (!Array.isArray(msgList)) throw new Error('对话消息格式异常');
+        const nextMessages = msgList.map(msg => ({
           text: msg.content,
           sender: msg.role === 'USER' ? (props.userNickname || '我') : 'AstrBot',
           isSelf: msg.role === 'USER',
           time: new Date(msg.timeCreated)
         }));
 
+        currentConversationTitle.value = nextTitle;
+        messages.value = nextMessages;
         currentConversationId.value = conversationId;
         rememberCurrentConversation(conversationId);
         showConversationList.value = false;
 
         // ========== 会话级模型恢复 ==========
         // 切换会话时，恢复该会话上次使用的模型
-        const sessionSavedModel = localStorage.getItem(`astrbot_current_model_${conversationId}`);
-        const globalSavedModel = localStorage.getItem('astrbot_current_model');
-        const candidateModel = sessionSavedModel || globalSavedModel || localStorage.getItem('llm_model');
+        const sessionSavedModel = localStorage.getItem(sessionModelKey(conversationId));
+        const candidateModel = sessionSavedModel || llmModel.value;
 
         if (candidateModel) {
           // 检查候选模型是否在可用列表中（避免恢复到已禁用的模型）
@@ -1865,14 +1928,7 @@ export default {
           if (inList || availableModels.value.length === 0) {
             currentModel.value = candidateModel;
           } else {
-            // 模型已被禁用，回退到第一个可用模型
-            const fallback = availableModels.value[0];
-            if (fallback) {
-              currentModel.value = fallback.id;
-              localStorage.setItem(`astrbot_current_model_${conversationId}`, fallback.id);
-              localStorage.setItem('astrbot_current_model', fallback.id);
-              logger.info('会话模型已禁用，回退:', candidateModel, '→', fallback.id);
-            }
+            applyDefaultModel(availableModels.value);
           }
         }
 
@@ -1883,7 +1939,7 @@ export default {
       } catch (error) {
         if (!active()) return false;
         const msg = error?.message || '';
-        if (msg.includes('对话不存在') || msg.includes('不存在')) {
+        if (msg.includes('对话不存在') && (!currentConversationId.value || currentConversationId.value === conversationId)) {
           // 对话已失效，清空当前对话并提示用户新建
           logger.warn('当前对话已失效:', conversationId);
           currentConversationId.value = null;
@@ -1920,10 +1976,11 @@ export default {
 
         const response = await astrBotApi.createConversation(request);
         if (!isConversationScopeCurrent(scope)) return null;
-        const newConv = response && response.status === 'ok' ? response.data : response;
-        if (newConv) {
+        const newConv = conversationData(response);
+        if (newConv?.conversationId) {
           conversations.value.unshift(newConv);
           currentConversationId.value = newConv.conversationId;
+          if (availableModels.value.length) applyDefaultModel(availableModels.value);
           currentConversationTitle.value = String(newConv.title || customTitle || '新对话');
           messages.value = [];
           rememberCurrentConversation(newConv.conversationId);
@@ -1966,7 +2023,7 @@ export default {
         const response = await astrBotApi.deleteConversation(conversationId, props.groupId ? props.selfQq : undefined);
         if (!isConversationScopeCurrent(scope)) return;
 
-        if (!response || response.status === 'ok' || response.deleted) {
+        if (response?.status === 'ok' || response?.deleted === true) {
           // 从列表中移除
           const index = conversations.value.findIndex(c => c.conversationId === conversationId);
           if (index > -1) {
@@ -2167,6 +2224,7 @@ export default {
           try {
             response = await astrBotApi.sendMessageWithImage({
               file: imageFile,
+              useKb: request.useKb,
               message: userMessage,
               conversationId: request.conversationId,
               groupId: request.groupId,
@@ -2183,6 +2241,10 @@ export default {
         }
         if (!isConversationScopeCurrent(scope)) return;
         if (response) {
+          if (response.kbStatus) {
+            messages.value.push({ text: response.data, sender: '系统', isSystem: true, isSelf: false, time: new Date() });
+            return;
+          }
           if (response.conversationId) {
             currentConversationId.value = response.conversationId;
             rememberCurrentConversation(response.conversationId);
@@ -2572,30 +2634,33 @@ export default {
     let _statusInterval = null;
 
     onMounted(async () => {
+      const epoch = settingsEpoch;
+      _statusInterval = setInterval(checkStatus, 30000);
       await loadSettings();
+      if (epoch !== settingsEpoch) return;
       checkStatus();
       const initialScope = snapshotConversationScope();
       loadConversations();
       restoreConversation(initialScope);
-      _statusInterval = setInterval(checkStatus, 30000);
 
       // ========== 先从 localStorage 恢复当前会话的模型选择 ==========
       // 优先读取会话级别的选择，其次是全局选择
       const sessionScopedModel = currentConversationId.value
-        ? localStorage.getItem(`astrbot_current_model_${currentConversationId.value}`)
+        ? localStorage.getItem(sessionModelKey(currentConversationId.value))
         : null;
-      const globalSavedModel = localStorage.getItem('astrbot_current_model');
-      const savedModel = sessionScopedModel || globalSavedModel || localStorage.getItem('llm_model');
+      const savedModel = sessionScopedModel || llmModel.value;
       if (savedModel) {
         currentModel.value = savedModel;
       }
 
       // 加载用户已配置的模型 + AstrBot 模型
       await loadAvailableModels();
+      if (epoch !== settingsEpoch) return;
 
       // 加载 TTS 角色列表
       try {
         const charData = await systemApi.getTtsCharacters();
+        if (epoch !== settingsEpoch) return;
         if (charData && charData.characters) {
           ttsCharacters.value = charData.characters;
           // 恢复选择：localStorage > 后端当前角色 > 第一个角色
@@ -2624,6 +2689,8 @@ export default {
     };
 
     onUnmounted(() => {
+      settingsEpoch++;
+      modelRequest++;
       // 清理定时器，防止组件卸载后继续发 API 请求导致 401 闪屏
       if (_statusInterval) {
         clearInterval(_statusInterval);
@@ -2639,7 +2706,23 @@ export default {
 
     // 监听 userId 变化，重新加载设置和会话（用户切换账号时）
     watch(() => props.userId, async (newUserId, oldUserId) => {
-      if (newUserId && newUserId !== oldUserId) {
+      if (newUserId !== oldUserId) {
+        settingsEpoch++;
+        modelRequest++;
+        providerBusy.value = modelLoading.value = false;
+        showSettings.value = showAddProvider.value = false;
+        newProviderName.value = newProviderBaseUrl.value = newProviderPreset.value = '';
+        showCustomModel.value = false;
+        newModelName.value = '';
+        providers.value = initialProviders();
+        rememberProviders();
+        providerModels.value = {};
+        currentProviderIndex.value = 0;
+        providerNotice.value = settingsLoadError.value = modelError.value = modelSource.value = '';
+        botName.value = 'AstrBot 助手';
+        astrbotApiKey.value = llmModel.value = currentModel.value = pendingModel.value = '';
+        llmModels.value = [];
+        availableModels.value = [];
         // 先推进作用域代次，使所有在途响应立即失效，再清空旧用户的可见数据。
         invalidateConversationScope();
         conversationsRequestSeq += 1;
@@ -2658,7 +2741,12 @@ export default {
         clearPendingImage();
         const scope = snapshotConversationScope();
         // 重新加载当前用户的数据
-        loadSettings();
+        if (!newUserId) return;
+        const epoch = settingsEpoch;
+        await loadSettings();
+        if (epoch !== settingsEpoch) return;
+        currentModel.value = llmModel.value;
+        loadAvailableModels();
         await loadConversations();
         if (!isConversationScopeCurrent(scope)) return;
         await restoreConversation(scope);
@@ -2714,7 +2802,6 @@ export default {
       botAvatarInput,
       isLoading,
       useKb,
-      jumpToCitation,
       isOnline,
       conversations,
       conversationsLoading,
@@ -2766,7 +2853,8 @@ export default {
       showCustomModel,
       modelSearch,
       providers,
-      currentProviderIndex,
+      isDeepSeek, enableDeepSeek, currentProviderIndex, pendingModel, providerBusy, providerNotice, providerOptions, preferredOptions, chooseProvider,
+      settingsLoadError, loadSettings,
       showAddProvider,
       newProviderName,
       currentProvider,
@@ -3565,15 +3653,44 @@ export default {
 /* 右侧配置详情 */
 .settings-content {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
 }
 
 /* 提供商配置 */
+.model-switch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding: 14px;
+  margin-bottom: 16px;
+  background: var(--bg-tertiary);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.model-switch .form-label { margin-bottom: 0; }
+.model-switch small, .provider-count { color: var(--text-muted); font-size: 12px; }
+.provider-count { display: block; margin-top: 3px; }
+.model-switch-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.model-switch-row select { min-width: 0; flex: 1 1 240px; text-overflow: ellipsis; }
+.model-switch-row button { flex-shrink: 0; }
+.provider-notice {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-height: 5em;
+  overflow: auto;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--accent-ink);
+}
 .provider-config {
   padding: 0;
 }
 
 .provider-header {
+  flex-wrap: wrap;
+  gap: 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3586,9 +3703,12 @@ export default {
   display: flex;
   align-items: center;
   gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .provider-icon-large {
+  flex-shrink: 0;
   width: 48px;
   height: 48px;
   border-radius: 10px;
@@ -3689,6 +3809,7 @@ export default {
 
 .password-field .form-input {
   flex: 1;
+  min-width: 0;
 }
 
 .toggle-key-btn {
@@ -3721,6 +3842,8 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 16px;
 }
 
@@ -3733,6 +3856,7 @@ export default {
 
 .section-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -3937,6 +4061,7 @@ export default {
 
 .model-id {
   display: block;
+  overflow-wrap: anywhere;
   font-size: 12px;
   color: #95a5a6;
   margin-top: 2px;
@@ -3946,52 +4071,6 @@ export default {
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-.model-switch {
-  position: relative;
-  display: inline-block;
-  width: 40px;
-  height: 22px;
-  margin-right: 4px;
-}
-
-.switch-input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.switch-track {
-  position: absolute;
-  cursor: pointer;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: #ccc;
-  border-radius: 22px;
-  transition: 0.3s;
-}
-
-.switch-track:before {
-  position: absolute;
-  content: "";
-  height: 18px;
-  width: 18px;
-  left: 2px;
-  bottom: 2px;
-  background-color: var(--card-bg, white);
-  border-radius: 50%;
-  transition: 0.3s;
-}
-
-.switch-input:checked + .switch-track {
-  background-color: #3498db;
-}
-
-.switch-input:checked + .switch-track:before {
-  transform: translateX(18px);
 }
 
 .model-action-btn {
@@ -4358,6 +4437,8 @@ export default {
 /* 设置弹窗底部 */
 .settings-dialog-footer {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   padding: 16px 20px;
@@ -4800,6 +4881,30 @@ export default {
 }
 
 @media (max-width: 760px) {
+  .settings-dialog { max-height: 94dvh; }
+  .settings-panel-body { flex-direction: column; }
+  .settings-sidebar {
+    width: auto;
+    max-height: 32dvh;
+    overflow-y: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-color);
+  }
+  .settings-content { flex: 1 1 auto; min-height: 0; }
+  .settings-sidebar > * { flex-shrink: 0; }
+  .settings-sidebar .provider-list {
+    display: flex;
+    flex: none;
+    overflow-x: auto;
+    gap: 4px;
+  }
+  .provider-item { flex: 0 0 195px; padding: 8px 10px; }
+  .provider-item .provider-url { display: none; }
+  .sidebar-header { padding: 6px 12px; }
+  .provider-header, .config-form, .form-section, .model-section { padding: 12px; }
+  .model-switch-row button { justify-content: center; flex-grow: 1; }
+  .section-actions .search-input { width: 100%; box-sizing: border-box; }
+
   .model-selector-bar {
     flex-wrap: wrap;
     gap: 6px 10px;
@@ -5201,32 +5306,5 @@ export default {
   margin: 0;
   padding: 0;
 }
-.kb-citations {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-  font-size: 12px;
-  color: #64748b;
-}
-.kb-citations-label { color: #94a3b8; }
-.kb-citation {
-  padding: 1px 6px;
-  border: none;
-  border-radius: 6px;
-  background: rgba(99, 102, 241, 0.1);
-  color: #4f46e5;
-  font: inherit;
-  cursor: pointer;
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.kb-citation:hover { background: rgba(99, 102, 241, 0.2); }
 .theme-dark .kb-toggle { color: #94a3b8; }
-.theme-dark .kb-citation {
-  background: rgba(129, 140, 248, 0.16);
-  color: #c7d2fe;
-}
 </style>

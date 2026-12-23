@@ -26,7 +26,7 @@ class OfficialReplySequencerRedisTest {
 
     @BeforeAll
     static void setUp() {
-        factory = new LettuceConnectionFactory("127.0.0.1", 6379);
+        factory = new LettuceConnectionFactory("127.0.0.1", Integer.getInteger("qqai.redis.test.port", 6379));
         factory.setTimeout(1000L);
         factory.afterPropertiesSet();
         redis = new StringRedisTemplate(factory);

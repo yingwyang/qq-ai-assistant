@@ -114,13 +114,8 @@ public class OfficialImAdapter implements ImGateway {
         }
         String denied = admissionDeniedReason(groupId, replyMessageId);
         if (denied != null) return new ImSendResult(false, null, denied);
-        if (replyMessageId == null || replyMessageId.isBlank()) {
-            return sendGroupMessage(groupId, text.toString());
-        }
-        int seq = sequencer.next(groupId, replyMessageId);
-        boolean ok = gateway.sendGroupMessage(groupId, text.toString(), replyMessageId, seq);
-        return ok ? new ImSendResult(true, null, null)
-                : new ImSendResult(false, null, "官方机器人发送失败（未连接、频控或消息已过期）");
+        int seq = replyMessageId == null || replyMessageId.isBlank() ? 1 : sequencer.next(groupId, replyMessageId);
+        return gateway.sendGroupTextWithReceipt(groupId, text.toString(), replyMessageId, seq);
     }
 
     /** 提前给出窗口/主动频控的本地面向用户原因；真正发送时网关仍会原子复核。 */
@@ -229,10 +224,15 @@ public class OfficialImAdapter implements ImGateway {
 
     @Override
     public ImUploadResult uploadGroupFile(String groupId, String filePath, String fileName) {
+        return uploadGroupFileReply(groupId, filePath, fileName, null);
+    }
+
+    @Override
+    public ImUploadResult uploadGroupFileReply(String groupId, String filePath, String fileName, String replyMessageId) {
         if (filePath == null || filePath.isBlank()) {
             return new ImUploadResult(false, null, "官方通道待发送文件路径为空");
         }
-        String denied = gateway.activeMessageBlockedReason(groupId);
+        String denied = admissionDeniedReason(groupId, replyMessageId);
         if (denied != null) {
             return new ImUploadResult(false, null, denied);
         }
@@ -253,10 +253,13 @@ public class OfficialImAdapter implements ImGateway {
             if (fileInfo == null || fileInfo.isBlank()) {
                 return new ImUploadResult(false, null, "官方通道文件上传失败（可能超过 5MB 或机器人未连接）");
             }
-            boolean sent = gateway.sendGroupMedia(groupId, fileInfo, null, 1);
+            int seq = replyMessageId == null || replyMessageId.isBlank() ? 1 : sequencer.next(groupId, replyMessageId);
+            boolean sent = gateway.sendGroupMedia(groupId, fileInfo, replyMessageId, seq);
             return sent
                     ? new ImUploadResult(true, null, null)
                     : new ImUploadResult(false, null, "官方机器人发送文件失败（未连接或主动频控）");
+        } catch (com.qqai.exception.BizException e) {
+            throw e;
         } catch (Exception e) {
             return new ImUploadResult(false, null, "官方通道读取待发送文件失败");
         }

@@ -49,6 +49,8 @@
       <span class="hint">切换后需要管理员重启一次后端服务才会生效，并在「IM 接入」中确认当前运行渠道。</span>
     </div>
 
+    <OfficialInbox v-if="status.active && status.activeOwnerIsMe" :key="status.savedAppId" />
+
     <div class="bind-box">
       <h4>官方群身份绑定（只有官方群需要）</h4>
       <p>官方群没有 QQ 号。点下面按钮生成一个绑定码，然后在官方群里发送「绑定 123456」（把 123456 换成你的绑定码）即可。</p>
@@ -71,9 +73,10 @@
     <div class="capability-box">
       <h4>官方群能力与本地限制</h4>
       <ul>
-        <li>支持群聊文本、@、图片、TTS 语音与群图片/文件出站；单文件不得超过 5MB。图片附带文字回复时分成两条发送，文件按主动消息上传。</li>
+        <li>支持群聊文本、@、图片、TTS 语音与群图片/文件出站；单文件不得超过 5MB。图片附带文字回复时分成两条发送，文件可随群消息被动回复，未选回复对象时按主动消息发送。</li>
         <li>被动回复默认窗口 60 分钟，过期后需等群成员重新发言。主动消息本地默认 Bot 30 条/分钟、单群 20 条/分钟、单群 1000 条/天；最终以 QQ 开放平台返回为准。</li>
-        <li>撤回、私聊、合并转发、表情回应和戳一戳尚未接入官方渠道，界面会按当前渠道能力隐藏。</li>
+        <li>收到官方回执后，可在 60 秒内撤回网页刚发的最后一条群文字。切换群聊或刷新页面后入口消失，撤回以 QQ 确认为准。</li>
+        <li>多选群消息后可合并为文字分享。尚未接入原生合并转发、其他成员撤回同步、表情回应和戳一戳。</li>
       </ul>
     </div>
 
@@ -94,9 +97,11 @@
 import { onMounted, reactive, ref } from 'vue';
 import { userApi } from '../services/api';
 import { isImageUrl } from '../utils/mediaUrl';
+import OfficialInbox from './OfficialInbox.vue';
 
 export default {
   name: 'UserOfficialBotPanel',
+  components: { OfficialInbox },
   setup() {
     const form = reactive({ appId: '', appSecret: '', botName: '', addQrUrl: '' });
     const status = reactive({ configured: false, active: false, activeOwnerUserId: null, activeOwnerIsMe: false, secretConfigured: false, appSecretMasked: '' });
@@ -112,9 +117,10 @@ export default {
     const apply = (data) => {
       const d = data || {};
       status.configured = !!d.configured;
+      status.savedAppId = d.appId || '';
       status.active = !!d.active;
       status.activeOwnerUserId = d.activeOwnerUserId ?? null;
-      status.activeOwnerIsMe = !!d.activeOwnerIsMe;
+      status.activeOwnerIsMe = d.activeOwnerIsMe ?? !!d.active;
       status.secretConfigured = !!d.secretConfigured;
       status.appSecretMasked = d.appSecretMasked || '';
       form.appId = d.appId || form.appId;
